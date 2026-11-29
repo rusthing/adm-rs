@@ -7,7 +7,7 @@ import type { AdmUserVo } from "@/lib/types";
 import { sm3 } from "@/lib/sm3";
 import { Badge, Button, Field, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast, useConfirm } from "@/components/ui/overlay";
-import { ChevronDown, Eraser, KeyRound, LoaderCircle, RefreshCw, ShieldCheck, UserCircle } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Eraser, KeyRound, LoaderCircle, RefreshCw, ShieldCheck, UserCircle } from "lucide-react";
 
 interface ProfileForm {
   nickName: string;
@@ -85,6 +85,12 @@ export function ProfilePage() {
   }, [authz?.permUrns]);
 
   const [openResources, setOpenResources] = useState<Set<string>>(new Set());
+
+  const allResourcesOpen = permGroups.length > 0 && permGroups.every(([resource]) => openResources.has(resource));
+  const allResourcesCollapsed =
+    permGroups.length > 0 && permGroups.every(([resource]) => !openResources.has(resource));
+  const expandAllResources = () => setOpenResources(new Set(permGroups.map(([resource]) => resource)));
+  const collapseAllResources = () => setOpenResources(new Set());
 
   const toggleResource = (resource: string) => {
     setOpenResources((current) => {
@@ -259,19 +265,28 @@ export function ProfilePage() {
                       权限（{authz?.permUrns.length ?? 0} 项 / {permGroups.length} 类对象）
                     </span>
                     {permGroups.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenResources((current) =>
-                            current.size === permGroups.length
-                              ? new Set()
-                              : new Set(permGroups.map(([resource]) => resource)),
-                          )
-                        }
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-accent hover:bg-accent-soft"
-                      >
-                        {openResources.size === permGroups.length ? "全部收起" : "全部展开"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={expandAllResources}
+                          disabled={allResourcesOpen}
+                          aria-label="展开全部权限分组"
+                          title="展开全部权限分组"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-accent transition-colors hover:bg-accent-soft disabled:cursor-default disabled:text-accent/35 disabled:hover:bg-transparent"
+                        >
+                          <ChevronsUpDown size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={collapseAllResources}
+                          disabled={allResourcesCollapsed}
+                          aria-label="收起全部权限分组"
+                          title="收起全部权限分组"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-accent transition-colors hover:bg-accent-soft disabled:cursor-default disabled:text-accent/35 disabled:hover:bg-transparent"
+                        >
+                          <ChevronsDownUp size={13} />
+                        </button>
+                      </div>
                     )}
                   </div>
                   {permGroups.length === 0 ? (

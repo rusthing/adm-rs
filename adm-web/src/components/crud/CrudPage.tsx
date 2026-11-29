@@ -639,10 +639,14 @@ export function CrudPage<T extends { id: string }>({
   const isTreeKeyOpen = (key: string) =>
     effectiveDefaultCollapsed ? expandedTree.has(key) : !collapsedTree.has(key);
   const allTreeOpen = allTreeKeys.length > 0 && allTreeKeys.every(isTreeKeyOpen);
-  const toggleAllTree = () => {
-    const next = allTreeOpen ? new Set<string>() : new Set(allTreeKeys);
-    if (effectiveDefaultCollapsed) setExpandedTree(next);
-    else setCollapsedTree(next);
+  const allTreeClosed = allTreeKeys.length > 0 && allTreeKeys.every((key) => !isTreeKeyOpen(key));
+  const expandAllTree = () => {
+    if (effectiveDefaultCollapsed) setExpandedTree(new Set(allTreeKeys));
+    else setCollapsedTree(new Set());
+  };
+  const collapseAllTree = () => {
+    if (effectiveDefaultCollapsed) setExpandedTree(new Set());
+    else setCollapsedTree(new Set(allTreeKeys));
   };
 
   // 有筛选条件时禁止排序：避免只对筛选后的子集提交完整顺序。
@@ -1195,15 +1199,28 @@ export function CrudPage<T extends { id: string }>({
             )}
 
             {isTreeTable && allTreeKeys.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleAllTree}
-                title={allTreeOpen ? "收起所有节点" : "展开所有节点"}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11.5px] text-muted transition-colors hover:bg-sunken hover:text-ink"
-              >
-                {allTreeOpen ? <ChevronsDownUp size={13} /> : <ChevronsUpDown size={13} />}
-                {allTreeOpen ? "全部收起" : "全部展开"}
-              </button>
+              <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={expandAllTree}
+                  disabled={allTreeOpen}
+                  aria-label="展开所有节点"
+                  title="展开所有节点"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                >
+                  <ChevronsUpDown size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={collapseAllTree}
+                  disabled={allTreeClosed}
+                  aria-label="收起所有节点"
+                  title="收起所有节点"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                >
+                  <ChevronsDownUp size={13} />
+                </button>
+              </div>
             )}
             <span
               className={cn(

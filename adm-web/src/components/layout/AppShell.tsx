@@ -416,7 +416,9 @@ export function AppShell() {
   }, [matched]);
 
   const allGroupsExpanded = groupIds.length > 0 && groupIds.every((id) => expanded.has(id));
-  const toggleAllGroups = () => setExpanded(allGroupsExpanded ? new Set() : new Set(groupIds));
+  const allGroupsCollapsed = groupIds.length > 0 && groupIds.every((id) => !expanded.has(id));
+  const expandAllGroups = () => setExpanded(new Set(groupIds));
+  const collapseAllGroups = () => setExpanded(new Set());
 
   const showTooltip = (label: string, group: string, element: HTMLElement) => {
     if (!collapsed) return;
@@ -506,15 +508,26 @@ export function AppShell() {
           ) : (
             <>
               {groupIds.length > 0 && (
-                <div className={cn("flex justify-end px-1 pb-1", collapsed && "lg:hidden")}>
+                <div className={cn("flex justify-end gap-0.5 px-1 pb-1", collapsed && "lg:hidden")}>
                   <button
                     type="button"
-                    onClick={toggleAllGroups}
-                    title={allGroupsExpanded ? "收起所有菜单分组" : "展开所有菜单分组"}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:bg-sunken hover:text-ink"
+                    onClick={expandAllGroups}
+                    disabled={allGroupsExpanded}
+                    aria-label="展开所有菜单分组"
+                    title="展开所有菜单分组"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
                   >
-                    {allGroupsExpanded ? <ChevronsDownUp size={12} /> : <ChevronsUpDown size={12} />}
-                    {allGroupsExpanded ? "全部收起" : "全部展开"}
+                    <ChevronsUpDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={collapseAllGroups}
+                    disabled={allGroupsCollapsed}
+                    aria-label="收起所有菜单分组"
+                    title="收起所有菜单分组"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  >
+                    <ChevronsDownUp size={13} />
                   </button>
                 </div>
               )}
