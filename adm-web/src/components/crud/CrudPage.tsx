@@ -1278,11 +1278,15 @@ export function CrudPage<T extends { id: string }>({
                     {regularColumns.map((column, index) => (
                       <th
                         key={column.key}
+                        style={
+                          index === 0 && sortable ? { left: isTreeTable ? 132 : 112 } : undefined
+                        }
                         className={cn(
                           "sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 py-2 text-[11px] font-semibold text-ink-soft",
                           (column.align === "right" || column.type === "number") && "text-right",
                           // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
-                          index === 0 && "left-0 z-[15] border-r border-line",
+                          index === 0 && "z-[15] border-r border-line",
+                          index === 0 && !sortable && "left-0",
                         )}
                       >
                         {column.label}
@@ -1327,13 +1331,20 @@ export function CrudPage<T extends { id: string }>({
                       {dataColumns.map(({ column, pinnedLeft, right }) => {
                         const text = (row as Record<string, unknown>)[column.key];
                         return (
-                          <td
-                            key={column.key}
-                            style={right === undefined ? undefined : { right, width: TOGGLE_COLUMN_WIDTH }}
-                            className={cn(
-                              "px-3 py-2.5 align-middle text-[12.5px] text-ink-soft",
-                              (column.align === "right" || column.type === "number") && "text-right tabular-nums",
-                              pinnedLeft && "sticky left-0 z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
+                      <td
+                        key={column.key}
+                        style={
+                          right !== undefined
+                            ? { right, width: TOGGLE_COLUMN_WIDTH }
+                            : pinnedLeft && sortable
+                              ? { left: isTreeTable ? 132 : 112 }
+                              : undefined
+                        }
+                        className={cn(
+                          "px-3 py-2.5 align-middle text-[12.5px] text-ink-soft",
+                          (column.align === "right" || column.type === "number") && "text-right tabular-nums",
+                          pinnedLeft && "sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
+                          pinnedLeft && !sortable && "left-0",
                               right !== undefined &&
                                 cn(
                                   "sticky z-[15] border-l border-line bg-surface group-hover:bg-row-hover",

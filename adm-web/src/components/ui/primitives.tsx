@@ -100,35 +100,43 @@ export function Switch({
   checked,
   onChange,
   label,
+  onText,
+  offText,
   disabled,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  /** 开关轨道上的文字；不传则用 label。 */
+  onText?: string;
+  offText?: string;
   disabled?: boolean;
 }) {
+  // 文字直接渲染在轨道内，按钮后面不再有独立文字节点；label 仍用于无障碍名称。
+  const text = checked ? (onText ?? label) : (offText ?? label);
   return (
-    <label className={cn("inline-flex items-center gap-2", disabled && "opacity-60")}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label ?? text}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-5 min-w-[56px] shrink-0 items-center justify-center rounded-full border text-[10px] font-medium leading-none transition-colors disabled:opacity-60",
+        checked
+          ? "border-accent bg-accent pl-1.5 pr-5 text-on-accent"
+          : "border-line-strong bg-line-strong/50 pl-5 pr-1.5 text-ink-soft",
+      )}
+    >
+      {text && <span className="pointer-events-none whitespace-nowrap">{text}</span>}
+      <span
         className={cn(
-          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
-          checked ? "border-accent bg-accent" : "border-line-strong bg-line-strong/50",
+          "absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow transition-[left,right]",
+          checked ? "right-[2px]" : "left-[2px]",
         )}
-      >
-        <span
-          className={cn(
-            "absolute h-4 w-4 rounded-full bg-white shadow transition-transform",
-            checked ? "translate-x-[17px]" : "translate-x-[2px]",
-          )}
-        />
-      </button>
-      {label && <span className="text-[12.5px] text-ink-soft">{label}</span>}
-    </label>
+      />
+    </button>
   );
 }
 
