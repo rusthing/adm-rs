@@ -307,7 +307,9 @@ export function PageHeader({
         <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-ink">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-muted">{subtitle}</p>}
+        {/* 说明不设固定最大宽度：文案较长的页面（如用户管理）交给容器宽度，
+            在常见桌面宽度下保持单行；只有容器真的放不下时才换行。 */}
+        {subtitle && <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
