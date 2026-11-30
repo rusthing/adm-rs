@@ -23,6 +23,11 @@ export interface CrudSortable<T> {
   scope?: (row: T) => string | null | undefined;
   /** 拉取全量列表时使用的排序，缺省沿用页面 `defaultOrderBy`。 */
   listOrderBy?: string;
+  /**
+   * 数字实体整体连续编号：跨分组按当前页展示顺序从 1 编到 N，
+   * 而不是每个分组各自从 1 重来（权限管理选中非末级分组时用）。
+   */
+  continuous?: boolean;
 }
 
 /** 取父节点编码：`001001` → `001`，根节点 → 空串。 */
@@ -84,6 +89,46 @@ export function buildSortSequence(orderMap: Map<string, string[]>): Map<string, 
   const sequence = new Map<string, number>();
   for (const ids of orderMap.values()) {
     ids.forEach((id, index) => sequence.set(id, index + 1));
+  }
+  return sequence;
+}
+
+/**
+ * 生成树形序号：父节点序号通过 `-` 拼接本节点在同级中的序号，例如 `1`、`1-2`、`1-2-1`。
+ *
+ * `orderMap` 的键是 `作用域#父编码`，按父编码长度升序处理即可保证父标签先算出来；
+ * 找不到父标签（森林、缺上级行）时从 1 重新起编，不影响展示。
+ */
+export function buildTreeSequence<T extends { id: string }>(
+  rows: T[],
+  sortable: CrudSortable<T>,
+  orderMap: Map<string, string[]>,
+): Map<string, string> {
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const labelByCode = new Map<string, string>();
+  const sequence = new Map<string, string>();
+  const groups = [...orderMap.entries()]
+    .map(([key, ids]) => {
+      const separator = key.indexOf("#");
+      return {
+        scope: separator >= 0 ? key.slice(0, separator) : "",
+        parentCode: separator >= 0 ? key.slice(separator + 1) : key,
+        ids,
+      };
+    })
+    .sort((a, b) => a.parentCode.length - b.parentCode.length);
+
+  for (const group of groups) {
+    const parentLabel = group.parentCode
+      ? labelByCode.get(`${group.scope}#${group.parentCode}`)
+      : undefined;
+    group.ids.forEach((id, index) => {
+      const label = parentLabel ? `${parentLabel}-${index + 1}` : `${index + 1}`;
+      const row = rowById.get(id);
+      const code = row ? sortable.treeCode?.(row) ?? "" : "";
+      if (code) labelByCode.set(`${group.scope}#${code}`, label);
+      sequence.set(id, label);
+    });
   }
   return sequence;
 }

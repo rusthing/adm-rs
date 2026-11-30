@@ -54,7 +54,7 @@ export function PermissionGroupsPage() {
   const parentOptions = () =>
     (groupsQuery.data ?? []).map((group) => ({
       value: group.treeCode,
-      label: `${"　".repeat(Math.max(0, group.treeCode.length / 3 - 1))}${group.name} · ${group.treeCode}`,
+      label: `${"　".repeat(Math.max(0, group.treeCode.length / 3 - 1))}${group.name}`,
     }));
 
   const columns: CrudColumn<AdmPermGroupVo>[] = [
@@ -68,7 +68,6 @@ export function PermissionGroupsPage() {
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span className="text-muted/50">{"·".repeat(depth)}</span>
             <span className="font-medium text-ink">{row.name}</span>
-            <code className="font-mono text-[10.5px] text-muted">{row.treeCode}</code>
           </span>
         );
       },
@@ -148,11 +147,11 @@ export function PermissionGroupsPage() {
           <Button
             size="sm"
             variant="ghost"
-            title={`在「${row.name}」（${row.treeCode}）下新建子分组`}
+            title={`在「${row.name}」下新建子分组`}
             onClick={() => {
               openCreate(
                 { parentCode: row.treeCode },
-                `将在「${row.name}」· ${row.treeCode} 下创建子分组，父分组已预填。`,
+                `将在「${row.name}」下创建子分组，父分组已预填。`,
               );
             }}
           >

@@ -107,7 +107,7 @@ export function PermissionsPage() {
       required: true,
       options: (groupsQuery.data ?? []).map((group) => ({
         value: group.id,
-        label: `${"　".repeat(Math.max(0, group.treeCode.length / 3 - 1))}${group.name} · ${group.treeCode}`,
+        label: `${"　".repeat(Math.max(0, group.treeCode.length / 3 - 1))}${group.name}`,
       })),
       hint: groupsQuery.data?.length
         ? "按「菜单一级 / 主体 / 类型」四层选择，末层才挂权限；权限名在同一分组内唯一。"
@@ -181,7 +181,7 @@ export function PermissionsPage() {
       fields={fields}
       itemLabel={(row) => row.name}
       defaultOrderBy="sort_order:asc"
-      sortable={{ kind: "number", orderValue: (row) => row.sortOrder, scope: (row) => row.groupId }}
+      sortable={{ kind: "number", orderValue: (row) => row.sortOrder, scope: (row) => row.groupId, continuous: true }}
       searchPlaceholder="搜索权限名 / URN / 备注"
       scope={{
         title: "权限分组",
@@ -191,7 +191,6 @@ export function PermissionsPage() {
           value: group.id,
           label: group.name,
           treeCode: group.treeCode,
-          description: group.treeCode,
           disabled: !group.enabled,
         })),
         queryFor: groupQueryFor,

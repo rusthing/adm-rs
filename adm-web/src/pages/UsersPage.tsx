@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { roleUserApi, userApi } from "@/lib/api";
+import { roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
 import type { CrudColumn, CrudField, FormMode } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { ScopePanel } from "@/components/crud/scope-panel";
@@ -9,11 +9,23 @@ import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import type { CrudScopeDef } from "@/components/crud/scope";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
-import { Badge, Button, Input, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, Checkbox, Input, Select, Spinner } from "@/components/ui/primitives";
 import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
+import { OptionButtons } from "@/components/ui/OptionButtons";
 import { sm3 } from "@/lib/sm3";
-import type { AdmPersonVo, AdmUserVo, FormValues, PageQuery } from "@/lib/types";
+import type {
+  AdmOrgUserVo,
+  AdmOrgVo,
+  AdmPersonVo,
+  AdmRealmOrgVo,
+  AdmRealmUserVo,
+  AdmRealmVo,
+  AdmUserVo,
+  FormValues,
+  PageQuery,
+} from "@/lib/types";
 import {
+  optionKeys,
   useOrgOptions,
   useOrgUserBindings,
   usePersonOptions,
@@ -25,7 +37,7 @@ import {
   useUserOptions,
 } from "@/lib/queries";
 import { formatMs, shortId } from "@/lib/utils";
-import { KeyRound, LockOpen, UserCog } from "lucide-react";
+import { KeyRound, LockOpen, Plus, UserCog } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -164,11 +176,305 @@ function UserRolesDrawer({
   );
 }
 
+/** 树层级：treeCode 每层 3 位，深度 0 为根。 */
+function orgDepth(treeCode: string): number {
+  return Math.max(0, Math.floor(treeCode.length / 3) - 1);
+}
+
+/**
+ * 「添加用户」：从已有账号里多选，加入领域或加入指定组织的任职。
+ * 不新建账号；加入组织时补建 realm_user，保证用户在该领域 tab 下也能看到。
+ */
+function AddUsersModal({
+  open,
+  onClose,
+  users,
+  persons,
+  realms,
+  activeRealm,
+  orgs,
+  realmOrgBindings,
+  realmUserBindings,
+  orgUserBindings,
+  loading,
+}: {
+  open: boolean;
+  onClose: () => void;
+  users: AdmUserVo[];
+  persons: Map<string, { name: string; code?: string }>;
+  realms: AdmRealmVo[];
+  activeRealm: string | null;
+  orgs: AdmOrgVo[];
+  realmOrgBindings: AdmRealmOrgVo[];
+  realmUserBindings: AdmRealmUserVo[];
+  orgUserBindings: AdmOrgUserVo[];
+  loading: boolean;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"realm" | "org">("realm");
+  const [realmId, setRealmId] = useState("");
+  const [orgId, setOrgId] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setMode("realm");
+    setRealmId(activeRealm ?? realms[0]?.id ?? "");
+    setOrgId("");
+    setKeyword("");
+    setSelected(new Set());
+    // 只响应「打开」，弹窗内的领域/组织选择不因列表刷新被重置。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  /** 该领域绑定的组织（含子树）；没有绑定关系时退回全量，避免无从选择。 */
+  const realmOrgs = useMemo(() => {
+    if (!realmId) return orgs;
+    const roots = realmOrgBindings
+      .filter((binding) => binding.realmId === realmId)
+      .map((binding) => binding.orgId);
+    return roots.length > 0 ? narrowToSubtrees(orgs, roots) : orgs;
+  }, [orgs, realmId, realmOrgBindings]);
+
+  // 切领域后，原组织不在新领域里就清空，避免提交到不一致的领域/组织组合。
+  useEffect(() => {
+    if (orgId && !realmOrgs.some((org) => org.id === orgId)) setOrgId("");
+  }, [orgId, realmOrgs]);
+
+  const realmUserBound = useMemo(() => {
+    const bound = new Set<string>();
+    for (const binding of realmUserBindings) {
+      if (binding.realmId === realmId) bound.add(binding.userId);
+    }
+    return bound;
+  }, [realmId, realmUserBindings]);
+
+  const orgUserBound = useMemo(() => {
+    const bound = new Set<string>();
+    for (const binding of orgUserBindings) {
+      if (binding.realmId === realmId && binding.orgId === orgId) bound.add(binding.userId);
+    }
+    return bound;
+  }, [orgId, orgUserBindings, realmId]);
+
+  const candidates = useMemo(() => {
+    const text = keyword.trim().toLowerCase();
+    return users.filter((user) => {
+      if (mode === "realm" && realmUserBound.has(user.id)) return false;
+      if (mode === "org" && (!orgId || orgUserBound.has(user.id))) return false;
+      if (!text) return true;
+      const person = user.personId ? persons.get(user.personId) : undefined;
+      return [user.name, user.nickName, user.mobile, user.email, person?.name, person?.code]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(text);
+    });
+  }, [keyword, mode, orgUserBound, persons, realmUserBound, users]);
+
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const switchMode = (next: string) => {
+    setMode(next === "org" ? "org" : "realm");
+    setSelected(new Set());
+  };
+
+  const confirm = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!realmId) {
+      toast.error("请先选择领域");
+      return;
+    }
+    if (mode === "org" && !orgId) {
+      toast.error("请先选择组织");
+      return;
+    }
+    setSaving(true);
+    try {
+      if (mode === "realm") {
+        await Promise.all(ids.map((userId) => realmUserApi.add({ realmId, userId })));
+      } else {
+        const inRealm = new Set(realmUserBound);
+        for (const userId of ids) {
+          if (!inRealm.has(userId)) await realmUserApi.add({ realmId, userId });
+          await orgUserApi.add({ realmId, orgId, userId });
+        }
+      }
+      toast.success(
+        mode === "realm" ? `已把 ${ids.length} 个用户加入领域` : `已把 ${ids.length} 个用户加入组织`,
+      );
+      onClose();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : mode === "realm"
+            ? "部分用户加入领域失败，请刷新后确认"
+            : "部分用户加入组织失败，请刷新后确认",
+      );
+    } finally {
+      // 可能部分成功：统一刷新绑定，保持界面与库一致。
+      await queryClient.invalidateQueries({ queryKey: optionKeys.realmUser });
+      await queryClient.invalidateQueries({ queryKey: optionKeys.orgUser });
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="添加已有用户"
+      description="从已有账号中选择，加入领域或指定组织；不会新建账号。"
+      width="max-w-[720px]"
+      dismissable={!saving}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void confirm()}
+            disabled={
+              saving ||
+              loading ||
+              selected.size === 0 ||
+              !realmId ||
+              (mode === "org" && !orgId)
+            }
+          >
+            {saving ? "提交中…" : `添加（${selected.size}）`}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <OptionButtons
+          ariaLabel="添加方式"
+          value={mode}
+          onChange={switchMode}
+          options={[
+            { value: "realm", label: "加入领域" },
+            { value: "org", label: "加入组织" },
+          ]}
+        />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+            领域
+            <Select
+              value={realmId}
+              onChange={(event) => {
+                setRealmId(event.target.value);
+                setSelected(new Set());
+              }}
+              className="h-8 w-auto min-w-[160px] text-[12.5px]"
+            >
+              {realms.length === 0 && <option value="">还没有领域</option>}
+              {realms.map((realm) => (
+                <option key={realm.id} value={realm.id}>
+                  {realm.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+
+          {mode === "org" && (
+            <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+              组织
+              <Select
+                value={orgId}
+                onChange={(event) => {
+                  setOrgId(event.target.value);
+                  setSelected(new Set());
+                }}
+                className="h-8 w-auto min-w-[200px] text-[12.5px]"
+              >
+                <option value="">请选择组织</option>
+                {realmOrgs.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {`${"　".repeat(orgDepth(org.treeCode))}${org.name}`}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+        </div>
+
+        <Input
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          placeholder="搜索登录名 / 昵称 / 手机号 / 人员工号"
+          className="h-8 text-[12.5px]"
+        />
+
+        <div className="max-h-[300px] overflow-auto rounded-lg border border-line">
+          {loading ? (
+            <div className="px-3 py-8">
+              <Spinner label="用户加载中…" />
+            </div>
+          ) : candidates.length === 0 ? (
+            <p className="px-3 py-8 text-center text-[12px] text-muted">
+              {mode === "org" && !orgId ? "请先选择组织。" : "没有可添加的用户。"}
+            </p>
+          ) : (
+            candidates.map((user) => {
+              const person = user.personId ? persons.get(user.personId) : undefined;
+              return (
+                <label
+                  key={user.id}
+                  className="flex cursor-pointer items-center gap-2 border-b border-line/70 px-3 py-2 transition-colors last:border-b-0 hover:bg-row-hover"
+                >
+                  <Checkbox
+                    checked={selected.has(user.id)}
+                    onChange={() => toggle(user.id)}
+                    label={undefined}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate font-medium text-ink">{user.name}</span>
+                      {!user.enabled && <Badge tone="warn">停用</Badge>}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted">
+                      {user.nickName?.trim() || "--"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[11px] text-muted">
+                    {person ? person.code || person.name : "纯账号"}
+                  </span>
+                </label>
+              );
+            })
+          )}
+        </div>
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          已选 {selected.size} 个用户。
+          {mode === "realm"
+            ? "已在该领域的用户不会重复出现。"
+            : "加入组织时会同时补建该领域的用户绑定，保证领域标签下可见。"}
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
 export function UsersPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [roleUser, setRoleUser] = useState<AdmUserVo | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [unlockTarget, setUnlockTarget] = useState<AdmUserVo | null>(null);
   const [unlockReason, setUnlockReason] = useState("");
   const [unlocking, setUnlocking] = useState(false);
@@ -188,7 +494,7 @@ export function UsersPage() {
   const realms = realmsQuery.data ?? [];
   const [realmTab, setRealmTab] = useState<string | null>(null);
   const showRealmTabs = realms.length > 1;
-  const realmUserBindings = useRealmUserBindings(showRealmTabs);
+  const realmUserBindings = useRealmUserBindings();
   const activeRealm = realmTab && realms.some((realm) => realm.id === realmTab) ? realmTab : null;
 
   // ---- 左侧组织树：组织非空即展示，选中组织（含子组织）按 org_user 绑定收窄用户 ----
@@ -196,7 +502,7 @@ export function UsersPage() {
   const orgs = orgsQuery.data ?? [];
   const [orgSelected, setOrgSelected] = useState<string | null>(null);
   const orgUserBindings = useOrgUserBindings(orgs.length > 0);
-  const realmOrgBindings = useRealmOrgBindings(showRealmTabs);
+  const realmOrgBindings = useRealmOrgBindings();
 
   /**
    * 左侧组织树按领域 tab 收窄，与「组织管理」页同一套语义：领域绑定的是子树根，
@@ -225,7 +531,6 @@ export function UsersPage() {
       value: org.id,
       label: org.name,
       treeCode: org.treeCode,
-      description: org.treeCode,
       disabled: !org.enabled,
     })),
     loading: orgsQuery.isLoading || (showRealmTabs && realmOrgBindings.isLoading),
@@ -652,6 +957,11 @@ export function UsersPage() {
         fields={fields}
         itemLabel={(row) => row.name}
         defaultOrderBy="update_ms:desc"
+        toolbarExtra={
+          <Button variant="secondary" onClick={() => setAddOpen(true)}>
+            <Plus size={15} /> 添加用户
+          </Button>
+        }
         searchPlaceholder="搜索登录名 / 昵称 / 手机号 / 邮箱 / 身份证 / 实名 / 备注"
         extraQuery={extraQuery}
         tabs={
@@ -703,6 +1013,20 @@ export function UsersPage() {
         user={roleUser}
         onClose={() => setRoleUser(null)}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ["user"] })}
+      />
+
+      <AddUsersModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        users={pickerUsersQuery.data ?? []}
+        persons={personById}
+        realms={realms}
+        activeRealm={activeRealm}
+        orgs={orgs}
+        realmOrgBindings={realmOrgBindings.data ?? []}
+        realmUserBindings={realmUserBindings.data ?? []}
+        orgUserBindings={orgUserBindings.data ?? []}
+        loading={pickerUsersQuery.isLoading || orgsQuery.isLoading}
       />
 
       <Modal

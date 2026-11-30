@@ -232,13 +232,11 @@ export function useGroupedOptions<T extends { groupId: string }>({
  */
 function GroupHeader({
   label,
-  treeCode,
   total,
   checked,
   onToggleAll,
 }: {
   label: string;
-  treeCode?: string;
   total: number;
   checked: number;
   onToggleAll?: (checked: boolean) => void;
@@ -258,7 +256,6 @@ function GroupHeader({
         <Folder size={12} className="shrink-0 text-muted" aria-hidden />
         <span className="truncate">{label}</span>
       </span>
-      {treeCode && <code className="shrink-0 font-mono text-[10px] text-muted/70">{treeCode}</code>}
       <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
         {checked}/{total}
       </span>
@@ -408,9 +405,6 @@ export function PermCheckList({
                 />
               ) : null}
               <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{section.label}</span>
-              {section.treeCode !== "\uffff" && (
-                <code className="shrink-0 font-mono text-[10px] text-muted/70">{section.treeCode}</code>
-              )}
               <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
                 {checked}/{ids.length}
               </span>
@@ -427,7 +421,6 @@ export function PermCheckList({
                     <div key={type.key}>
                       <GroupHeader
                         label={type.label}
-                        treeCode={type.treeCode === "\uffff" ? undefined : type.treeCode}
                         total={typeIds.length}
                         checked={typeChecked}
                         onToggleAll={

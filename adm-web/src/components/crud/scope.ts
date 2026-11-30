@@ -13,8 +13,6 @@ export interface CrudScopeOption {
   label: string;
   /** 树形编码；有值时按层级缩进，平级分组（应用）不传。 */
   treeCode?: string;
-  /** 副标题，如应用 code、分组 treeCode。 */
-  description?: string;
   /** 停用项仍可见，但会打上标记，选中后由页面自行解释。 */
   disabled?: boolean;
 }

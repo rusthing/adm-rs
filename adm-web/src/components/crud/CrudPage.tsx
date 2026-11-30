@@ -49,6 +49,7 @@ import {
   applySortPreview,
   buildSortOrderMap,
   buildSortSequence,
+  buildTreeSequence,
   moveSortIdTo,
   sortGroupKey,
   swapSortId,
@@ -98,6 +99,9 @@ export interface CrudColumn<T> {
 /** 右固定列宽度：开关列按声明顺序叠在操作列左侧，偏移由这两个常量推算。 */
 const TOGGLE_COLUMN_WIDTH = 104;
 const ACTION_COLUMN_WIDTH = 160;
+/** 排序 / 序号列宽度：树形列要容纳层级缩进和 `1-2-3` 形式的序号。 */
+const SORT_COLUMN_WIDTH = 112;
+const TREE_SORT_COLUMN_WIDTH = 150;
 /** 右固定列投向左边的阴影，分隔可滚动区与固定区。 */
 const PIN_RIGHT_SHADOW = "shadow-[-8px_0_10px_-8px_#00000040]";
 
@@ -378,6 +382,7 @@ export function CrudPage<T extends { id: string }>({
   const api = useMemo<CrudApi<T>>(() => crudApi<T>(prefix), [prefix]);
   /** 树形表一次取全量、默认收起、不分页；分页只服务于平铺列表。 */
   const isTreeTable = sortable?.kind === "tree";
+  const sortColumnWidth = isTreeTable ? TREE_SORT_COLUMN_WIDTH : SORT_COLUMN_WIDTH;
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
@@ -533,12 +538,6 @@ export function CrudPage<T extends { id: string }>({
     [sortListQuery.data, sortable],
   );
 
-  const sortSequence = useMemo(() => {
-    const effective = new Map(baseOrderMap);
-    for (const [key, ids] of Object.entries(sortPreview)) effective.set(key, ids);
-    return buildSortSequence(effective);
-  }, [baseOrderMap, sortPreview]);
-
   const displayRows = useMemo(
     () => (sortable ? applySortPreview(rows, sortable, sortPreview) : rows),
     [rows, sortable, sortPreview],
@@ -549,6 +548,24 @@ export function CrudPage<T extends { id: string }>({
 
   /** 树形表已经是全量行；平铺表按服务端分页直接展示当前页。 */
   const pageRows = displayRows;
+
+  const sortSequence = useMemo(() => {
+    const effective = new Map(baseOrderMap);
+    for (const [key, ids] of Object.entries(sortPreview)) effective.set(key, ids);
+    if (sortable?.kind === "tree") {
+      // 树形序号以「当前展示的树」为准：按现有行序分桶，
+      // 被领域/搜索收窄后缺失的上级不会把可见根节点顶成 2、3。
+      const displayOrder = new Map<string, string[]>();
+      for (const row of pageRows) {
+        const key = sortGroupKey(row, sortable);
+        const ids = displayOrder.get(key);
+        if (ids) ids.push(row.id);
+        else displayOrder.set(key, [row.id]);
+      }
+      return buildTreeSequence(pageRows, sortable, displayOrder);
+    }
+    return buildSortSequence(effective);
+  }, [baseOrderMap, sortPreview, sortable, pageRows]);
 
   // 删除/筛选导致总数缩水时，把越界的页码拉回最后一页；用 isSuccess 避免
   // 加载中 total=0 把用户刚点的第 3 页立刻重置成第 1 页。
@@ -769,15 +786,29 @@ export function CrudPage<T extends { id: string }>({
         ? sortable.orderValue?.(row)
         : Number((sortable.treeCode?.(row) ?? "").slice(-3));
     const seq = sortSequence.get(row.id) ?? fallback;
+    const depth =
+      sortable.kind === "tree"
+        ? Math.max(0, Math.floor((sortable.treeCode?.(row) ?? "").length / 3) - 1)
+        : 0;
+    const pageIndex = pageRows.findIndex((item) => item.id === row.id);
+    const label =
+      sortable.kind === "number" && sortable.continuous
+        ? pageIndex >= 0
+          ? String((page - 1) * size + pageIndex + 1)
+          : "--"
+        : typeof seq === "number"
+          ? Number.isFinite(seq)
+            ? String(seq)
+            : "--"
+          : seq ?? "--";
     const disabledTitle = hasActiveFilters ? "清除搜索与筛选条件后可调整排序" : "排序数据加载中";
     return (
       <td
-        className={cn(
-          "sticky left-0 z-10 whitespace-nowrap border-r border-line bg-surface px-3 py-2.5 align-middle group-hover:bg-row-hover",
-          isTreeTable ? "w-[132px]" : "w-[112px]",
-        )}
+        style={{ width: sortColumnWidth }}
+        className="sticky left-0 z-10 whitespace-nowrap border-r border-line bg-surface px-3 py-2.5 align-middle group-hover:bg-row-hover"
       >
-        <div className="flex items-center justify-end gap-1">
+        <div className={cn("flex items-center gap-1", !isTreeTable && "justify-end")}>
+          {isTreeTable && <span className="shrink-0" style={{ width: depth * 8 }} aria-hidden />}
           {isTreeTable &&
             (treeParents.has(treeKeyOf(row)) ? (
               <button
@@ -785,54 +816,56 @@ export function CrudPage<T extends { id: string }>({
                 aria-label={isNodeOpen(row) ? "收起子节点" : "展开子节点"}
                 aria-expanded={isNodeOpen(row)}
                 onClick={() => toggleTree(row)}
-                className="mr-auto rounded p-0.5 text-muted hover:bg-sunken hover:text-ink"
+                className="shrink-0 rounded p-0.5 text-muted hover:bg-sunken hover:text-ink"
               >
                 {isNodeOpen(row) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
               </button>
             ) : (
-              <span className="mr-auto w-[16px]" />
+              <span className="w-[16px] shrink-0" />
             ))}
           <span className="inline-flex h-5 min-w-7 items-center justify-center rounded bg-sunken px-1 text-[11px] tabular-nums text-muted">
-            {Number.isFinite(seq) ? seq : "--"}
+            {label}
           </span>
-          <button
-            type="button"
-            aria-label="拖拽调整排序"
-            title={sortEnabled ? "按住拖拽到同组目标位置" : disabledTitle}
-            disabled={!sortEnabled}
-            onPointerDown={(event) => beginDrag(row, event)}
-            onPointerMove={dragOver}
-            onPointerUp={endDrag}
-            onPointerCancel={cancelDrag}
-            className={cn(
-              "touch-none rounded p-1 text-muted transition-colors",
-              sortEnabled ? "cursor-grab hover:bg-sunken hover:text-ink" : "cursor-not-allowed opacity-40",
-              dragState?.id === row.id && "bg-sunken text-ink",
-            )}
-          >
-            <GripVertical size={13} />
-          </button>
-          <span className="flex flex-col leading-none">
+          <span className={cn("flex items-center gap-1", isTreeTable && "ml-auto")}>
             <button
               type="button"
-              aria-label="上移"
-              title={sortEnabled ? "上移一位" : disabledTitle}
-              disabled={!sortEnabled || index <= 0}
-              onClick={() => moveRow(row, -1)}
-              className="rounded p-0.5 text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+              aria-label="拖拽调整排序"
+              title={sortEnabled ? "按住拖拽到同组目标位置" : disabledTitle}
+              disabled={!sortEnabled}
+              onPointerDown={(event) => beginDrag(row, event)}
+              onPointerMove={dragOver}
+              onPointerUp={endDrag}
+              onPointerCancel={cancelDrag}
+              className={cn(
+                "touch-none rounded p-1 text-muted transition-colors",
+                sortEnabled ? "cursor-grab hover:bg-sunken hover:text-ink" : "cursor-not-allowed opacity-40",
+                dragState?.id === row.id && "bg-sunken text-ink",
+              )}
             >
-              <ArrowUp size={10} />
+              <GripVertical size={13} />
             </button>
-            <button
-              type="button"
-              aria-label="下移"
-              title={sortEnabled ? "下移一位" : disabledTitle}
-              disabled={!sortEnabled || index < 0 || index >= ids.length - 1}
-              onClick={() => moveRow(row, 1)}
-              className="rounded p-0.5 text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              <ArrowDown size={10} />
-            </button>
+            <span className="flex flex-col leading-none">
+              <button
+                type="button"
+                aria-label="上移"
+                title={sortEnabled ? "上移一位" : disabledTitle}
+                disabled={!sortEnabled || index <= 0}
+                onClick={() => moveRow(row, -1)}
+                className="rounded p-0.5 text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <ArrowUp size={10} />
+              </button>
+              <button
+                type="button"
+                aria-label="下移"
+                title={sortEnabled ? "下移一位" : disabledTitle}
+                disabled={!sortEnabled || index < 0 || index >= ids.length - 1}
+                onClick={() => moveRow(row, 1)}
+                className="rounded p-0.5 text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <ArrowDown size={10} />
+              </button>
+            </span>
           </span>
         </div>
       </td>
@@ -1284,10 +1317,8 @@ export function CrudPage<T extends { id: string }>({
                   <tr className="border-b border-line-strong bg-sunken">
                     {sortable && (
                       <th
-                        className={cn(
-                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 py-2 text-right text-[11px] font-semibold text-ink-soft",
-                          isTreeTable ? "w-[132px]" : "w-[112px]",
-                        )}
+                        style={{ width: sortColumnWidth }}
+                        className="sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 py-2 text-right text-[11px] font-semibold text-ink-soft"
                       >
                         排序
                       </th>
@@ -1296,7 +1327,7 @@ export function CrudPage<T extends { id: string }>({
                       <th
                         key={column.key}
                         style={
-                          index === 0 && sortable ? { left: isTreeTable ? 132 : 112 } : undefined
+                          index === 0 && sortable ? { left: sortColumnWidth } : undefined
                         }
                         className={cn(
                           "sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 py-2 text-[11px] font-semibold text-ink-soft",
@@ -1354,7 +1385,7 @@ export function CrudPage<T extends { id: string }>({
                           right !== undefined
                             ? { right, width: TOGGLE_COLUMN_WIDTH }
                             : pinnedLeft && sortable
-                              ? { left: isTreeTable ? 132 : 112 }
+                              ? { left: sortColumnWidth }
                               : undefined
                         }
                         className={cn(

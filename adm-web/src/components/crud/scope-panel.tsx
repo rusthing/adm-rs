@@ -120,7 +120,7 @@ export function ScopePanel({
                     type="button"
                     onClick={() => onSelect(option.value)}
                     aria-pressed={active}
-                    title={option.description ? `${option.label} · ${option.description}` : option.label}
+                    title={option.label}
                     className={cn(
                       "flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border-l-2 py-1.5 pl-1.5 pr-2 text-left text-[12.5px] transition-colors",
                       active
@@ -137,9 +137,6 @@ export function ScopePanel({
                     )}
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
                     {option.disabled && <Badge tone="warn">停用</Badge>}
-                    {option.description && (
-                      <code className="shrink-0 font-mono text-[10px] text-muted">{option.description}</code>
-                    )}
                   </button>
                 </div>
               );

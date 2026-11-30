@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
@@ -6,10 +6,11 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
-import { Badge, Button } from "@/components/ui/primitives";
-import { useToast } from "@/components/ui/overlay";
-import { realmOrgApi } from "@/lib/api";
-import type { AdmOrgVo, AdmRealmVo, FormValues, PageQuery } from "@/lib/types";
+import { Badge, Button, Checkbox, Input, Select } from "@/components/ui/primitives";
+import { Modal, useToast } from "@/components/ui/overlay";
+import { OptionButtons } from "@/components/ui/OptionButtons";
+import { orgApi, realmOrgApi } from "@/lib/api";
+import type { AdmOrgVo, AdmRealmOrgVo, AdmRealmVo, FormValues, PageQuery } from "@/lib/types";
 import {
   optionKeys,
   useOrgOptions,
@@ -38,7 +39,6 @@ const OrgNameCell = memo(function OrgNameCell({ row }: { row: AdmOrgVo }) {
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span className="text-muted/50">{"·".repeat(depth)}</span>
         <span className="font-medium text-ink">{row.name}</span>
-        <code className="font-mono text-[10.5px] text-muted">{row.treeCode}</code>
       </span>
       {row.fullName && (
         <span className="truncate text-[11px] text-muted" title={row.fullName}>
@@ -48,6 +48,260 @@ const OrgNameCell = memo(function OrgNameCell({ row }: { row: AdmOrgVo }) {
     </div>
   );
 });
+
+/**
+ * 「添加组织」：从已有组织里多选，加入领域或移动到指定组织下。
+ * 不新建组织，只写 realm_org 绑定或调整 parent_code。
+ */
+function AddOrgsModal({
+  open,
+  onClose,
+  orgs,
+  realms,
+  activeRealm,
+  realmOrgBindings,
+  orgTypeName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  orgs: AdmOrgVo[];
+  realms: AdmRealmVo[];
+  activeRealm: string | null;
+  realmOrgBindings: AdmRealmOrgVo[];
+  orgTypeName: Map<string, string>;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"realm" | "move">("realm");
+  const [realmId, setRealmId] = useState("");
+  const [parentCode, setParentCode] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [saving, setSaving] = useState(false);
+
+  // 每次打开都回到默认状态；关闭期间不重置，避免动画中途闪烁。
+  useEffect(() => {
+    if (!open) return;
+    setMode("realm");
+    setRealmId(activeRealm ?? realms[0]?.id ?? "");
+    setParentCode("");
+    setKeyword("");
+    setSelected(new Set());
+    // 只响应「打开」这一件事，领域/组织数据在弹窗内保持当前选择。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  /** 已属于所选领域（绑定子树根及其全部子孙）的组织 id。 */
+  const realmBound = useMemo(() => {
+    const bound = new Set<string>();
+    for (const binding of realmOrgBindings) {
+      if (binding.realmId !== realmId) continue;
+      for (const id of subtreeIds(orgs, binding.orgId)) bound.add(id);
+    }
+    return bound;
+  }, [orgs, realmId, realmOrgBindings]);
+
+  const target = orgs.find((org) => org.treeCode === parentCode);
+  /**
+   * 移动目标自身、它的整棵子树，以及它的所有祖先都不能作为被移动对象：
+   * 前两者会挂到自己下面，祖先移到自己下面同样会形成环。
+   */
+  const moveLocked = useMemo(() => {
+    const locked = new Set(target ? subtreeIds(orgs, target.id) : []);
+    if (target) {
+      const idByCode = new Map(orgs.map((org) => [org.treeCode, org.id]));
+      for (let length = target.treeCode.length - 3; length >= 3; length -= 3) {
+        const id = idByCode.get(target.treeCode.slice(0, length));
+        if (id) locked.add(id);
+      }
+    }
+    return locked;
+  }, [orgs, target]);
+
+  const candidates = useMemo(() => {
+    const text = keyword.trim().toLowerCase();
+    return orgs.filter((org) => {
+      if (mode === "realm" && realmBound.has(org.id)) return false;
+      if (mode === "move" && moveLocked.has(org.id)) return false;
+      if (!text) return true;
+      return [org.name, org.fullName, org.code]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(text);
+    });
+  }, [keyword, mode, moveLocked, orgs, realmBound]);
+
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const switchMode = (next: string) => {
+    setMode(next === "move" ? "move" : "realm");
+    setSelected(new Set());
+  };
+
+  const confirm = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (mode === "realm" && !realmId) {
+      toast.error("请先选择领域");
+      return;
+    }
+    setSaving(true);
+    try {
+      if (mode === "realm") {
+        await Promise.all(ids.map((orgId) => realmOrgApi.add({ realmId, orgId })));
+      } else {
+        for (const id of ids) {
+          await orgApi.modify({ id, parentCode: target?.treeCode ?? null });
+        }
+      }
+      toast.success(
+        mode === "realm" ? `已把 ${ids.length} 个组织加入领域` : `已移动 ${ids.length} 个组织`,
+      );
+      onClose();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : mode === "realm"
+            ? "部分组织加入领域失败，请刷新后确认"
+            : "部分组织移动失败，请刷新后确认",
+      );
+    } finally {
+      // 可能部分成功：无论成败都重新拉取绑定与组织树，保持界面与库一致。
+      await queryClient.invalidateQueries({ queryKey: optionKeys.realmOrg });
+      await queryClient.invalidateQueries({ queryKey: [orgApi.prefix] });
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="添加已有组织"
+      description="从已有组织中选择，加入领域或移动到指定组织下；不会新建组织。"
+      width="max-w-[720px]"
+      dismissable={!saving}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void confirm()}
+            disabled={saving || selected.size === 0 || (mode === "realm" && !realmId)}
+          >
+            {saving ? "提交中…" : `添加（${selected.size}）`}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <OptionButtons
+          ariaLabel="添加方式"
+          value={mode}
+          onChange={switchMode}
+          options={[
+            { value: "realm", label: "加入领域" },
+            { value: "move", label: "移动到组织下" },
+          ]}
+        />
+
+        {mode === "realm" ? (
+          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+            领域
+            <Select
+              value={realmId}
+              onChange={(event) => {
+                setRealmId(event.target.value);
+                setSelected(new Set());
+              }}
+              className="h-8 w-auto min-w-[180px] text-[12.5px]"
+            >
+              {realms.length === 0 && <option value="">还没有领域</option>}
+              {realms.map((realm) => (
+                <option key={realm.id} value={realm.id}>
+                  {realm.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : (
+          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+            上级组织
+            <Select
+              value={parentCode}
+              onChange={(event) => {
+                setParentCode(event.target.value);
+                setSelected(new Set());
+              }}
+              className="h-8 w-auto min-w-[220px] text-[12.5px]"
+            >
+              <option value="">作为根组织</option>
+              {orgs.map((org) => (
+                <option key={org.treeCode} value={org.treeCode}>
+                  {`${"　".repeat(depthOf(org.treeCode))}${org.name}`}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+
+        <Input
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          placeholder="搜索组织名 / 全名 / 编码"
+          className="h-8 text-[12.5px]"
+        />
+
+        <div className="max-h-[300px] overflow-auto rounded-lg border border-line">
+          {candidates.length === 0 ? (
+            <p className="px-3 py-8 text-center text-[12px] text-muted">没有可添加的组织。</p>
+          ) : (
+            candidates.map((org) => (
+              <label
+                key={org.id}
+                className="flex cursor-pointer items-center gap-2 border-b border-line/70 px-3 py-2 transition-colors last:border-b-0 hover:bg-row-hover"
+              >
+                <Checkbox
+                  checked={selected.has(org.id)}
+                  onChange={() => toggle(org.id)}
+                  label={undefined}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-medium text-ink">{org.name}</span>
+                    {!org.enabled && <Badge tone="warn">停用</Badge>}
+                  </span>
+                  <span className="block truncate text-[11px] text-muted">
+                    {org.fullName || org.code || "--"}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[11px] text-muted">
+                  {org.orgTypeId ? orgTypeName.get(org.orgTypeId) ?? "未分类" : "未分类"}
+                </span>
+              </label>
+            ))
+          )}
+        </div>
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          已选 {selected.size} 个组织。
+          {mode === "realm"
+            ? "已属于该领域（含下级）的组织不会重复出现。"
+            : "目标组织自身及其下级不可选，避免形成环。"}
+        </p>
+      </div>
+    </Modal>
+  );
+}
 
 /**
  * 组织是全局一棵树（treeCode 全局唯一），与领域多对多：领域只决定「哪些组织属于该域」，
@@ -67,6 +321,7 @@ export function OrgsPage() {
   // 新建表单按领域收窄上级组织、保存后写 realm_org 绑定，所以无论 tab 是否显示都要加载。
   const realmOrgBindings = useRealmOrgBindings();
   const activeRealm = realmTab && realms.some((realm) => realm.id === realmTab) ? realmTab : null;
+  const [addOpen, setAddOpen] = useState(false);
 
   /**
    * 选中领域 → 该领域绑定的组织及其全部子孙 → `id` 的 is_in 条件；未选领域不收窄。
@@ -125,7 +380,7 @@ export function OrgsPage() {
       render: (org) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{org.name}</div>
-          <div className="truncate text-[10.5px] text-muted">{org.fullName || org.treeCode}</div>
+          <div className="truncate text-[10.5px] text-muted">{org.fullName || org.code || "--"}</div>
         </div>
       ),
     },
@@ -249,7 +504,7 @@ export function OrgsPage() {
             onChange={(next) => onChange(next)}
             items={candidates}
             rowId={(org) => org.treeCode}
-            rowLabel={(org) => `${org.name} · ${org.treeCode}`}
+            rowLabel={(org) => org.name}
             rowSearchText={(org) => [org.name, org.fullName, org.treeCode, org.code, org.id].filter(Boolean).join(" ")}
             rowGroups={(org) => [org.id]}
             realms={pickerRealms}
@@ -319,7 +574,8 @@ export function OrgsPage() {
   };
 
   return (
-    <CrudPage<AdmOrgVo>
+    <>
+      <CrudPage<AdmOrgVo>
       title="组织管理"
       subtitle="组织按层级维护，可展开查看下级；有多个领域时用顶部标签切换。"
       prefix="/adm/org"
@@ -350,6 +606,11 @@ export function OrgsPage() {
         { type: "boolean", name: "enabled", label: "启用" },
       ]}
       createLabel="新建组织"
+      toolbarExtra={
+        <Button variant="secondary" onClick={() => setAddOpen(true)}>
+          <Plus size={15} /> 添加组织
+        </Button>
+      }
       createDefaults={{ realmId: activeRealm ?? realms[0]?.id ?? "" }}
       afterCreate={async (values, created) => {
         const realmId = String(values.realmId ?? "");
@@ -369,12 +630,12 @@ export function OrgsPage() {
           <Button
             size="sm"
             variant="ghost"
-            title={`在「${row.name}」（${row.treeCode}）下新建子组织`}
+            title={`在「${row.name}」下新建子组织`}
             onClick={() => {
               const prefix = row.fullName ?? row.name;
               openCreate(
                 { parentCode: row.treeCode, fullName: `${prefix}.` },
-                `将在「${row.name}」· ${row.treeCode} 下创建子组织，上级组织已预填。`,
+                `将在「${row.name}」下创建子组织，上级组织已预填。`,
               );
             }}
           >
@@ -384,6 +645,16 @@ export function OrgsPage() {
       }
       toForm={toForm}
       toPayload={toPayload}
-    />
+      />
+      <AddOrgsModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        orgs={orgs}
+        realms={realms}
+        activeRealm={activeRealm}
+        realmOrgBindings={realmOrgBindings.data ?? []}
+        orgTypeName={orgTypeName}
+      />
+    </>
   );
 }

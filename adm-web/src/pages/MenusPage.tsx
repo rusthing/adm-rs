@@ -50,7 +50,7 @@ export function MenusPage() {
       .filter((menu) => !appId || menu.appId === appId)
       .map((menu) => ({
         value: menu.treeCode,
-        label: `${"　".repeat(Math.max(0, menu.treeCode.length / 3 - 1))}${menu.name} · ${menu.treeCode}`,
+        label: `${"　".repeat(Math.max(0, menu.treeCode.length / 3 - 1))}${menu.name}`,
       }));
   };
 
@@ -65,7 +65,6 @@ export function MenusPage() {
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span className="text-muted/50">{"·".repeat(depth)}</span>
             <span className="font-medium text-ink">{row.name}</span>
-            <code className="font-mono text-[10.5px] text-muted">{row.treeCode}</code>
           </span>
         );
       },
@@ -242,13 +241,13 @@ export function MenusPage() {
           <Button
             size="sm"
             variant="ghost"
-            title={`在「${row.name}」（${row.treeCode}）下新建子菜单`}
+            title={`在「${row.name}」下新建子菜单`}
             onClick={() => {
               // 先切到父节点所属应用：否则新子节点会因为列表仍停在别的应用而「消失」。
               setAppTab(row.appId);
               openCreate(
                 { appId: row.appId, parentCode: row.treeCode },
-                `将在「${row.name}」· ${row.treeCode} 下创建子菜单，所属应用与父节点已预填。`,
+                `将在「${row.name}」下创建子菜单，所属应用与父节点已预填。`,
               );
             }}
           >
