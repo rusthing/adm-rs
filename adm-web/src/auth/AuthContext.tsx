@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [session, setSession] = useState<AuthSession | null>(() => readSession());
-  const token = session?.token ?? null;
+  const sessionKey = session?.userId ?? null;
 
   /**
    * `/me` 只由 React Query 管理：queryKey 带令牌，登录/切换账号天然只请求一次，
@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * 保证后端改了授权不必重新登录就能生效。
    */
   const authzQuery = useQuery<Authz>({
-    queryKey: ["authz", token],
+    queryKey: ["authz", sessionKey],
     queryFn: () => loadAuthz(session!.userId),
     enabled: Boolean(session),
     staleTime: 0,
@@ -123,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (account: string, password: string) => {
       const result = await loginApi({ account: account.trim(), loginPswd: sm3(password) });
       const next: AuthSession = {
-        token: result.token,
+        token: "",
         tokenType: result.tokenType,
         expireMs: result.expireMs,
         userId: result.userId,

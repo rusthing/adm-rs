@@ -12,53 +12,13 @@ vi.stubGlobal("localStorage", {
 });
 beforeEach(() => store.clear());
 
-const { authHeaders, SESSION_KEY, handleUnauthorized } = await import("./auth-core");
-
-describe("authHeaders", () => {
-  it("只带 Authorization，绝不带 X-User-Id", () => {
-    localStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify({
-        token: "jwt-token",
-        userId: "1024",
-        name: "admin",
-        loginName: "admin",
-        expireMs: String(Date.now() + 60_000),
-      }),
-    );
-    const headers = authHeaders();
-    expect(headers).toEqual({ Authorization: "Bearer jwt-token" });
-    expect(Object.keys(headers)).not.toContain("X-User-Id");
-    expect(Object.keys(headers)).not.toContain("X-Session-Id");
-    handleUnauthorized();
-  });
-
-  it("无会话时不带任何头", () => {
-    localStorage.removeItem(SESSION_KEY);
-    expect(authHeaders()).toEqual({});
-  });
-});
-
-// authUrl 需要 window.location：给一个最小实现，用例结束再置回 undefined，
-// 让其它用例仍走「无 window」分支（notifySessionExpired 会直接返回）。
-const fakeWindow = {
-  location: {
-    href: "https://adm.example.com/adm-rs-web/",
-    origin: "https://adm.example.com",
-    host: "adm.example.com",
-  },
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => true,
-};
-
-const { authUrl, TOKEN_QUERY_PARAM } = await import("./auth-core");
+const { authHeaders, authUrl, SESSION_KEY, handleUnauthorized } = await import("./auth-core");
 
 function seedSession() {
   localStorage.setItem(
     SESSION_KEY,
     JSON.stringify({
-      token: "jwt-token",
+      token: "",
       userId: "1024",
       name: "admin",
       expireMs: String(Date.now() + 60_000),
@@ -66,33 +26,40 @@ function seedSession() {
   );
 }
 
-describe("authUrl", () => {
+describe("v1.2 Cookie 通道", () => {
+  it("Web 端不拼 Authorization，也不带身份头", () => {
+    seedSession();
+    expect(authHeaders()).toEqual({});
+    expect(Object.keys(authHeaders())).not.toContain("X-User-Id");
+    handleUnauthorized();
+  });
+
+  it("authUrl 原样返回：Cookie 自动附带，不往 query 塞令牌", () => {
+    const url = "/msg/ws?targetCategory=screen";
+    expect(authUrl(url)).toBe(url);
+    expect(authUrl("https://cdn.example.net/logo.png")).toBe(
+      "https://cdn.example.net/logo.png",
+    );
+  });
+});
+
+// 保留 window 桩，验证 authUrl 在有 window 时同样原样返回。
+const fakeWindow = {
+  location: { href: "https://adm.example.com/adm-rs-web/" },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+};
+
+describe("authUrl with window", () => {
   beforeEach(() => {
     vi.stubGlobal("window", fakeWindow);
     seedSession();
   });
-  afterEach(() => {
-    vi.stubGlobal("window", undefined);
-  });
+  afterEach(() => vi.stubGlobal("window", undefined));
 
-  it("同源相对路径拼上 access_token", () => {
-    const out = new URL(authUrl("/msg/ws?targetCategory=screen"));
-    expect(out.searchParams.get(TOKEN_QUERY_PARAM)).toBe("jwt-token");
-    expect(out.searchParams.get("targetCategory")).toBe("screen");
-  });
-
-  it("ws:// 与页面 http 同源，也要拼", () => {
-    const out = authUrl("ws://adm.example.com/msg/ws");
-    expect(out).toContain(`${TOKEN_QUERY_PARAM}=jwt-token`);
-  });
-
-  it("跨源地址原样返回，令牌不外送", () => {
-    const url = "https://cdn.example.net/logo.png";
-    expect(authUrl(url)).toBe(url);
-  });
-
-  it("没有会话时原样返回", () => {
-    localStorage.removeItem(SESSION_KEY);
-    expect(authUrl("/msg/ws")).toBe("/msg/ws");
+  it("同源与 ws 地址都不被改写", () => {
+    expect(authUrl("/msg/ws?targetCategory=screen")).toBe("/msg/ws?targetCategory=screen");
+    expect(authUrl("ws://adm.example.com/msg/ws")).toBe("ws://adm.example.com/msg/ws");
   });
 });

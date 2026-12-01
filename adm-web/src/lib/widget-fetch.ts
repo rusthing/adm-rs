@@ -90,7 +90,7 @@ export async function fetchWidget(input: WidgetFetchInput): Promise<AdmWidgetDat
   const headers = new Headers();
   if (session) {
     // 浏览器入口的令牌只用于网关鉴权；adm-svr 不向其它服务转发。
-    headers.set("Authorization", `Bearer ${session.token}`);
+    // Web 端不再经手令牌：HttpOnly Cookie 由浏览器自动带上。
     headers.set("X-User-Id", session.userId);
   }
 

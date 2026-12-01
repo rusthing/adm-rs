@@ -21,13 +21,14 @@
 //! 验签通过后网关写 `X-User-Id`（= `sub`）和 `X-Session-Id`（= `jti`）。
 //! adm 的业务中间件只读这两个头，不再解析 token。
 
-use crate::config::get_adm_config;
 use crate::mo::adm_user;
 use robotech::cache::distributed::redis::RedisCache;
 use robotech::svc::SvcError;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::{Map, Value};
-use std::sync::OnceLock;
+use crate::utils::adm_option_cache_utils::{get_jwt_aud, get_jwt_private_key, get_token_ttl_ms};
+use arc_swap::ArcSwapOption;
+use std::sync::Arc;
 use tracing::warn;
 use wheel_rs::jwt_es512::{self, JwtEs512Error, SigningKey};
 use wheel_rs::time_utils::now_ms;
@@ -37,11 +38,46 @@ pub const SESSION_KEY_PREFIX: &str = "adm:sess:active:";
 
 /// 网关注入的会话头名，logout 从这里取 jti
 pub const SESSION_ID_HEADER_NAME: &str = "X-Session-Id";
+/// Web 端会话 Cookie 名，gatex `[auth].token-cookie-name` 必须是同名
+pub const AUTH_COOKIE_NAME: &str = "adm_auth_token";
+
+/// # 登录成功时下发的会话 Cookie
+///
+/// HttpOnly 让页面脚本读不到令牌（Unity / 移动 App 仍从登录 JSON 里取 token
+/// 走 Bearer）；`SameSite=Lax` 配合 gatex 的 Origin 校验挡 CSRF。
+pub fn auth_cookie(token: &str, max_age_secs: u64) -> String {
+    let secure = if crate::config::get_app_config()
+        .map(|config| config.is_dev())
+        .unwrap_or(false)
+    {
+        ""
+    } else {
+        "; Secure"
+    };
+    format!(
+        "{AUTH_COOKIE_NAME}={token}; Path=/; Max-Age={max_age_secs}; HttpOnly; SameSite=Lax{secure}"
+    )
+}
+
+/// # 登出时清除会话 Cookie
+pub fn clear_auth_cookie() -> String {
+    let secure = if crate::config::get_app_config()
+        .map(|config| config.is_dev())
+        .unwrap_or(false)
+    {
+        ""
+    } else {
+        "; Secure"
+    };
+    format!("{AUTH_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{secure}")
+}
 
 /// # 令牌与会话工具
 pub struct AdmTokenUtils;
 
-static SIGNING_KEY: OnceLock<Result<SigningKey, String>> = OnceLock::new();
+/// 签名密钥缓存。私钥在 `adm_option` 里可热改，所以这里用可替换的快照：
+/// 选项缓存每次重建都会调 [`rebuild_signing_key`]，新私钥下一次签发立即生效。
+static SIGNING_KEY: ArcSwapOption<Result<Arc<SigningKey>, Arc<str>>> = ArcSwapOption::const_empty();
 
 /// dev-bypass 模式下未配置私钥时用的测试密钥（P-521 / PKCS#8）。
 /// 只在 dev 生效；prod 由启动校验拦住。
@@ -54,36 +90,54 @@ const DEV_TEST_PRIVATE_KEY: &str = "-----BEGIN PRIVATE KEY-----\n\
     0w==\n\
     -----END PRIVATE KEY-----\n";
 
-/// 读取并缓存签名密钥。解析失败记一次，后续直接复用错误，不反复打日志。
-fn signing_key() -> Result<&'static SigningKey, SvcError> {
-    let result = SIGNING_KEY.get_or_init(|| {
-        let config = match get_adm_config() {
-            Ok(config) => config,
-            Err(e) => return Err(format!("读取 adm 配置失败: {e}")),
-        };
-        if !config.jwt_private_key_configured() {
-            // dev-bypass 模式下前端不发令牌，但登录接口仍会签发。给一个固定测试密钥，
-            // 让本地能跑通完整流程； prod 环境由 validate_auth_config 拦住，不会走到这里。
-            if crate::config::dev_bypass_enabled() {
-                warn!("adm.jwt-private-key 未配置，dev 模式使用内置测试密钥");
-                return jwt_es512::load_signing_key(DEV_TEST_PRIVATE_KEY)
-                    .map_err(|e| format!("解析内置测试私钥失败: {e}"));
-            }
-            return Err("adm.jwt-private-key 未配置".to_string());
+/// 从 `adm_option` 重建签名密钥快照。选项缓存刷新时调用；解析失败只记在
+/// 快照里（签发时报 500），不反复打日志。
+pub fn rebuild_signing_key() {
+    let source = match get_jwt_private_key() {
+        Some(key) => key,
+        // dev-bypass 下前端不发令牌，但登录接口仍会签发。给一个固定测试密钥，
+        // 让本地能跑通完整流程；prod 由启动校验拦住，不会走到这里。
+        None if crate::config::dev_bypass_enabled() => {
+            warn!("adm_option[jwt_private_key] 未配置，dev 模式使用内置测试密钥");
+            DEV_TEST_PRIVATE_KEY.to_string()
         }
-        // 配置项既可以是内联 PEM，也可以是文件路径（以 -----BEGIN 开头视为 PEM）
-        let pem = if config.jwt_private_key.trim_start().starts_with("-----BEGIN") {
-            config.jwt_private_key.clone()
+        None => {
+            warn!("adm_option[jwt_private_key] 未配置，无法签发令牌");
+            SIGNING_KEY.store(Some(Arc::new(Err("adm_option[jwt_private_key] 未配置".into()))));
+            return;
+        }
+    };
+
+    // 值既可以是内联 PEM，也可以是文件路径（以 -----BEGIN 开头视为 PEM）
+    let result = (|| {
+        let pem = if source.trim_start().starts_with("-----BEGIN") {
+            source.clone()
         } else {
-            match std::fs::read_to_string(&config.jwt_private_key) {
-                Ok(pem) => pem,
-                Err(e) => return Err(format!("读取 JWT 私钥文件失败: {e}")),
-            }
+            std::fs::read_to_string(&source)
+                .map_err(|e| format!("读取 JWT 私钥文件失败: {e}"))?
         };
-        jwt_es512::load_signing_key(&pem).map_err(|e| format!("解析 JWT 私钥失败: {e}"))
-    });
-    result
+        jwt_es512::load_signing_key(&pem)
+            .map(Arc::new)
+            .map_err(|e| format!("解析 JWT 私钥失败: {e}").into())
+    })();
+    SIGNING_KEY.store(Some(Arc::new(result)));
+}
+
+/// 取当前签名密钥。快照尚未建立时才现场重建一次（正常路径由选项缓存装配）。
+fn signing_key() -> Result<Arc<SigningKey>, SvcError> {
+    let cached = match SIGNING_KEY.load_full() {
+        Some(cached) => cached,
+        None => {
+            rebuild_signing_key();
+            SIGNING_KEY
+                .load_full()
+                .ok_or_else(|| SvcError::Runtime(anyhow::anyhow!("签名密钥快照未建立")))?
+        }
+    };
+    cached
         .as_ref()
+        .as_ref()
+        .map(|key| key.clone())
         .map_err(|e| SvcError::Runtime(anyhow::anyhow!("{e}")))
 }
 
@@ -97,16 +151,15 @@ impl AdmTokenUtils {
 /// ## 返回值
 /// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
 pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64), SvcError> {
-    let config = get_adm_config()?;
     let now_secs = (now_ms() / 1000) as i64;
-    let ttl_secs = (config.token_ttl_ms / 1000).max(1) as i64;
+    let ttl_secs = (get_token_ttl_ms() / 1000).max(1) as i64;
 
     let mut claims = Map::new();
     // sub 必须是字符串（JWT 规范 + 旧 UiamUserJwtVo 的 String.valueOf）
     claims.insert("sub".into(), Value::String(user.id.to_string()));
     claims.insert("jti".into(), Value::String(login_log_id.to_string()));
     claims.insert("typ".into(), Value::String("access".into()));
-    claims.insert("aud".into(), Value::String(config.jwt_aud.clone()));
+    claims.insert("aud".into(), Value::String(get_jwt_aud()));
     claims.insert("iat".into(), Value::from(now_secs));
     claims.insert("nbf".into(), Value::from(now_secs - 60));
     claims.insert("exp".into(), Value::from(now_secs + ttl_secs));
@@ -125,8 +178,8 @@ pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64),
         claims.insert("phone_number_verified".into(), Value::Bool(user.mobile_verified));
     }
 
-    let token =
-        jwt_es512::sign(&Value::Object(claims), signing_key()?).map_err(token_error)?;
+    let key = signing_key()?;
+    let token = jwt_es512::sign(&Value::Object(claims), &key).map_err(token_error)?;
     Ok((token, (now_secs + ttl_secs) as u64 * 1000))
 }
 
@@ -136,10 +189,9 @@ pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64),
 /// 令牌已经签出去了，这里失败只是让这次登录退化成「不活跃就靠绝对上限兜底」，
 /// 总比把一次成功登录变成 500 好。
 pub async fn activate(jti: u64) {
-    let ttl_secs = (get_adm_config()
-        .map(|config| config.session_idle_ms / 1000)
-        .unwrap_or(1800))
-    .max(1);
+    // 空闲时长只在 gatex 配：它每请求 EXPIRE 同一个键，是唯一生效的空闲时长。
+    // 这里给的是令牌绝对上限（12h），只作为网关还没验过签时的初值，绝不比令牌活得久。
+    let ttl_secs = (get_token_ttl_ms() / 1000).max(1);
     let key = session_key(jti);
     if let Err(e) = RedisCache::set(&key, &"1", Some(std::time::Duration::from_secs(ttl_secs))).await
     {

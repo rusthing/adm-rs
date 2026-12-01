@@ -17,7 +17,8 @@ use wheel_rs::serde::u64_serde;
 pub struct AdmLoginVo {
     /// 访问令牌（JWT）
     ///
-    /// 后续请求放请求头：`Authorization: Bearer <token>`。
+    /// Web 端由登录接口同时写 HttpOnly Cookie，后续请求浏览器自动带上；
+    /// 这个字段仍返回给 Unity / 移动 App，它们放 `Authorization: Bearer <token>`。
     pub token: String,
     /// 令牌类型，固定 `Bearer`，配合请求头使用
     pub token_type: String,

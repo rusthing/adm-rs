@@ -109,23 +109,29 @@ pub fn dev_bypass_enabled() -> bool {
         .unwrap_or(false)
 }
 
-/// # 启动期认证配置校验
+/// # 启动期认证配置校验（不依赖数据库）
 ///
-/// 两类配置错误会留下明显的安全口子，必须在监听端口前失败：
-/// 1. 非 dev 环境开启 `auth.dev-bypass`；
-/// 2. 非 dev 环境没有配置 `adm.jwt-private-key`。
-pub fn validate_auth_config(config: &AppConfig, adm: &AdmConfig) -> Result<(), String> {
+/// 非 dev 开免登录等于让人直接伪造身份，必须在碰数据库之前就拦住。
+pub fn validate_auth_config(config: &AppConfig) -> Result<(), String> {
     if !config.is_dev() && config.auth.dev_bypass {
         return Err(format!(
             "profile={} 时不允许开启 auth.dev-bypass：免登录只在 dev 环境可用",
             config.profile_name()
         ));
     }
-    if !config.is_dev() && !adm.jwt_private_key_configured() {
-        return Err(format!(
-            "profile={} 时 adm.jwt-private-key 未配置：无法签发 ES512 令牌",
-            config.profile_name()
-        ));
+    Ok(())
+}
+
+/// # 签发能力校验（依赖 `adm_option` 快照）
+///
+/// 私钥存在表里，必须等选项缓存装配完才能查。dev-bypass 环境允许留空
+/// （签发时用内置测试密钥），其它环境留空直接失败。
+pub fn validate_signing_option() -> Result<(), String> {
+    if dev_bypass_enabled() {
+        return Ok(());
+    }
+    if crate::utils::get_jwt_private_key().is_none() {
+        return Err("adm_option[jwt_private_key] 未配置：无法签发 ES512 令牌".to_string());
     }
     Ok(())
 }

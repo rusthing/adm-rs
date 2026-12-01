@@ -36,10 +36,9 @@ async fn setup(
     port: Option<u16>,
     old_pid: Option<u32>,
 ) -> Result<(), anyhow::Error> {
-    // 认证配置先校验再碰数据库：非 dev 开免登录、或没配 JWT 私钥，
-    // 都属于「能直接伪造身份 / 签不出令牌」的配置，必须让进程起不来。
-    adm_svr::config::validate_auth_config(app_config.as_ref(), &app_config.adm)
-        .map_err(|error| anyhow!(error))?;
+    // 免登录直接放行身份伪造，先校验再碰数据库。
+    // JWT 私钥在 adm_option 表里，要等选项缓存装配完才能校验。
+    adm_svr::config::validate_auth_config(app_config.as_ref()).map_err(|error| anyhow!(error))?;
 
     // 迁移必须先于建连：迁移自己按 db url 建一条独立连接
     let db_url = app_config.db.get_url();
@@ -56,6 +55,7 @@ async fn setup(
     setup_adm_config(app_config.adm.clone(), changed).await?;
     // 选项缓存要查库，必须排在 setup_db_conn 之后
     setup_adm_option_cache(changed).await?;
+    adm_svr::config::validate_signing_option().map_err(|error| anyhow!(error))?;
     setup_web_server(app_config.web.clone(), port, old_pid, changed).await?;
 
     Ok(())

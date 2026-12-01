@@ -36,6 +36,12 @@ pub const OPTION_LOGIN_LOCK_MS: &str = "login_lock_ms";
 pub const OPTION_VERIFY_PASSWORD_FAIL_LIMIT: &str = "verify_password_fail_limit";
 /// 高危操作口令二次确认：失败计数窗口（毫秒）在 `adm_option` 里的 code
 pub const OPTION_VERIFY_PASSWORD_WINDOW_MS: &str = "verify_password_window_ms";
+/// JWT 私钥（PKCS#8 PEM 或文件路径）在 `adm_option` 里的 code
+pub const OPTION_JWT_PRIVATE_KEY: &str = "jwt_private_key";
+/// JWT audience 在 `adm_option` 里的 code
+pub const OPTION_JWT_AUD: &str = "jwt_aud";
+/// 令牌绝对上限（毫秒）在 `adm_option` 里的 code
+pub const OPTION_TOKEN_TTL_MS: &str = "token_ttl_ms";
 
 /// 登录失败锁定阈值默认值：5 次
 pub const DEFAULT_LOGIN_FAIL_LIMIT: i16 = 5;
@@ -45,6 +51,10 @@ pub const DEFAULT_LOGIN_LOCK_MS: u64 = 60 * 60 * 1000;
 pub const DEFAULT_VERIFY_PASSWORD_FAIL_LIMIT: i16 = 5;
 /// 口令二次确认失败计数窗口默认值：10 分钟
 pub const DEFAULT_VERIFY_PASSWORD_WINDOW_MS: u64 = 10 * 60 * 1000;
+/// 默认 audience：与 gatex `[auth] aud` 一致
+const DEFAULT_JWT_AUD: &str = "admAuth";
+/// 默认令牌绝对上限：12 小时
+const DEFAULT_TOKEN_TTL_MS: u64 = 12 * 60 * 60 * 1000;
 
 /// 选项快照：`code -> value`
 static ADM_OPTION_CACHE: ArcSwapOption<HashMap<String, String>> = ArcSwapOption::const_empty();
@@ -77,6 +87,8 @@ async fn refresh_inner() {
         Ok(cache) => {
             info!("adm option cache refreshed, {} entries", cache.len());
             ADM_OPTION_CACHE.store(Some(Arc::new(cache)));
+            // 私钥也是 option：缓存换了就必须重建签名密钥，否则热更新对签发无效
+            crate::utils::adm_token_utils::rebuild_signing_key();
         }
         Err(e) => error!("refresh adm option cache failed: {e}"),
     }
@@ -107,6 +119,7 @@ pub async fn setup_adm_option_cache(changed: &Option<std::collections::HashMap<S
         let cache = rebuild_adm_option_cache().await?;
         info!("adm option cache loaded, {} entries", cache.len());
         ADM_OPTION_CACHE.store(Some(Arc::new(cache)));
+        crate::utils::adm_token_utils::rebuild_signing_key();
     }
 
     // 定时兜底只起一次；间隔每轮重新读配置，热更新自动生效
@@ -222,6 +235,35 @@ pub fn get_verify_password_window_ms() -> u64 {
     value as u64
 }
 
+/// # JWT 私钥（PKCS#8 PEM 或文件路径）
+///
+/// 空值视为没配：生产环境会在选项缓存装配完之后直接拒绝启动。
+/// 私钥放表里是为了热轮换；不进日志文件、不进 `AdmConfig` 的调试输出。
+pub fn get_jwt_private_key() -> Option<String> {
+    get_option(OPTION_JWT_PRIVATE_KEY).and_then(|raw| {
+        let trimmed = raw.trim().to_string();
+        (!trimmed.is_empty()).then_some(trimmed)
+    })
+}
+
+/// # JWT audience
+pub fn get_jwt_aud() -> String {
+    get_option(OPTION_JWT_AUD)
+        .map(|raw| raw.trim().to_string())
+        .filter(|raw| !raw.is_empty())
+        .unwrap_or_else(|| DEFAULT_JWT_AUD.to_string())
+}
+
+/// # 令牌绝对上限（毫秒）
+pub fn get_token_ttl_ms() -> u64 {
+    let value = get_option_i64(OPTION_TOKEN_TTL_MS, DEFAULT_TOKEN_TTL_MS as i64);
+    if value < 1 {
+        warn!("adm_option[{OPTION_TOKEN_TTL_MS}]={value} is invalid, fallback to {DEFAULT_TOKEN_TTL_MS}");
+        return DEFAULT_TOKEN_TTL_MS;
+    }
+    value as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,5 +326,22 @@ mod tests {
             get_verify_password_window_ms(),
             DEFAULT_VERIFY_PASSWORD_WINDOW_MS
         );
+
+        // 认证三项也随快照走：空私钥视为没配，aud/ttl 非法值回退默认
+        let mut auth = HashMap::new();
+        auth.insert(OPTION_JWT_AUD.to_string(), "otherAud".to_string());
+        auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "60000".to_string());
+        auth.insert(OPTION_JWT_PRIVATE_KEY.to_string(), "  ".to_string());
+        ADM_OPTION_CACHE.store(Some(Arc::new(auth.clone())));
+        assert_eq!(get_jwt_private_key(), None);
+        assert_eq!(get_jwt_aud(), "otherAud");
+        assert_eq!(get_token_ttl_ms(), 60_000);
+
+        auth.insert(OPTION_JWT_PRIVATE_KEY.to_string(), " PNME ".to_string());
+        auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "0".to_string());
+        ADM_OPTION_CACHE.store(Some(Arc::new(auth)));
+        assert_eq!(get_jwt_private_key().as_deref(), Some("PNME"));
+        assert_eq!(get_token_ttl_ms(), DEFAULT_TOKEN_TTL_MS);
+        assert_eq!(get_jwt_aud(), "otherAud");
     }
 }

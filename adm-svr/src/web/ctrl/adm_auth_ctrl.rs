@@ -17,15 +17,17 @@ use crate::dto::{
 };
 use crate::svc::AdmAuthSvc;
 use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmVerifyAuditPasswordVo};
-use crate::utils::SESSION_ID_HEADER_NAME;
+use crate::utils::{SESSION_ID_HEADER_NAME, auth_cookie, clear_auth_cookie};
 use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::ConnectInfo;
 use axum::http::HeaderMap;
-use axum::response::Json;
+use axum::http::header::SET_COOKIE;
+use axum::response::{IntoResponse, Json};
 use robotech::api::Ro;
 use robotech::web::CtrlError;
 use std::net::SocketAddr;
+use wheel_rs::time_utils::now_ms;
 
 /// # 登录
 ///
@@ -51,9 +53,20 @@ use std::net::SocketAddr;
 pub async fn login(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Json(dto): Json<AdmLoginDto>,
-) -> Result<Json<Ro<AdmLoginVo>>, CtrlError> {
+) -> Result<impl IntoResponse, CtrlError> {
     let ro = AdmAuthSvc::login(dto, &addr.ip().to_string()).await?;
-    Ok(Json(ro))
+    let mut headers = HeaderMap::new();
+    // Web 六端靠这个 HttpOnly Cookie 免拼头；JSON 里的 token 仍保留给
+    // Unity / 移动 App 走 Bearer。登录失败绝不下发 Cookie（否则会踢掉旧会话）。
+    if ro.is_ok()
+        && let Some(vo) = ro.extra.as_ref()
+    {
+        let max_age = vo.expire_ms.saturating_sub(now_ms()) / 1000;
+        if let Ok(value) = axum::http::HeaderValue::from_str(&auth_cookie(&vo.token, max_age)) {
+            headers.insert(SET_COOKIE, value);
+        }
+    }
+    Ok((headers, Json(ro)))
 }
 
 /// # 登出
@@ -74,23 +87,22 @@ pub async fn login(
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
-pub async fn logout(headers: HeaderMap) -> Result<Json<Ro<AdmLogoutVo>>, CtrlError> {
-    let raw = match headers.get(SESSION_ID_HEADER_NAME).and_then(|v| v.to_str().ok()) {
-        Some(raw) => raw,
-        None => {
-            return Ok(Json(
-                Ro::warn("请求头缺少 X-Session-Id".to_string())
-                    .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
-            ));
-        }
-    };
-    match raw.parse::<u64>() {
-        Ok(jti) => Ok(Json(AdmAuthSvc::logout(jti).await?)),
-        Err(_) => Ok(Json(
-            Ro::warn("X-Session-Id 格式不正确".to_string())
-                .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
-        )),
+pub async fn logout(headers: HeaderMap) -> Result<impl IntoResponse, CtrlError> {
+    // 不管会话头对不对都先清 Cookie：浏览器侧必须能退出，哪怕这次没撤销成 Redis 键。
+    let mut response_headers = HeaderMap::new();
+    if let Ok(value) = axum::http::HeaderValue::from_str(&clear_auth_cookie()) {
+        response_headers.insert(SET_COOKIE, value);
     }
+    let body = match headers.get(SESSION_ID_HEADER_NAME).and_then(|v| v.to_str().ok()) {
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(jti) => AdmAuthSvc::logout(jti).await?,
+            Err(_) => Ro::warn("X-Session-Id 格式不正确".to_string())
+                .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
+        },
+        None => Ro::warn("请求头缺少 X-Session-Id".to_string())
+            .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
+    };
+    Ok((response_headers, Json(body)))
 }
 
 /// # 当前用户聚合信息

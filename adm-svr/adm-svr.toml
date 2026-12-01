@@ -4,7 +4,7 @@
 #   APP_PROFILE=dev  ./adm-svr          # 开发环境
 #   APP_PROFILE=prod ./adm-svr          # 生产环境（默认）
 #
-# 没有配置 profile 时按 prod 处理；prod 下 adm.jwt-secret 仍是默认值会启动失败。
+# 没有配置 profile 时按 prod 处理；prod 下 adm_option.jwt_private_key 留空会启动失败。
 # 本地开发统一用 dev + dev-bypass：前端 VITE_AUTH_MODE=disabled 只发 X-User-Id:0，不带令牌。
 profile = "dev"
 
@@ -12,35 +12,40 @@ profile = "dev"
 url = "postgresql://admrs:admrs@localhost:5432/admrs"
 
 [redis]
-# 令牌黑名单存在这里（登出即失效）；Redis 不可用时登出会失败而不是静默放行
+# 活跃会话白名单 adm:sess:active:{jti}：登录写入、gatex 每请求 EXPIRE 续期，
+# 登出 / 改密 / 停用账号 DEL 即刻失效（不是黑名单）；另外存高危操作口令的失败计数。
+# 必须与 gatex 的 [auth].redis-url 指向同一个库。
 url = "redis://:xxxxxxxx@redis:6379"
 
 # 管理后台业务配置
 [adm]
 # 重置口令时使用的默认口令
 default-password = "123456"
-# JWT 私钥：ES512 / P-521，PKCS#8 PEM（可内联或写文件路径）
-# 生成：openssl ecparam -name secp521r1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt
-# 公钥导出：openssl pkey -in private.pem -pubout —— 发给 gatex 配 [auth].public-key
-# 非 dev 环境必须配置，留空启动直接报错
-jwt-private-key = ""
-# JWT audience，必须与 gatex 的 [auth].aud 一致
-jwt-aud = "admAuth"
-# 令牌绝对上限（毫秒），默认 12 小时；不因活跃而延长，到期必须重新登录
-token-ttl-ms = 43200000
-# 会话空闲时长（毫秒），默认 30 分钟；gatex 每请求 EXPIRE 续期
-session-idle-ms = 1800000
 # 选项缓存兜底刷新间隔（毫秒）：本进程改完立即生效，这里管的是其它节点的改动
 option-refresh-ms = 60000
 
-# 登录策略不在这里配，配在 adm_option 表（改完不用重启）：
+# 认证参数全部在 adm_option 表（改完不用重启，私钥热轮换）：
+#   jwt_private_key  ES512/P-521 PKCS#8 PEM 或私钥文件路径；非 dev 留空启动失败
+#     生成：openssl ecparam -name secp521r1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt
+#     公钥导出：openssl pkey -in private.pem -pubout —— 发给 gatex 配 [auth].public-key
+#   jwt_aud          必须与 gatex [auth].aud 一致，默认 admAuth
+#   token_ttl_ms     令牌绝对上限，默认 43200000（12h）
+# 会话空闲时长不在 adm 配：gatex [auth].session-idle-secs 每请求 EXPIRE，是唯一生效值。
+
+# 登录策略与认证参数都配在 adm_option 表（改完不用重启）：
 #   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
 #   values (1, 'login_fail_limit', '登录失败锁定阈值', '5', '连续失败几次后锁定',
 #           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
 #   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
 #   values (2, 'login_lock_ms', '登录锁定时长', '3600000', '锁定时长（毫秒），默认 1 小时',
 #           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
-# 表里没这两行时用代码里的默认值（5 次 / 1 小时）。
+#   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
+#   values (3, 'jwt_private_key', 'JWT 私钥', '<PEM 或文件路径>', 'ES512，私钥不出现在日志',
+#           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
+#   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
+#   values (4, 'jwt_aud', 'JWT audience', 'admAuth', '与 gatex [auth].aud 一致',
+#           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
+# 表里没这些行时用代码里的默认值；私钥没有默认值，非 dev 必须配。
 
 # 认证开关
 # dev-bypass 只在 profile=dev 时生效：业务接口不再要求 Bearer 令牌，
@@ -49,8 +54,15 @@ option-refresh-ms = 60000
 [auth]
 dev-bypass = true
 
+[micro-svc]
+svc-name = "adm-svr"
+
 [micro-svc.consul]
 base-url = "http://consul:8500"
+# 空的 config 段也必须写：有它才接配置中心，没有它只做注册中心。
+# 接入后 Consul KV 里必须有 `{profile}/adm-svr.toml`（可先在管理面导出一份完整
+# TOML 写进去）；没有这个 key 也没有本地快照时启动会失败，不会静默用本地文件。
+[micro-svc.consul.config]
 [micro-svc.consul.registry]
 
 [web]
