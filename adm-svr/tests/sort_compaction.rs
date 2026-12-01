@@ -673,9 +673,11 @@ async fn menu_cascade_delete_rejects_when_descendant_is_bound() {
     exec(
         &tx,
         &format!(
+            // tree_code 不能写 '001'：种子里「管理」「审计」两个角色分组已经占了
+            // 001/002，在带种子的库上跑会直接撞唯一索引，只在空库才能通过。
             "INSERT INTO adm_role_group
              (id, tree_code, name, creater_id, create_ms, updater_id, update_ms)
-             VALUES ({group_id}, '001', '保护测试分组', 0, 0, 0, 0)"
+             VALUES ({group_id}, '998', '保护测试分组', 0, 0, 0, 0)"
         ),
     )
     .await
