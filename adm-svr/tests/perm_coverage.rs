@@ -454,17 +454,27 @@ fn every_route_has_exact_permission_point() {
     let (routes, auth_routes) = collect_routes();
     let seed_perms = perms();
 
+    // 认证接口不进权限点体系：要么「还没登录」（login / public-key），
+    // 要么「自助」（me / 改密 / 校验口令 / 登出）。
+    //
+    // 这里列**精确集合**而不是数字：新增一条豁免必须显式改这张表，
+    // 否则就有机会悄悄多出一个裸奔接口而测试仍然绿。
+    let expected_auth_routes: BTreeSet<Route> = [
+        ("GET", "/adm/auth/me"),
+        ("GET", "/adm/auth/public-key"),
+        ("POST", "/adm/auth/change-password"),
+        ("POST", "/adm/auth/login"),
+        ("POST", "/adm/auth/logout"),
+        ("POST", "/adm/auth/verify-audit-password"),
+        ("POST", "/adm/auth/verify-password"),
+    ]
+    .into_iter()
+    .map(|(method, path)| (method.to_string(), path.to_string()))
+    .collect();
     assert_eq!(
-        auth_routes.len(),
-        6,
-        "认证豁免应正好 6 条，实际：{auth_routes:?}"
+        auth_routes, expected_auth_routes,
+        "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
-    for (_, path) in &auth_routes {
-        assert!(
-            path.starts_with("/adm/auth/"),
-            "豁免只允许 /adm/auth/*，发现：{path}"
-        );
-    }
 
     let urn_routes: BTreeSet<Route> = seed_perms
         .iter()

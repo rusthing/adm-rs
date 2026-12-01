@@ -161,7 +161,7 @@ export function handleUnauthorized(): void {
 
 /**
  * 请求头：Web 端什么都不带（HttpOnly Cookie 自动附带，网关验签后注入
- * `X-User-Id` / `X-Session-Id`）；仅 dev 免登录带 `X-User-Id: 0`。
+ * `X-User-Id`）；仅 dev 免登录带 `X-User-Id: 0`。
  * 前端不能自带身份头——网关会无条件剥离并重写。
  */
 export function authHeaders(): Record<string, string> {

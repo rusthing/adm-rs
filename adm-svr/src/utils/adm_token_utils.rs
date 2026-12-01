@@ -18,9 +18,11 @@
 //!
 //! ## 网关注入的头
 //!
-//! 验签通过后网关写 `X-User-Id`（= `sub`）和 `X-Session-Id`（= `jti`）。
-//! adm 的业务中间件只读这两个头，不再解析 token。签名密钥的加载、自动生成与
-//! 热轮换在 [`crate::utils::adm_jwt_key`]，本模块只用它签令牌。
+//! 验签通过后网关只写 `X-User-Id`（= `sub`），业务中间件读它，不再解析 token。
+//! **`jti` 不出网关**：会话 ID 是私有标识，谁要撤销会话就自己验一遍令牌
+//! （见 [`crate::utils::adm_jwt_key::token_jti`]），别指望网关塞进请求头。
+//! 签名密钥的加载、自动生成与热轮换在 [`crate::utils::adm_jwt_key`]，
+//! 本模块只用它签令牌。
 
 use crate::mo::adm_user;
 use crate::utils::adm_jwt_key;
@@ -36,8 +38,6 @@ use wheel_rs::time_utils::now_ms;
 /// 会话键前缀，后面拼 `jti`。网关用同一个前缀做 `EXPIRE`。
 pub const SESSION_KEY_PREFIX: &str = "adm:sess:active:";
 
-/// 网关注入的会话头名，logout 从这里取 jti
-pub const SESSION_ID_HEADER_NAME: &str = "X-Session-Id";
 /// Web 端会话 Cookie 名，gatex `[auth].token-cookie-name` 必须是同名
 pub const AUTH_COOKIE_NAME: &str = "adm_auth_token";
 

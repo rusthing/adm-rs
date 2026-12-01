@@ -34,13 +34,13 @@ option-refresh-ms = 60000
 #   3. 两者都没有 —— 启动时自动生成一对 P-521 密钥，写入 (2)，公钥打进日志，
 #      也可以 GET /adm/auth/public-key 取出来粘到 uiam 网关的「验签公钥」
 #
-# 生产推荐把 PEM 放进配置中心的**独立配置文件**，与业务配置分开授权、分开轮换：
+# 生产把 PEM 放进配置中心的**独立配置文件**，与业务配置分开授权、分开轮换：
 #   Consul KV 新建 key `adm-jwt.toml`，内容就是下面两行：
 #     [adm]
 #     jwt-private-key = """-----BEGIN PRIVATE KEY-----...-----END PRIVATE KEY-----"""
-#   再把 `common-configs = ["adm-jwt.toml"]` 加到 [micro-svc.consul.config] 里。
-#   ⚠️ 这个 key 必须先存在：框架是 all-or-nothing 拉取，少一个 key 会让整批配置
-#      中心配置被跳过（只打一条 warning，然后静默用本地文件），比启动失败更难查。
+#   这个 key 已经写进下面的 common-configs：**它是必需项**，KV 里删掉会让 adm
+#   起不来（这是故意的——静默回落到自动生成等于悄悄换了一把密钥，全站掉登录，
+#   而网关里的公钥还是旧的）。只有确实可以不存在的东西才放 optional-configs。
 #
 # 容器部署用自动生成时，必须把 config/adm-jwt.pem 挂成持久卷：
 # 否则每次重启换一对密钥 —— 所有人掉登录，网关里的公钥也要跟着换。
@@ -81,11 +81,17 @@ svc-name = "adm-svr"
 [micro-svc.consul]
 base-url = "http://consul:8500"
 # 空的 config 段也必须写：有它才接配置中心，没有它只做注册中心。
-# 注意框架的容错方向：KV 里没有 `{profile}/adm-svr.toml` 时**不会**报错，
-# 只打一条 warning 然后整批跳过配置中心的配置、静默用本地文件。发布前务必确认 key 存在。
-# 需要把私钥放独立文件时，在这里加 common-configs（见上面 [adm] 的说明）。
+#
+# 缺项语义（框架 1.19 起）：
+#   · 本服务的配置项（`adm-rs-svr.toml`）拉不到 → **启动失败**。静默用本地文件
+#     会让「KV 里写的是 A、线上跑的是 B」，只有业务行为不对时才会被发现。
+#   · common-configs 里的必需项拉不到 → 打 error 日志、该项不生效，其余照常加载
+#     （不再像以前那样整批丢弃）。
+#   · 确实可以不存在的东西，写进 optional-configs，缺了只留一条 debug。
+# 拉不到的项会先回退到 snapshot 目录，所以 Consul 短暂不可用不影响启动。
 [micro-svc.consul.config]
-# common-configs = ["adm-jwt.toml"]
+# 签名私钥单独一个 key：与业务配置分开授权、分开轮换（见上面 [adm] 的说明）
+common-configs = ["adm-jwt.toml"]
 [micro-svc.consul.registry]
 
 [web]

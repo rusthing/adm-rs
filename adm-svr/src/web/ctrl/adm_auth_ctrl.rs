@@ -18,8 +18,7 @@ use crate::dto::{
 use crate::svc::AdmAuthSvc;
 use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmPublicKeyVo, AdmVerifyAuditPasswordVo};
 use crate::utils::{
-    AUTH_COOKIE_NAME, SESSION_ID_HEADER_NAME, auth_cookie, clear_auth_cookie, key_source,
-    public_key_pem, token_jti,
+    AUTH_COOKIE_NAME, auth_cookie, clear_auth_cookie, key_source, public_key_pem, token_jti,
 };
 use crate::web::auth::current_user_id;
 use axum::debug_handler;
@@ -76,17 +75,16 @@ pub async fn login(
 ///
 /// 会话立即作废（删 Redis 会话键）并回写本次会话的登出时间。
 ///
-/// 会话 ID 有两个来源，按顺序取：
-/// 1. `X-Session-Id` —— 网关注入（路由勾了「需要认证」时才有）；
-/// 2. 请求里的令牌本身 —— 直接用本地私钥派生的公钥验签后取 `jti`。
+/// 会话 ID（`jti`）**只从请求里的令牌取**：用本地密钥验签后读 `jti`。
+/// 网关只注入 `X-User-Id`，不注入会话 ID（那是会话私有标识，进了请求头就等于
+/// 让每个下游都能拿到别人的会话号）。
 ///
-/// 以前只认 (1)，于是「路由忘了勾需要认证」就等于**登不掉**：Redis 会话键还在，
-/// 令牌直到绝对上限都有效。现在 (2) 兜住这种情况，且必须验签——否则谁都能拿
-/// 别人的会话 ID 把对方踢下线。
+/// 这条路由在网关侧是**免认证**的：令牌可能已经过期、Redis 键可能已经随 TTL
+/// 消失，但「清掉浏览器 Cookie」这一步不能因为 401 做不了。所以顺序是——先无条件
+/// 清 Cookie，再尽力删会话；删不掉也不影响浏览器退出登录。
 ///
 /// ## 请求头
-/// * `X-Session-Id` - 可选，网关注入的会话 ID（= `adm_login_log.id`）
-/// * `Authorization` / `Cookie` - 令牌，`X-Session-Id` 缺失时用它反推会话 ID
+/// * `Authorization` / `Cookie` - 令牌，用于反推会话 ID（可省略）
 ///
 /// ## 返回值
 /// * `Ro<AdmLogoutVo>` - 登出时间；拿不到会话 ID 时 `Ro.code` 为
@@ -94,27 +92,18 @@ pub async fn login(
 #[utoipa::path(
     post,
     path = "/adm/auth/logout",
-    params(("X-Session-Id" = String, Header, description = "网关注入的会话 ID，可省略")),
     responses((status = OK, body = Ro<AdmLogoutVo>))
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn logout(headers: HeaderMap) -> Result<impl IntoResponse, CtrlError> {
-    // 不管会话头对不对都先清 Cookie：浏览器侧必须能退出，哪怕这次没撤销成 Redis 键。
+    // 不管令牌对不对都先清 Cookie：浏览器侧必须能退出，哪怕这次没撤销成 Redis 键。
     let mut response_headers = HeaderMap::new();
     if let Ok(value) = axum::http::HeaderValue::from_str(&clear_auth_cookie()) {
         response_headers.insert(SET_COOKIE, value);
     }
 
-    let from_header = headers
-        .get(SESSION_ID_HEADER_NAME)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|raw| raw.trim().parse::<u64>().ok());
-    let jti = match from_header {
-        Some(jti) => Some(jti),
-        None => request_token(&headers).and_then(|token| token_jti(&token)),
-    };
-
+    let jti = request_token(&headers).and_then(|token| token_jti(&token));
     let body = match jti {
         Some(jti) => AdmAuthSvc::logout(jti).await?,
         None => Ro::warn("没有可用的会话凭证，Cookie 已清除".to_string())

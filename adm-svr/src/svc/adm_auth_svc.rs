@@ -148,7 +148,7 @@ impl AdmAuthSvc {
     /// # 登出
     ///
     /// 两件事：删掉 Redis 会话键（立即失效），回写
-    /// `adm_login_log.logout_ms`（审计）。会话 ID 来自网关注入的 `X-Session-Id`。
+    /// `adm_login_log.logout_ms`（审计）。会话 ID 由调用方从令牌里验出来。
     ///
     /// ## 参数
     /// * `jti` - 会话 ID（= `adm_login_log.id`）
