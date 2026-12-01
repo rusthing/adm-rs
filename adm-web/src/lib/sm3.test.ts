@@ -8,7 +8,10 @@ describe("sm3", () => {
     );
   });
 
-  it("matches the seed admin password digest", () => {
+  // 只锁 SM3 实现本身。种子 adm_user 落库的是二次摘要
+  // seal(SM3(明文), 盐) = SM3(hex(SM3(明文)) + 盐)，不是这一层的值，
+  // 别拿这个向量反推种子口令（种子里的摘要并不对应任何已知口令）。
+  it("matches a known ASCII password vector", () => {
     expect(sm3("admin123")).toBe(
       "667c756cf9334e328a56e44e906245c8e214c655a160f18fdb84d79c209c49cf",
     );
