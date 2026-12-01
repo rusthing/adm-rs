@@ -72,7 +72,7 @@ pub struct AppConfig {
 ///
 /// 对应配置文件中的 `[auth]` 配置段。开发环境可以整体关闭登录校验，
 /// 但只在 `profile = dev` 时生效；生产环境写 `dev-bypass = true` 会直接启动失败。
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "kebab-case")]
 pub struct AuthConfig {
     /// 开发环境免登录
@@ -81,6 +81,26 @@ pub struct AuthConfig {
     /// 当前用户固定为系统账号 `user_id = 0`。其它环境为 `true` 时启动报错。
     #[serde(default)]
     pub dev_bypass: bool,
+    /// 是否给会话 Cookie 加 `Secure`
+    ///
+    /// 默认 `true`：生产环境只走 HTTPS 时，浏览器只在加密连接上保存/回传 Cookie。
+    /// 部署在纯 HTTP 入口（如内网 `http://host:port`）时必须显式配成 `false`，
+    /// 否则浏览器不会保存登录 Cookie，表现为「登录成功但一调接口就 401」。
+    #[serde(default = "cookie_secure_default")]
+    pub cookie_secure: bool,
+}
+
+fn cookie_secure_default() -> bool {
+    true
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            dev_bypass: false,
+            cookie_secure: cookie_secure_default(),
+        }
+    }
 }
 
 impl AppConfig {

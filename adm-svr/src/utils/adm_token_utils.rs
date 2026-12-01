@@ -46,14 +46,7 @@ pub const AUTH_COOKIE_NAME: &str = "adm_auth_token";
 /// HttpOnly 让页面脚本读不到令牌（Unity / 移动 App 仍从登录 JSON 里取 token
 /// 走 Bearer）；`SameSite=Lax` 配合 gatex 的 Origin 校验挡 CSRF。
 pub fn auth_cookie(token: &str, max_age_secs: u64) -> String {
-    let secure = if crate::config::get_app_config()
-        .map(|config| config.is_dev())
-        .unwrap_or(false)
-    {
-        ""
-    } else {
-        "; Secure"
-    };
+    let secure = cookie_secure_suffix();
     format!(
         "{AUTH_COOKIE_NAME}={token}; Path=/; Max-Age={max_age_secs}; HttpOnly; SameSite=Lax{secure}"
     )
@@ -61,15 +54,23 @@ pub fn auth_cookie(token: &str, max_age_secs: u64) -> String {
 
 /// # 登出时清除会话 Cookie
 pub fn clear_auth_cookie() -> String {
-    let secure = if crate::config::get_app_config()
-        .map(|config| config.is_dev())
-        .unwrap_or(false)
-    {
-        ""
-    } else {
-        "; Secure"
-    };
+    let secure = cookie_secure_suffix();
     format!("{AUTH_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{secure}")
+}
+
+/// # 会话 Cookie 的 `Secure` 后缀
+///
+/// 由 `[auth] cookie-secure` 控制（默认 `true`）；`profile = dev` 始终不加，
+/// 方便本地 HTTP 调试。纯 HTTP 入口要在配置里显式关掉，否则浏览器不会保存 Cookie。
+fn cookie_secure_suffix() -> &'static str {
+    let secure = crate::config::get_app_config()
+        .map(|config| !config.is_dev() && config.auth.cookie_secure)
+        .unwrap_or(true);
+    if secure {
+        "; Secure"
+    } else {
+        ""
+    }
 }
 
 /// # 令牌与会话工具
