@@ -1,305 +1,202 @@
-//! # 访问令牌（JWT）
+//! # 访问令牌（JWT ES512）与会话
 //!
-//! 无状态令牌：签名与有效期都在令牌自己身上，校验不查库。为此**没有**会话表，
-//! 登录日志（`adm_login_log`）只承担审计与「会话什么时候结束」的记录。
+//! ## 分工
 //!
-//! ## 登出怎么生效
+//! * **adm 签、gatex 验**：私钥只在 adm，gatex 只拿公钥。签名格式由
+//!   [`wheel_rs::jwt_es512`] 统一实现，两边不会漂移。
+//! * **claims 对齐旧版**：`sub` + 旧 `UiamUserJwtVo` 的 8 个用户字段，再加
+//!   `jti`（= `adm_login_log.id`，会话标识）和 `typ=access`，用于网关做撤销
+//!   和区分 token 类型。
+//! * **会话在 Redis**：`adm:sess:active:{jti}` 的 TTL 就是空闲时长，网关每次
+//!   请求 `EXPIRE` 续期。登出 `DEL` 即刻失效；不活跃则 TTL 自己到期。
 //!
-//! 无状态令牌天生撤不回来，所以登出要把这个令牌的 `jti` 写进 Redis 黑名单
-//! （TTL 就是令牌剩余寿命，到期自动清掉，不会无限增长）。之后凡是需要
-//! 「登出即刻失效」的调用方走 [`AdmTokenUtils::verify_online`]——
-//! 它比 [`AdmTokenUtils::verify`] 多查一次黑名单。
+//! ## 为什么没有 refresh token
 //!
-//! 只有 `logout` 用 `verify_online`：现有接口的用户身份来自网关塞的
-//! `X-User-Id` 请求头，框架还没有鉴权中间件；等加中间件时在那里调
-//! `verify_online` 即可，黑名单已经在写了，不用再改一遍数据结构。
+//! 活跃会话本身就在滑动：每请求续期，所以不需要单独的 refresh 凭证。
+//! token 的 `exp` 是绝对上限（默认 12 小时），只作为 Redis 数据丢失时
+//! 的最后防线，正常路径下不会先到。
 //!
-//! ## 认领字段
+//! ## 网关注入的头
 //!
-//! * `sub` - 用户 ID（字符串，JWT 规范要求）
-//! * `jti` - 登录日志 ID，即会话 ID；黑名单按它建键
-//! * `name` - 登录名，排障时不用回查库
-//! * `iat` / `exp` - 签发与到期，单位是**秒**（JWT 标准），对外仍暴露毫秒
+//! 验签通过后网关写 `X-User-Id`（= `sub`）和 `X-Session-Id`（= `jti`）。
+//! adm 的业务中间件只读这两个头，不再解析 token。
 
 use crate::config::get_adm_config;
+use crate::mo::adm_user;
 use robotech::cache::distributed::redis::RedisCache;
 use robotech::svc::SvcError;
-use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
-use std::time::Duration;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use serde_json::{Map, Value};
+use std::sync::OnceLock;
 use tracing::warn;
+use wheel_rs::jwt_es512::{self, JwtEs512Error, SigningKey};
 use wheel_rs::time_utils::now_ms;
 
-/// 黑名单键前缀
-///
-/// 后面拼 `jti`。加前缀是为了和别的业务键区分，也方便用 `SCAN adm:token:*` 排查。
-const REVOKED_KEY_PREFIX: &str = "adm:token:revoked:";
+/// 会话键前缀，后面拼 `jti`。网关用同一个前缀做 `EXPIRE`。
+pub const SESSION_KEY_PREFIX: &str = "adm:sess:active:";
 
-/// # 令牌认领（claims）
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AdmTokenClaims {
-    /// 用户 ID
-    pub sub: String,
-    /// 会话 ID（= `adm_login_log.id`）
-    pub jti: String,
-    /// 登录名
-    pub name: String,
-    /// 签发时间（秒）
-    pub iat: i64,
-    /// 到期时间（秒）
-    pub exp: i64,
-}
+/// 网关注入的会话头名，logout 从这里取 jti
+pub const SESSION_ID_HEADER_NAME: &str = "X-Session-Id";
 
-#[allow(clippy::result_large_err)]
-impl AdmTokenClaims {
-    /// # 取用户 ID
-    ///
-    /// ## 返回值
-    /// * `Ok(u64)` - `sub` 能解析成用户 ID
-    /// * `Err(SvcError)` - 令牌里的 `sub` 不是数字（伪造或跨系统串用）
-    pub fn user_id(&self) -> Result<u64, SvcError> {
-        self.sub
-            .parse::<u64>()
-            .map_err(|_| invalid_token("令牌中的用户标识不是数字"))
-    }
-
-    /// # 取会话 ID
-    ///
-    /// ## 返回值
-    /// * `Ok(u64)` - `jti` 能解析成登录日志 ID
-    /// * `Err(SvcError)` - 不是数字
-    pub fn login_log_id(&self) -> Result<u64, SvcError> {
-        self.jti
-            .parse::<u64>()
-            .map_err(|_| invalid_token("令牌中的会话标识不是数字"))
-    }
-
-    /// # 到期时间（毫秒）
-    pub fn expire_ms(&self) -> u64 {
-        // exp 是秒，负值只可能来自伪造，按 0 处理
-        (self.exp.max(0) as u64) * 1000
-    }
-}
-
-/// # 令牌工具
+/// # 令牌与会话工具
 pub struct AdmTokenUtils;
 
-#[allow(clippy::result_large_err)]
-impl AdmTokenUtils {
-    /// # 签发令牌
-    ///
-    /// ## 参数
-    /// * `user_id` - 用户 ID
-    /// * `name` - 登录名（写进认领，排障用）
-    /// * `login_log_id` - 会话 ID
-    ///
-    /// ## 返回值
-    /// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
-    /// * `Err(SvcError)` - 配置缺失或签名失败
-    pub fn issue(
-        user_id: u64,
-        name: &str,
-        login_log_id: u64,
-    ) -> Result<(String, u64), SvcError> {
-        let config = get_adm_config()?;
-        let now_secs = (now_ms() / 1000) as i64;
-        // 时长不足 1 秒会让 exp 等于 iat，令牌一签发就过期；向上取整到 1 秒
-        let ttl_secs = (config.token_ttl_ms / 1000).max(1) as i64;
+static SIGNING_KEY: OnceLock<Result<SigningKey, String>> = OnceLock::new();
 
-        let claims = AdmTokenClaims {
-            sub: user_id.to_string(),
-            jti: login_log_id.to_string(),
-            name: name.to_string(),
-            iat: now_secs,
-            exp: now_secs + ttl_secs,
+/// dev-bypass 模式下未配置私钥时用的测试密钥（P-521 / PKCS#8）。
+/// 只在 dev 生效；prod 由启动校验拦住。
+const DEV_TEST_PRIVATE_KEY: &str = "-----BEGIN PRIVATE KEY-----\n\
+    MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIBdgzct0LuYWgUiPNm\n\
+    ztbadxQvHX5Hi8QAcM1XxNId6PMsWbFdyi6PYSrB3kv6O6wyLflyOMItEKh6qbd4\n\
+    Qnix2qShgYkDgYYABAB1kfDDdH9kGWqmCYA7eJuPBKUIn5Q3jvT3s740tIaqBCft\n\
+    7PfCV0L1EbQhT47xYdKw+mxA60lg4vKe03Ftj2uomgE8HeKu6MbUkqFdBNk4Y9ad\n\
+    p0Z87KuO9yiDBvwvBopgRWylYFY7ZCSH2Mj3xeMMgiWtnxSXH90/6apxi/ZxCzpG\n\
+    0w==\n\
+    -----END PRIVATE KEY-----\n";
+
+/// 读取并缓存签名密钥。解析失败记一次，后续直接复用错误，不反复打日志。
+fn signing_key() -> Result<&'static SigningKey, SvcError> {
+    let result = SIGNING_KEY.get_or_init(|| {
+        let config = match get_adm_config() {
+            Ok(config) => config,
+            Err(e) => return Err(format!("读取 adm 配置失败: {e}")),
         };
-
-        let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
-        let key = jsonwebtoken::EncodingKey::from_secret(config.jwt_secret.as_bytes());
-        let token = jsonwebtoken::encode(&header, &claims, &key)
-            .map_err(|e| SvcError::Runtime(anyhow::anyhow!("签发令牌失败: {e}")))?;
-
-        Ok((token, claims.expire_ms()))
-    }
-
-    /// # 校验令牌（只验签名与有效期）
-    ///
-    /// 不查黑名单，因此**不保证**这个令牌没被登出过。需要登出即失效的场景用
-    /// [`Self::verify_online`]。
-    ///
-    /// ## 参数
-    /// * `token` - 裸令牌（不含 `Bearer ` 前缀）
-    ///
-    /// ## 返回值
-    /// * `Ok(AdmTokenClaims)` - 签名有效且未过期
-    /// * `Err(SvcError)` - 签名不对、算法不符或已过期
-    pub fn verify(token: &str) -> Result<AdmTokenClaims, SvcError> {
-        let config = get_adm_config()?;
-        let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
-        // 默认有 60 秒宽容期：过期一分钟后仍能通过校验。这里归零，
-        // 「过期就是过期」，不给自己留模糊地带。
-        validation.leeway = 0;
-
-        let key = jsonwebtoken::DecodingKey::from_secret(config.jwt_secret.as_bytes());
-        jsonwebtoken::decode::<AdmTokenClaims>(token, &key, &validation)
-            .map(|data| data.claims)
-            .map_err(|e| {
-                warn!("verify token failed: {e}");
-                invalid_token("令牌无效或已过期")
-            })
-    }
-
-    /// # 把令牌加入黑名单
-    ///
-    /// TTL 取令牌剩余寿命：到期后这条记录自己消失，不用清理任务。
-    /// 已经过期的令牌不写——它本来就进不来。
-    ///
-    /// ## 参数
-    /// * `claims` - 已校验过的认领
-    ///
-    /// ## 返回值
-    /// * `Ok(())` - 写入成功（或无需写入）
-    /// * `Err(SvcError)` - Redis 不可用
-    pub async fn revoke(claims: &AdmTokenClaims) -> Result<(), SvcError> {
-        let now_secs = (now_ms() / 1000) as i64;
-        let remain_secs = claims.exp - now_secs;
-        if remain_secs <= 0 {
-            return Ok(());
+        if !config.jwt_private_key_configured() {
+            // dev-bypass 模式下前端不发令牌，但登录接口仍会签发。给一个固定测试密钥，
+            // 让本地能跑通完整流程； prod 环境由 validate_auth_config 拦住，不会走到这里。
+            if crate::config::dev_bypass_enabled() {
+                warn!("adm.jwt-private-key 未配置，dev 模式使用内置测试密钥");
+                return jwt_es512::load_signing_key(DEV_TEST_PRIVATE_KEY)
+                    .map_err(|e| format!("解析内置测试私钥失败: {e}"));
+            }
+            return Err("adm.jwt-private-key 未配置".to_string());
         }
-        let key = Self::revoked_key(&claims.jti);
-        RedisCache::set(&key, &"1", Some(Duration::from_secs(remain_secs as u64)))
-            .await
-            .map_err(|e| SvcError::Runtime(anyhow::anyhow!("令牌加入黑名单失败: {e}")))
+        // 配置项既可以是内联 PEM，也可以是文件路径（以 -----BEGIN 开头视为 PEM）
+        let pem = if config.jwt_private_key.trim_start().starts_with("-----BEGIN") {
+            config.jwt_private_key.clone()
+        } else {
+            match std::fs::read_to_string(&config.jwt_private_key) {
+                Ok(pem) => pem,
+                Err(e) => return Err(format!("读取 JWT 私钥文件失败: {e}")),
+            }
+        };
+        jwt_es512::load_signing_key(&pem).map_err(|e| format!("解析 JWT 私钥失败: {e}"))
+    });
+    result
+        .as_ref()
+        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("{e}")))
+}
+
+impl AdmTokenUtils {
+/// # 签发 access token
+///
+/// ## 参数
+/// * `user` - 用户 model（claims 的用户字段从这里投影）
+/// * `login_log_id` - 会话 ID，写进 `jti`
+///
+/// ## 返回值
+/// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
+pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64), SvcError> {
+    let config = get_adm_config()?;
+    let now_secs = (now_ms() / 1000) as i64;
+    let ttl_secs = (config.token_ttl_ms / 1000).max(1) as i64;
+
+    let mut claims = Map::new();
+    // sub 必须是字符串（JWT 规范 + 旧 UiamUserJwtVo 的 String.valueOf）
+    claims.insert("sub".into(), Value::String(user.id.to_string()));
+    claims.insert("jti".into(), Value::String(login_log_id.to_string()));
+    claims.insert("typ".into(), Value::String("access".into()));
+    claims.insert("aud".into(), Value::String(config.jwt_aud.clone()));
+    claims.insert("iat".into(), Value::from(now_secs));
+    claims.insert("nbf".into(), Value::from(now_secs - 60));
+    claims.insert("exp".into(), Value::from(now_secs + ttl_secs));
+    claims.insert("nonce".into(), Value::String(jwt_es512::new_nonce()));
+
+    // 旧版 8 字段投影；字段为空就不写，和旧实现一致。
+    put_string(&mut claims, "accountName", Some(&user.name));
+    put_string(&mut claims, "name", Some(&user.name));
+    put_string(&mut claims, "nickname", user.nick_name.as_deref());
+    put_string(&mut claims, "email", user.email.as_deref());
+    if user.email.is_some() {
+        claims.insert("email_verified".into(), Value::Bool(user.email_verified));
+    }
+    put_string(&mut claims, "phone_number", user.mobile.as_deref());
+    if user.mobile.is_some() {
+        claims.insert("phone_number_verified".into(), Value::Bool(user.mobile_verified));
     }
 
-    /// # 令牌是否已被登出
-    ///
-    /// ## 参数
-    /// * `jti` - 会话 ID
-    ///
-    /// ## 返回值
-    /// * `Ok(true)` - 已登出（在黑名单里）
-    /// * `Ok(false)` - 未登出
-    /// * `Err(SvcError)` - Redis 不可用
-    ///
-    /// ## 为什么 Redis 不可用时直接报错
-    ///
-    /// 不能「查不到就当没登出」：Redis 挂了的时候，放行等于登出形同虚设；
-    /// 报错则是登出请求失败，前端看得见，也不会静默放行。
-    pub async fn is_revoked(jti: &str) -> Result<bool, SvcError> {
-        RedisCache::exists(&Self::revoked_key(jti))
-            .await
-            .map_err(|e| SvcError::Runtime(anyhow::anyhow!("查询令牌黑名单失败: {e}")))
-    }
+    let token =
+        jwt_es512::sign(&Value::Object(claims), signing_key()?).map_err(token_error)?;
+    Ok((token, (now_secs + ttl_secs) as u64 * 1000))
+}
 
-    /// # 校验令牌并确认未被登出
-    ///
-    /// ## 参数
-    /// * `token` - 裸令牌
-    ///
-    /// ## 返回值
-    /// * `Ok(AdmTokenClaims)` - 有效且未登出
-    /// * `Err(SvcError)` - 无效、过期或已登出
-    pub async fn verify_online(token: &str) -> Result<AdmTokenClaims, SvcError> {
-        let claims = Self::verify(token)?;
-        if Self::is_revoked(&claims.jti).await? {
-            return Err(invalid_token("令牌已登出，请重新登录"));
-        }
-        Ok(claims)
-    }
-
-    /// 黑名单键
-    fn revoked_key(jti: &str) -> String {
-        format!("{REVOKED_KEY_PREFIX}{jti}")
+/// # 新建会话
+///
+/// 登录写库成功后调用；TTL 用配置的空闲时长。Redis 不可用时**不返回错误**：
+/// 令牌已经签出去了，这里失败只是让这次登录退化成「不活跃就靠绝对上限兜底」，
+/// 总比把一次成功登录变成 500 好。
+pub async fn activate(jti: u64) {
+    let ttl_secs = (get_adm_config()
+        .map(|config| config.session_idle_ms / 1000)
+        .unwrap_or(1800))
+    .max(1);
+    let key = session_key(jti);
+    if let Err(e) = RedisCache::set(&key, &"1", Some(std::time::Duration::from_secs(ttl_secs))).await
+    {
+        warn!("建立会话失败 jti={jti}: {e}");
     }
 }
 
-/// # 构造「令牌无效」错误
+/// # 撤销单个会话
 ///
-/// 归到 `SvcError::Validation`：控制器会把它映射成 400 + `Ro::illegal_argument`，
-/// 与框架其它「请求不合格」的出口保持一致。
-fn invalid_token(message: &str) -> SvcError {
-    let mut error = validator::ValidationError::new("invalid_token");
-    error.message = Some(Cow::Owned(message.to_string()));
-    SvcError::Validation(error)
+/// 登出先删 Redis 再回写 `logout_ms`：反过来的话日志写着已登出、令牌还能用。
+pub async fn revoke(jti: u64) -> Result<(), SvcError> {
+    RedisCache::del(&session_key(jti))
+        .await
+        .map(|_| ())
+        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("撤销会话失败: {e}")))
+}
+
+/// # 撤销某用户的全部会话
+///
+/// 改密和停用账号时调用。用 `adm_login_log` 找该用户未登出的会话，逐个 DEL。
+/// 低频操作，不追求批量优化。
+pub async fn revoke_all(user_id: u64) -> Result<(), SvcError> {
+    let db = robotech::db::get_db_conn()?;
+    let logs = crate::mo::adm_login_log::Entity::find()
+        .filter(crate::mo::adm_login_log::Column::UserId.eq(user_id as i64))
+        .filter(crate::mo::adm_login_log::Column::LogoutMs.is_null())
+        .all(db.as_ref())
+        .await
+        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("查询活跃会话失败: {e}")))?;
+    for log in logs {
+        Self::revoke(log.id as u64).await?;
+    }
+    Ok(())
+}
+
+}
+
+fn put_string(claims: &mut Map<String, Value>, name: &str, value: Option<&str>) {
+    if let Some(value) = value {
+        claims.insert(name.into(), Value::String(value.to_string()));
+    }
+}
+
+fn session_key(jti: u64) -> String {
+    format!("{SESSION_KEY_PREFIX}{jti}")
+}
+
+fn token_error(e: JwtEs512Error) -> SvcError {
+    SvcError::Runtime(anyhow::anyhow!("签发令牌失败: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AdmConfig, set_adm_config};
-    use std::sync::{Mutex, MutexGuard};
 
-    /// 配置是进程级静态，多个测试并发改会互相覆盖：串行执行
-    static CONFIG_LOCK: Mutex<()> = Mutex::new(());
-
-    fn lock_config() -> MutexGuard<'static, ()> {
-        // 前一个测试 panic 会把锁毒化，这里直接取回内部值继续
-        CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// 使配置就绪：签/验令牌都依赖 `[adm]` 段
-    fn init_config(secret: &str) {
-        set_adm_config(&AdmConfig {
-            jwt_secret: secret.to_string(),
-            token_ttl_ms: 60_000,
-            ..Default::default()
-        });
-    }
-
-    /// 签发 → 校验：认领字段原样回来
     #[test]
-    fn issue_and_verify_roundtrip() {
-        let _guard = lock_config();
-        init_config("unit-test-secret");
-
-        let (token, expire_ms) = AdmTokenUtils::issue(1024, "admin", 99).expect("issue");
-        let claims = AdmTokenUtils::verify(&token).expect("verify");
-
-        assert_eq!(claims.user_id().unwrap(), 1024);
-        assert_eq!(claims.login_log_id().unwrap(), 99);
-        assert_eq!(claims.name, "admin");
-        assert_eq!(claims.expire_ms(), expire_ms);
-    }
-
-    /// 改一个字符签名就失效
-    #[test]
-    fn tampered_token_is_rejected() {
-        let _guard = lock_config();
-        init_config("unit-test-secret");
-
-        let (token, _) = AdmTokenUtils::issue(1, "admin", 1).expect("issue");
-        let mut chars: Vec<char> = token.chars().collect();
-        // 动载荷段的最后一个字符
-        let payload_end = token.rfind('.').unwrap() - 1;
-        chars[payload_end] = if chars[payload_end] == 'A' { 'B' } else { 'A' };
-        let tampered: String = chars.into_iter().collect();
-
-        assert!(AdmTokenUtils::verify(&tampered).is_err());
-    }
-
-    /// 换密钥后旧令牌失效
-    #[test]
-    fn secret_change_invalidates_token() {
-        let _guard = lock_config();
-        init_config("unit-test-secret");
-        let (token, _) = AdmTokenUtils::issue(1, "admin", 1).expect("issue");
-
-        init_config("another-secret");
-        assert!(AdmTokenUtils::verify(&token).is_err());
-    }
-
-    /// 认领里的 `sub` / `jti` 必须是数字，否则拿不到用户与会话
-    #[test]
-    fn non_numeric_claims_are_rejected() {
-        let claims = AdmTokenClaims {
-            sub: "abc".to_string(),
-            jti: "xyz".to_string(),
-            name: "admin".to_string(),
-            iat: 0,
-            exp: 0,
-        };
-        assert!(claims.user_id().is_err());
-        assert!(claims.login_log_id().is_err());
+    fn session_key_is_stable() {
+        assert_eq!(session_key(42), "adm:sess:active:42");
     }
 }

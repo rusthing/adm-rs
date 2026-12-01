@@ -9,7 +9,7 @@
 use crate::cst::ADM_CODE_TOKEN_INVALID;
 use crate::dto::AdmUserUnlockDto;
 use crate::svc::{AdmUserSvc, load_scope_ctx, with_scope};
-use crate::web::auth::verify_bearer;
+use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::Path;
 use axum::http::HeaderMap;
@@ -48,7 +48,7 @@ pub async fn unlock(
     Path(id): Path<u64>,
     Json(dto): Json<AdmUserUnlockDto>,
 ) -> Result<Json<Ro<()>>, CtrlError> {
-    match verify_bearer(&headers).await {
+    match current_user_id(&headers) {
         Ok(operator_id) => {
             // 这条路由不在统一中间件下，需要自己补算数据范围，
             // 否则会绕过 DAO 的范围过滤去解锁范围外账号。

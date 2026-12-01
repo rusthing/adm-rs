@@ -1,38 +1,27 @@
 //! # 业务接口鉴权
 //!
-//! 现有 CRUD 控制器只从 `X-User-Id` 请求头取当前用户 ID，这个头是网关塞进来的，
-//! 客户端自己也能伪造。真实 RBAC 上线后，所有业务接口都必须先校验
-//! `Authorization: Bearer <token>`，再把令牌里的用户 ID 写回 `X-User-Id`，
-//! 控制器与 Service 层无需改动。
+//! **验签只在 gatex 做。** adm 只读网关验签后注入的 `X-User-Id` 和
+//! `X-Session-Id`；没有令牌的服务内网调用直传这两个头即可。
 //!
-//! ## 不需要令牌的接口
+//! ## 信任边界
 //!
-//! * `/adm/auth/login` - 登录前还没有令牌
-//!
-//! `/adm/auth/logout` 本来就在处理器里校验令牌；`/adm/auth/me`、
-//! `/adm/auth/change-password`、`/adm/auth/verify-password` 与
-//! `/adm/auth/verify-audit-password` 由于路径在认证路由里，也在处理器内用
-//! [`verify_bearer`] 校验。
+//! 安全边界是 K8s 网络，不是应用层。网关注入前会无条件剥离客户端自带的
+//! 这两个头，所以经过网关的请求里它们是可信的。`auth.dev-bypass` 只在
+//! dev 环境开启，供不经过网关的本地测试使用；此时当前用户固定为系统账号 0。
 //!
 //! ## 失败响应
 //!
-//! 缺令牌、令牌无效、已过期、已登出，统一返回 HTTP 401 + `Ro.code = ADM00005`，
-//! 不区分具体原因（避免给攻击者探测空间）。
+//! 缺 `X-User-Id` 返回 HTTP 401 + `Ro.code = ADM00005`。
 //!
 //! ## 只做身份认证，不做接口级授权
 //!
 //! 本中间件只证明「请求来自哪个用户」，不按权限 URN 拒绝请求。
-//! 接口级授权（`GET:/adm/user` 这类 URN 的匹配与拒止）后续在 gatex-rs 实现；
-//! 前端菜单与页面门禁只是展示层，不能替代服务端授权。
-//!
-//! 校验通过后还会调用 [`crate::svc::load_scope_ctx`] 计算该用户的角色可见范围，
+//! 校验通过后调用 [`crate::svc::load_scope_ctx`] 计算角色可见范围，
 //! 并用 [`crate::svc::with_scope`] 包住下游 handler，使 `#[dao]` 层强制过滤生效。
 
 use crate::cst::ADM_CODE_TOKEN_INVALID;
 use crate::svc::{load_scope_ctx, with_scope};
-use crate::utils::AdmTokenUtils;
 use axum::extract::Request;
-use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -42,66 +31,35 @@ use robotech::api::Ro;
 /// 控制器读取的当前用户头名
 pub const USER_ID_HEADER_NAME: &str = "X-User-Id";
 
-/// # 从 `Authorization` 头里取裸令牌
+/// # 从请求头取当前用户 ID
 ///
-/// 方案名大小写不敏感（RFC 7235），前后空白忽略。
-pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
-    let raw = headers.get(AUTHORIZATION)?.to_str().ok()?;
-    let (scheme, token) = raw.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case("bearer") {
-        return None;
-    }
-    let token = token.trim();
-    if token.is_empty() { None } else { Some(token) }
-}
-
-/// # 手动校验令牌
-///
-/// 用于认证路由里那几个「需要登录但不在统一中间件覆盖范围」的处理器。
-///
-/// ## 返回值
-/// * `Ok(u64)` - 令牌有效且未登出，返回用户 ID
-/// * `Err(String)` - 缺令牌或令牌无效，错误文本用于 `Ro.detail`
-pub async fn verify_bearer(headers: &HeaderMap) -> Result<u64, String> {
-    let token = bearer_token(headers).ok_or_else(|| "请求头缺少 Authorization Bearer".to_string())?;
-    let claims = AdmTokenUtils::verify_online(token)
-        .await
-        .map_err(|error| error.to_string())?;
-    claims.user_id().map_err(|error| error.to_string())
+/// 这个值由 gatex 验签后注入；dev-bypass 时固定为 0。
+pub fn current_user_id(headers: &HeaderMap) -> Result<u64, String> {
+    let raw = headers
+        .get(USER_ID_HEADER_NAME)
+        .ok_or_else(|| "缺少 X-User-Id 请求头".to_string())?
+        .to_str()
+        .map_err(|e| format!("X-User-Id 不是合法 UTF-8: {e}"))?;
+    raw.parse::<u64>()
+        .map_err(|_| format!("X-User-Id 格式不正确: {raw}"))
 }
 
 /// # 业务接口鉴权中间件
-///
-/// 校验通过后把令牌里的 `sub` 覆盖写入 `X-User-Id`，再交给下游处理器。
-/// 这样控制器继续用原来的 `get_current_user_id(&headers)`，不需要逐个改造。
-///
-/// 开发环境开启 `[auth] dev-bypass` 时跳过令牌校验，当前用户固定为
-/// 系统账号 `0`；客户端带来的 `X-User-Id` 一律被覆盖，避免有人借开发模式
-/// 冒充任意账号。
 pub async fn require_auth(mut request: Request, next: Next) -> Response {
     if crate::config::dev_bypass_enabled() {
         return dev_bypass(request, next).await;
     }
 
-    let Some(token) = bearer_token(request.headers()) else {
-        return unauthorized("请求头缺少 Authorization Bearer");
+    let user_id = match current_user_id(request.headers()) {
+        Ok(user_id) => user_id,
+        Err(error) => return unauthorized(&error),
     };
 
-    let claims = match AdmTokenUtils::verify_online(token).await {
-        Ok(claims) => claims,
-        Err(error) => return unauthorized(&error.to_string()),
+    // 网关已经注入过，这里再写一次是为了覆盖任何客户端自带的值（内网直连时）。
+    let Ok(value) = HeaderValue::from_str(&user_id.to_string()) else {
+        return unauthorized("X-User-Id 格式不正确");
     };
-    let user_id = match claims.user_id() {
-        Ok(user_id) => user_id,
-        Err(error) => return unauthorized(&error.to_string()),
-    };
-    let value = match HeaderValue::from_str(&user_id.to_string()) {
-        Ok(value) => value,
-        Err(error) => return unauthorized(&error.to_string()),
-    };
-    request
-        .headers_mut()
-        .insert(USER_ID_HEADER_NAME, value);
+    request.headers_mut().insert(USER_ID_HEADER_NAME, value);
 
     // 数据范围在中间件里算一次，包进 task_local；之后所有 #[dao] 生成的
     // 读写方法都会自动叠加同一套条件。查库失败不能放行，否则等于整片越权。
@@ -116,8 +74,6 @@ pub async fn require_auth(mut request: Request, next: Next) -> Response {
 }
 
 /// # 开发环境免登录
-///
-/// 把当前用户固定为系统账号 `0`，再按正常流程计算数据范围。
 async fn dev_bypass(mut request: Request, next: Next) -> Response {
     request
         .headers_mut()
@@ -162,31 +118,24 @@ fn scope_error(detail: &str) -> Response {
 mod tests {
     use super::*;
 
-    fn headers_with(value: &str) -> HeaderMap {
+    fn headers_with(name: &'static str, value: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();
-        headers.insert(AUTHORIZATION, HeaderValue::from_str(value).expect("header"));
+        headers.insert(name, HeaderValue::from_str(value).expect("header"));
         headers
     }
 
     #[test]
-    fn parse_standard_bearer() {
+    fn parse_user_id() {
         assert_eq!(
-            bearer_token(&headers_with("Bearer abc.def.ghi")),
-            Some("abc.def.ghi")
+            current_user_id(&headers_with(USER_ID_HEADER_NAME, "10086")),
+            Ok(10086)
         );
     }
 
     #[test]
-    fn parse_case_insensitive_and_trimmed() {
-        assert_eq!(bearer_token(&headers_with("bearer  tok ")), Some("tok"));
-        assert_eq!(bearer_token(&headers_with("BEARER tok")), Some("tok"));
-    }
-
-    #[test]
-    fn reject_invalid_shapes() {
-        assert_eq!(bearer_token(&HeaderMap::new()), None);
-        assert_eq!(bearer_token(&headers_with("Basic abc")), None);
-        assert_eq!(bearer_token(&headers_with("Bearer ")), None);
-        assert_eq!(bearer_token(&headers_with("Bearer")), None);
+    fn reject_bad_shapes() {
+        assert!(current_user_id(&HeaderMap::new()).is_err());
+        assert!(current_user_id(&headers_with(USER_ID_HEADER_NAME, "abc")).is_err());
+        assert!(current_user_id(&headers_with(USER_ID_HEADER_NAME, "-1")).is_err());
     }
 }

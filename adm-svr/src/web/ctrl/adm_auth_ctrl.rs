@@ -17,7 +17,8 @@ use crate::dto::{
 };
 use crate::svc::AdmAuthSvc;
 use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmVerifyAuditPasswordVo};
-use crate::web::auth::{bearer_token, verify_bearer};
+use crate::utils::SESSION_ID_HEADER_NAME;
+use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::ConnectInfo;
 use axum::http::HeaderMap;
@@ -57,27 +58,36 @@ pub async fn login(
 
 /// # 登出
 ///
-/// 令牌立即作废（写 Redis 黑名单）并回写本次会话的登出时间。
+/// 会话立即作废（删 Redis 会话键）并回写本次会话的登出时间。
 ///
 /// ## 请求头
-/// * `Authorization` - `Bearer <登录拿到的令牌>`
+/// * `X-Session-Id` - 网关注入的会话 ID（= `adm_login_log.id`）
 ///
 /// ## 返回值
-/// * `Ro<AdmLogoutVo>` - 登出时间；令牌无效或已登出时 `Ro.code` 为
+/// * `Ro<AdmLogoutVo>` - 登出时间；缺少会话头时 `Ro.code` 为
 ///   [`ADM_CODE_TOKEN_INVALID`]，HTTP 仍是 200
 #[utoipa::path(
     post,
     path = "/adm/auth/logout",
-    params(("Authorization" = String, Header, description = "Bearer <token>")),
+    params(("X-Session-Id" = String, Header, description = "网关注入的会话 ID")),
     responses((status = OK, body = Ro<AdmLogoutVo>))
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn logout(headers: HeaderMap) -> Result<Json<Ro<AdmLogoutVo>>, CtrlError> {
-    match bearer_token(&headers) {
-        Some(token) => Ok(Json(AdmAuthSvc::logout(token).await?)),
-        None => Ok(Json(
-            Ro::warn("请求头缺少 Authorization".to_string())
+    let raw = match headers.get(SESSION_ID_HEADER_NAME).and_then(|v| v.to_str().ok()) {
+        Some(raw) => raw,
+        None => {
+            return Ok(Json(
+                Ro::warn("请求头缺少 X-Session-Id".to_string())
+                    .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
+            ));
+        }
+    };
+    match raw.parse::<u64>() {
+        Ok(jti) => Ok(Json(AdmAuthSvc::logout(jti).await?)),
+        Err(_) => Ok(Json(
+            Ro::warn("X-Session-Id 格式不正确".to_string())
                 .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
         )),
     }
@@ -107,7 +117,7 @@ pub async fn me(headers: HeaderMap) -> Result<Json<Ro<AdmMeVo>>, CtrlError> {
     if crate::config::dev_bypass_enabled() {
         return Ok(Json(AdmAuthSvc::me(0).await?));
     }
-    match verify_bearer(&headers).await {
+    match current_user_id(&headers) {
         Ok(user_id) => Ok(Json(AdmAuthSvc::me(user_id).await?)),
         Err(detail) => Ok(Json(
             Ro::warn("未登录或令牌已失效".to_string())
@@ -145,7 +155,7 @@ pub async fn change_password(
     headers: HeaderMap,
     Json(dto): Json<AdmChangePasswordDto>,
 ) -> Result<Json<Ro<()>>, CtrlError> {
-    match verify_bearer(&headers).await {
+    match current_user_id(&headers) {
         Ok(user_id) => Ok(Json(AdmAuthSvc::change_password(user_id, dto).await?)),
         Err(detail) => Ok(Json(
             Ro::warn("未登录或令牌已失效".to_string())
@@ -186,7 +196,7 @@ pub async fn verify_password(
     headers: HeaderMap,
     Json(dto): Json<AdmVerifyPasswordDto>,
 ) -> Result<Json<Ro<()>>, CtrlError> {
-    match verify_bearer(&headers).await {
+    match current_user_id(&headers) {
         Ok(user_id) => Ok(Json(AdmAuthSvc::verify_password(user_id, dto).await?)),
         Err(detail) => Ok(Json(
             Ro::warn("未登录或令牌已失效".to_string())
@@ -232,7 +242,7 @@ pub async fn verify_audit_password(
     headers: HeaderMap,
     Json(dto): Json<AdmVerifyAuditPasswordDto>,
 ) -> Result<Json<Ro<AdmVerifyAuditPasswordVo>>, CtrlError> {
-    match verify_bearer(&headers).await {
+    match current_user_id(&headers) {
         Ok(user_id) => Ok(Json(AdmAuthSvc::verify_audit_password(user_id, dto).await?)),
         Err(detail) => Ok(Json(
             Ro::warn("未登录或令牌已失效".to_string())

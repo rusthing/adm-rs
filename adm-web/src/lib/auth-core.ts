@@ -149,8 +149,11 @@ export function handleUnauthorized(): void {
 }
 
 /**
- * 请求头：登录后带 Bearer + 当前用户；免登录模式固定 `X-User-Id: 0`。
- * 各端请求层统一从这里取，避免出现「有的接口带 token、有的不带」。
+ * 请求头：登录后只带 Bearer；网关验签后自己注入 `X-User-Id` / `X-Session-Id`。
+ *
+ * 前端**不能**自带身份头——网关会无条件剥离并重写，带了也没用；
+ * 而绕过网关直连服务时，身份头必须由调用方显式提供，不能靠浏览器猜。
+ * 免登录模式（仅 dev）仍固定带 `X-User-Id: 0`，方便不启网关时本地测试。
  */
 export function authHeaders(): Record<string, string> {
   if (!AUTH_REQUIRED) {
@@ -158,10 +161,7 @@ export function authHeaders(): Record<string, string> {
   }
   const session = readSession();
   if (!session?.token) return {};
-  return {
-    Authorization: `Bearer ${session.token}`,
-    "X-User-Id": String(session.userId),
-  };
+  return { Authorization: `Bearer ${session.token}` };
 }
 
 /** 订阅会话失效（HTTP 401 或本地过期）；返回取消订阅函数 */

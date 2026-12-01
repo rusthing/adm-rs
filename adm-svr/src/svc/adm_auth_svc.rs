@@ -27,7 +27,7 @@
 
 use crate::cst::{
     ADM_CODE_ACCOUNT_AMBIGUOUS, ADM_CODE_ACCOUNT_DISABLED, ADM_CODE_ACCOUNT_EXPIRED,
-    ADM_CODE_ACCOUNT_LOCKED, ADM_CODE_LOGIN_FAILED, ADM_CODE_TOKEN_INVALID,
+    ADM_CODE_ACCOUNT_LOCKED, ADM_CODE_LOGIN_FAILED,
     ADM_CODE_VERIFY_PASSWORD_FAILED, ADM_CODE_VERIFY_PASSWORD_RATE_LIMITED,
     ADM_CODE_VERIFY_PASSWORD_USER_UNAVAILABLE,
 };
@@ -147,32 +147,20 @@ impl AdmAuthSvc {
 
     /// # 登出
     ///
-    /// 两件事：把令牌的 `jti` 写进 Redis 黑名单（立即失效），回写
-    /// `adm_login_log.logout_ms`（审计）。
+    /// 两件事：删掉 Redis 会话键（立即失效），回写
+    /// `adm_login_log.logout_ms`（审计）。会话 ID 来自网关注入的 `X-Session-Id`。
     ///
     /// ## 参数
-    /// * `token` - 裸令牌（不含 `Bearer ` 前缀）
+    /// * `jti` - 会话 ID（= `adm_login_log.id`）
     ///
     /// ## 返回值
     /// * `Ok(Ro<AdmLogoutVo>)` - 登出成功
-    /// * `Ok(Ro<……>)` - 令牌无效/已登出时是 `warn`，HTTP 仍是 200
     /// * `Err(SvcError)` - Redis / 数据库故障
-    pub async fn logout(token: &str) -> Result<Ro<AdmLogoutVo>, SvcError> {
-        // 已登出的令牌不再重复处理：重复登出要么是前端重试，要么是令牌被
-        // 别人拿到——两种都只回一句「已失效」，不暴露更多
-        let claims = match AdmTokenUtils::verify_online(token).await {
-            Ok(claims) => claims,
-            Err(e) => {
-                warn!("logout with invalid token: {e}");
-                return Ok(Ro::warn("令牌无效或已登出".to_string())
-                    .code(Some(ADM_CODE_TOKEN_INVALID.to_string())));
-            }
-        };
-
-        let login_log_id = claims.login_log_id()?;
+    pub async fn logout(jti: u64) -> Result<Ro<AdmLogoutVo>, SvcError> {
+        let login_log_id = jti;
 
         // 先吊销再回写日志：反过来的话，日志写着「已登出」而令牌还能用
-        AdmTokenUtils::revoke(&claims).await?;
+        AdmTokenUtils::revoke(jti).await?;
 
         let db = get_db_conn()?;
         let now = now_ms();
@@ -353,6 +341,9 @@ impl AdmAuthSvc {
         active.updater_id = Set(user.id);
         active.update_ms = ActiveValue::NotSet;
         AdmUserDao::update(active, db.as_ref()).await?;
+
+        // 改密后所有旧会话立即失效，包括当前这次和别的端。
+        AdmTokenUtils::revoke_all(user_id).await?;
 
         Ok(Ro::success("口令修改成功".to_string()))
     }
@@ -831,11 +822,8 @@ impl AdmAuthSvc {
         };
         let login_log = AdmLoginLogDao::insert(login_log, db).await?;
 
-        let (token, expire_ms) = AdmTokenUtils::issue(
-            user.id as u64,
-            &user.name,
-            login_log.id as u64,
-        )?;
+        let (token, expire_ms) = AdmTokenUtils::issue(&user, login_log.id as u64)?;
+        AdmTokenUtils::activate(login_log.id as u64).await;
 
         Ok(Ro::success("登录成功".to_string()).extra(Some(AdmLoginVo {
             token,

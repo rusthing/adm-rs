@@ -113,7 +113,7 @@ pub fn dev_bypass_enabled() -> bool {
 ///
 /// 两类配置错误会留下明显的安全口子，必须在监听端口前失败：
 /// 1. 非 dev 环境开启 `auth.dev-bypass`；
-/// 2. 非 dev 环境仍使用默认的 `adm.jwt-secret`。
+/// 2. 非 dev 环境没有配置 `adm.jwt-private-key`。
 pub fn validate_auth_config(config: &AppConfig, adm: &AdmConfig) -> Result<(), String> {
     if !config.is_dev() && config.auth.dev_bypass {
         return Err(format!(
@@ -121,9 +121,9 @@ pub fn validate_auth_config(config: &AppConfig, adm: &AdmConfig) -> Result<(), S
             config.profile_name()
         ));
     }
-    if !config.is_dev() && adm.is_jwt_secret_default() {
+    if !config.is_dev() && !adm.jwt_private_key_configured() {
         return Err(format!(
-            "profile={} 时 adm.jwt-secret 仍是默认值：任何人都能伪造令牌，必须先替换",
+            "profile={} 时 adm.jwt-private-key 未配置：无法签发 ES512 令牌",
             config.profile_name()
         ));
     }

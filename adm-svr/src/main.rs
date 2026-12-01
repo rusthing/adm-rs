@@ -36,8 +36,8 @@ async fn setup(
     port: Option<u16>,
     old_pid: Option<u32>,
 ) -> Result<(), anyhow::Error> {
-    // 认证配置先校验再碰数据库：非 dev 开免登录、或仍用默认 jwt-secret，
-    // 都属于「能直接伪造身份」的配置，必须让进程起不来。
+    // 认证配置先校验再碰数据库：非 dev 开免登录、或没配 JWT 私钥，
+    // 都属于「能直接伪造身份 / 签不出令牌」的配置，必须让进程起不来。
     adm_svr::config::validate_auth_config(app_config.as_ref(), &app_config.adm)
         .map_err(|error| anyhow!(error))?;
 
