@@ -6,6 +6,7 @@ use robotech::macros::api_doc;
 #[api_doc(
     login,
     logout,
+    public_key,
     me,
     change_password,
     verify_password,

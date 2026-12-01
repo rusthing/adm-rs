@@ -64,6 +64,21 @@ pub struct AdmLogoutVo {
     pub login_log_id: u64,
 }
 
+/// # 当前验签公钥
+///
+/// 网关只拿公钥验签，私钥永远不出 adm。公钥从这里取，粘到 uiam 网关表单的
+/// 「验签公钥（SPKI PEM）」里即可；密钥是自动生成的时候，这是唯一的获取途径。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmPublicKeyVo {
+    /// 公钥 PEM（SPKI），网关 `[auth].public-key` 直接用这一整段
+    pub public_key: String,
+    /// 签名算法，固定 `ES512`
+    pub algorithm: String,
+    /// 私钥来源说明（配置内联 / 文件路径 / 自动生成），仅供运维排查
+    pub source: Option<String>,
+}
+
 /// # 审核口令校验实际使用的口令类型
 ///
 /// 审核口令（`adm_user.audit_pswd`）为空时，服务端回退校验登录口令

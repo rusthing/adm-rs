@@ -19,18 +19,18 @@
 //! ## 网关注入的头
 //!
 //! 验签通过后网关写 `X-User-Id`（= `sub`）和 `X-Session-Id`（= `jti`）。
-//! adm 的业务中间件只读这两个头，不再解析 token。
+//! adm 的业务中间件只读这两个头，不再解析 token。签名密钥的加载、自动生成与
+//! 热轮换在 [`crate::utils::adm_jwt_key`]，本模块只用它签令牌。
 
 use crate::mo::adm_user;
+use crate::utils::adm_jwt_key;
+use crate::utils::adm_option_cache_utils::{get_jwt_aud, get_token_ttl_ms};
 use robotech::cache::distributed::redis::RedisCache;
 use robotech::svc::SvcError;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::{Map, Value};
-use crate::utils::adm_option_cache_utils::{get_jwt_aud, get_jwt_private_key, get_token_ttl_ms};
-use arc_swap::ArcSwapOption;
-use std::sync::Arc;
 use tracing::warn;
-use wheel_rs::jwt_es512::{self, JwtEs512Error, SigningKey};
+use wheel_rs::jwt_es512::{self, JwtEs512Error};
 use wheel_rs::time_utils::now_ms;
 
 /// 会话键前缀，后面拼 `jti`。网关用同一个前缀做 `EXPIRE`。
@@ -75,70 +75,12 @@ pub fn clear_auth_cookie() -> String {
 /// # 令牌与会话工具
 pub struct AdmTokenUtils;
 
-/// 签名密钥缓存。私钥在 `adm_option` 里可热改，所以这里用可替换的快照：
-/// 选项缓存每次重建都会调 [`rebuild_signing_key`]，新私钥下一次签发立即生效。
-static SIGNING_KEY: ArcSwapOption<Result<Arc<SigningKey>, Arc<str>>> = ArcSwapOption::const_empty();
-
-/// dev-bypass 模式下未配置私钥时用的测试密钥（P-521 / PKCS#8）。
-/// 只在 dev 生效；prod 由启动校验拦住。
-const DEV_TEST_PRIVATE_KEY: &str = "-----BEGIN PRIVATE KEY-----\n\
-    MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIBdgzct0LuYWgUiPNm\n\
-    ztbadxQvHX5Hi8QAcM1XxNId6PMsWbFdyi6PYSrB3kv6O6wyLflyOMItEKh6qbd4\n\
-    Qnix2qShgYkDgYYABAB1kfDDdH9kGWqmCYA7eJuPBKUIn5Q3jvT3s740tIaqBCft\n\
-    7PfCV0L1EbQhT47xYdKw+mxA60lg4vKe03Ftj2uomgE8HeKu6MbUkqFdBNk4Y9ad\n\
-    p0Z87KuO9yiDBvwvBopgRWylYFY7ZCSH2Mj3xeMMgiWtnxSXH90/6apxi/ZxCzpG\n\
-    0w==\n\
-    -----END PRIVATE KEY-----\n";
-
-/// 从 `adm_option` 重建签名密钥快照。选项缓存刷新时调用；解析失败只记在
-/// 快照里（签发时报 500），不反复打日志。
+/// # 重新加载签名密钥
+///
+/// 选项缓存的周期刷新会调它，顺带把「换过私钥的密钥文件」读进来：轮换私钥
+/// 不用重启进程。真正的加载逻辑在 [`adm_jwt_key::reload`]。
 pub fn rebuild_signing_key() {
-    let source = match get_jwt_private_key() {
-        Some(key) => key,
-        // dev-bypass 下前端不发令牌，但登录接口仍会签发。给一个固定测试密钥，
-        // 让本地能跑通完整流程；prod 由启动校验拦住，不会走到这里。
-        None if crate::config::dev_bypass_enabled() => {
-            warn!("adm_option[jwt_private_key] 未配置，dev 模式使用内置测试密钥");
-            DEV_TEST_PRIVATE_KEY.to_string()
-        }
-        None => {
-            warn!("adm_option[jwt_private_key] 未配置，无法签发令牌");
-            SIGNING_KEY.store(Some(Arc::new(Err("adm_option[jwt_private_key] 未配置".into()))));
-            return;
-        }
-    };
-
-    // 值既可以是内联 PEM，也可以是文件路径（以 -----BEGIN 开头视为 PEM）
-    let result = (|| {
-        let pem = if source.trim_start().starts_with("-----BEGIN") {
-            source.clone()
-        } else {
-            std::fs::read_to_string(&source)
-                .map_err(|e| format!("读取 JWT 私钥文件失败: {e}"))?
-        };
-        jwt_es512::load_signing_key(&pem)
-            .map(Arc::new)
-            .map_err(|e| format!("解析 JWT 私钥失败: {e}").into())
-    })();
-    SIGNING_KEY.store(Some(Arc::new(result)));
-}
-
-/// 取当前签名密钥。快照尚未建立时才现场重建一次（正常路径由选项缓存装配）。
-fn signing_key() -> Result<Arc<SigningKey>, SvcError> {
-    let cached = match SIGNING_KEY.load_full() {
-        Some(cached) => cached,
-        None => {
-            rebuild_signing_key();
-            SIGNING_KEY
-                .load_full()
-                .ok_or_else(|| SvcError::Runtime(anyhow::anyhow!("签名密钥快照未建立")))?
-        }
-    };
-    cached
-        .as_ref()
-        .as_ref()
-        .map(|key| key.clone())
-        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("{e}")))
+    adm_jwt_key::reload();
 }
 
 impl AdmTokenUtils {
@@ -178,7 +120,7 @@ pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64),
         claims.insert("phone_number_verified".into(), Value::Bool(user.mobile_verified));
     }
 
-    let key = signing_key()?;
+    let key = adm_jwt_key::signing_key()?;
     let token = jwt_es512::sign(&Value::Object(claims), &key).map_err(token_error)?;
     Ok((token, (now_secs + ttl_secs) as u64 * 1000))
 }

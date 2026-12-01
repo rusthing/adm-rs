@@ -25,8 +25,11 @@ pub async fn setup_adm_config(
         .map(|changed| has_config_changed(ADM_CONFIG_KEY, changed))
         .unwrap_or(true)
     {
+        // `AdmConfig` 的 Debug 会遮掉私钥，这里可以直接打整个结构体
         info!("setup adm config: {adm_config:?}");
         set_adm_config(&adm_config);
+        // 配置里换了私钥 / 换了密钥文件路径：立刻重载，不等下一个选项刷新周期
+        crate::utils::adm_jwt_key::reload();
     }
     Ok(())
 }

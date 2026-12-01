@@ -61,6 +61,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...rest,
+      // 认证走 adm 下发的 HttpOnly Cookie，浏览器只在带凭据时才会自动附带
+      credentials: "include",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });

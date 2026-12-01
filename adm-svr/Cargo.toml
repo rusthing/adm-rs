@@ -40,6 +40,10 @@ async-trait = { workspace = true }
 rand = { workspace = true }
 # 口令二次确认失败计数的原子 INCR + PEXPIRE（Lua 脚本）
 redis = { workspace = true }
+# ES512 密钥自动生成：与 wheel-rs 的 jwt_es512 用同一个 p521，版本必须一致
+p521 = "0.14.0"
+# p521 0.14 的密钥生成吃 rand_core 0.10 的 TryCryptoRng，SysRng 就是系统熵源
+getrandom = { version = "0.4", features = ["sys_rng"] }
 
 wheel-rs = { workspace = true }
 idworker = { workspace = true, features = ["utils"] }

@@ -11,3 +11,7 @@ logs/
 *.pdb
 *.pjb
 *.ldb
+
+# 自动生成的 ES512 签名私钥：绝不能进仓库
+config/adm-jwt.pem
+*.pem

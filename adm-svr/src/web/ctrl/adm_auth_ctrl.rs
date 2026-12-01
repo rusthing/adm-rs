@@ -16,8 +16,11 @@ use crate::dto::{
     AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto, AdmVerifyPasswordDto,
 };
 use crate::svc::AdmAuthSvc;
-use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmVerifyAuditPasswordVo};
-use crate::utils::{SESSION_ID_HEADER_NAME, auth_cookie, clear_auth_cookie};
+use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmPublicKeyVo, AdmVerifyAuditPasswordVo};
+use crate::utils::{
+    AUTH_COOKIE_NAME, SESSION_ID_HEADER_NAME, auth_cookie, clear_auth_cookie, key_source,
+    public_key_pem, token_jti,
+};
 use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::ConnectInfo;
@@ -73,16 +76,25 @@ pub async fn login(
 ///
 /// 会话立即作废（删 Redis 会话键）并回写本次会话的登出时间。
 ///
+/// 会话 ID 有两个来源，按顺序取：
+/// 1. `X-Session-Id` —— 网关注入（路由勾了「需要认证」时才有）；
+/// 2. 请求里的令牌本身 —— 直接用本地私钥派生的公钥验签后取 `jti`。
+///
+/// 以前只认 (1)，于是「路由忘了勾需要认证」就等于**登不掉**：Redis 会话键还在，
+/// 令牌直到绝对上限都有效。现在 (2) 兜住这种情况，且必须验签——否则谁都能拿
+/// 别人的会话 ID 把对方踢下线。
+///
 /// ## 请求头
-/// * `X-Session-Id` - 网关注入的会话 ID（= `adm_login_log.id`）
+/// * `X-Session-Id` - 可选，网关注入的会话 ID（= `adm_login_log.id`）
+/// * `Authorization` / `Cookie` - 令牌，`X-Session-Id` 缺失时用它反推会话 ID
 ///
 /// ## 返回值
-/// * `Ro<AdmLogoutVo>` - 登出时间；缺少会话头时 `Ro.code` 为
-///   [`ADM_CODE_TOKEN_INVALID`]，HTTP 仍是 200
+/// * `Ro<AdmLogoutVo>` - 登出时间；拿不到会话 ID 时 `Ro.code` 为
+///   [`ADM_CODE_TOKEN_INVALID`]，HTTP 仍是 200（Cookie 一定被清掉）
 #[utoipa::path(
     post,
     path = "/adm/auth/logout",
-    params(("X-Session-Id" = String, Header, description = "网关注入的会话 ID")),
+    params(("X-Session-Id" = String, Header, description = "网关注入的会话 ID，可省略")),
     responses((status = OK, body = Ro<AdmLogoutVo>))
 )]
 #[debug_handler]
@@ -93,16 +105,77 @@ pub async fn logout(headers: HeaderMap) -> Result<impl IntoResponse, CtrlError> 
     if let Ok(value) = axum::http::HeaderValue::from_str(&clear_auth_cookie()) {
         response_headers.insert(SET_COOKIE, value);
     }
-    let body = match headers.get(SESSION_ID_HEADER_NAME).and_then(|v| v.to_str().ok()) {
-        Some(raw) => match raw.parse::<u64>() {
-            Ok(jti) => AdmAuthSvc::logout(jti).await?,
-            Err(_) => Ro::warn("X-Session-Id 格式不正确".to_string())
-                .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
-        },
-        None => Ro::warn("请求头缺少 X-Session-Id".to_string())
+
+    let from_header = headers
+        .get(SESSION_ID_HEADER_NAME)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|raw| raw.trim().parse::<u64>().ok());
+    let jti = match from_header {
+        Some(jti) => Some(jti),
+        None => request_token(&headers).and_then(|token| token_jti(&token)),
+    };
+
+    let body = match jti {
+        Some(jti) => AdmAuthSvc::logout(jti).await?,
+        None => Ro::warn("没有可用的会话凭证，Cookie 已清除".to_string())
             .code(Some(ADM_CODE_TOKEN_INVALID.to_string())),
     };
     Ok((response_headers, Json(body)))
+}
+
+/// # 当前验签公钥
+///
+/// 网关只拿公钥，私钥不出 adm。密钥是自动生成的时候，这是唯一的获取途径：
+/// 把返回值里的 `publicKey` 整段贴到 uiam 网关表单的「验签公钥」即可。
+///
+/// 不需要认证：公钥本来就是公开信息，而且这个接口要在登录之前就能调
+/// （否则新部署环境没法自举）。
+///
+/// ## 返回值
+/// * `Ro<AdmPublicKeyVo>` - 公钥 PEM 与私钥来源
+/// * `Ro.code` 非 0 - 密钥尚未就绪（解析失败），见服务日志
+#[utoipa::path(
+    get,
+    path = "/adm/auth/public-key",
+    responses((status = OK, body = Ro<AdmPublicKeyVo>))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn public_key() -> Json<Ro<AdmPublicKeyVo>> {
+    match public_key_pem() {
+        Some(public_key) => Json(
+            Ro::success("ok".to_string()).extra(Some(AdmPublicKeyVo {
+                public_key,
+                algorithm: "ES512".to_string(),
+                source: key_source(),
+            })),
+        ),
+        None => Json(Ro::warn("签名密钥尚未就绪，请看服务日志".to_string())),
+    }
+}
+
+/// 从请求里取令牌：Bearer 优先，其次 adm 自己的会话 Cookie
+fn request_token(headers: &HeaderMap) -> Option<String> {
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|raw| raw.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, token)| token.trim().to_string())
+        .filter(|token| !token.is_empty());
+    if bearer.is_some() {
+        return bearer;
+    }
+
+    headers
+        .get(axum::http::header::COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|raw| {
+            raw.split(';').find_map(|pair| {
+                let (name, value) = pair.trim().split_once('=')?;
+                (name == AUTH_COOKIE_NAME && !value.is_empty()).then(|| value.to_string())
+            })
+        })
 }
 
 /// # 当前用户聚合信息

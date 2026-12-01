@@ -4,7 +4,8 @@
 #   APP_PROFILE=dev  ./adm-svr          # 开发环境
 #   APP_PROFILE=prod ./adm-svr          # 生产环境（默认）
 #
-# 没有配置 profile 时按 prod 处理；prod 下 adm_option.jwt_private_key 留空会启动失败。
+# 没有配置 profile 时按 prod 处理；prod 下 [auth] dev-bypass 写 true 会启动失败。
+# 签名私钥可以是空的：启动时自动生成一对并写入 config/adm-jwt.pem（见下面 [adm] 段）。
 # 本地开发统一用 dev + dev-bypass：前端 VITE_AUTH_MODE=disabled 只发 X-User-Id:0，不带令牌。
 profile = "dev"
 
@@ -24,15 +25,38 @@ default-password = "123456"
 # 选项缓存兜底刷新间隔（毫秒）：本进程改完立即生效，这里管的是其它节点的改动
 option-refresh-ms = 60000
 
-# 认证参数全部在 adm_option 表（改完不用重启，私钥热轮换）：
-#   jwt_private_key  ES512/P-521 PKCS#8 PEM 或私钥文件路径；非 dev 留空启动失败
-#     生成：openssl ecparam -name secp521r1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt
-#     公钥导出：openssl pkey -in private.pem -pubout —— 发给 gatex 配 [auth].public-key
-#   jwt_aud          必须与 gatex [auth].aud 一致，默认 admAuth
-#   token_ttl_ms     令牌绝对上限，默认 43200000（12h）
+# ---- ES512 签名私钥（adm 签、gatex 只拿公钥）----
+#
+# 私钥**不在** adm_option 表里：那张表会出现在系统参数列表、导出和库备份中。
+# 三个来源按优先级：
+#   1. jwt-private-key      内联 PEM，或指向 PEM 文件的路径（下面的空串表示不内联）
+#   2. jwt-private-key-file 本机密钥文件，默认 config/adm-jwt.pem（相对路径按应用目录解析）
+#   3. 两者都没有 —— 启动时自动生成一对 P-521 密钥，写入 (2)，公钥打进日志，
+#      也可以 GET /adm/auth/public-key 取出来粘到 uiam 网关的「验签公钥」
+#
+# 生产推荐把 PEM 放进配置中心的**独立配置文件**，与业务配置分开授权、分开轮换：
+#   Consul KV 新建 key `adm-jwt.toml`，内容就是下面两行：
+#     [adm]
+#     jwt-private-key = """-----BEGIN PRIVATE KEY-----...-----END PRIVATE KEY-----"""
+#   再把 `common-configs = ["adm-jwt.toml"]` 加到 [micro-svc.consul.config] 里。
+#   ⚠️ 这个 key 必须先存在：框架是 all-or-nothing 拉取，少一个 key 会让整批配置
+#      中心配置被跳过（只打一条 warning，然后静默用本地文件），比启动失败更难查。
+#
+# 容器部署用自动生成时，必须把 config/adm-jwt.pem 挂成持久卷：
+# 否则每次重启换一对密钥 —— 所有人掉登录，网关里的公钥也要跟着换。
+jwt-private-key = ""
+jwt-private-key-file = "config/adm-jwt.pem"
+# 手工生成（可选，等价于自动生成的那一对）：
+#   openssl ecparam -name secp521r1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt > config/adm-jwt.pem
+#   openssl pkey -in config/adm-jwt.pem -pubout   # 输出即 gatex [auth].public-key
+# 换密钥不用重启：配置中心的周期刷新会把新私钥读进来，下一次签发就生效。
+
+# 登录策略与其余认证参数仍在 adm_option 表（改完不用重启）：
+#   jwt_aud       必须与 gatex [auth].aud 一致，默认 admAuth
+#   token_ttl_ms  令牌绝对上限，默认 43200000（12h）
 # 会话空闲时长不在 adm 配：gatex [auth].session-idle-secs 每请求 EXPIRE，是唯一生效值。
 
-# 登录策略与认证参数都配在 adm_option 表（改完不用重启）：
+# 登录策略也配在 adm_option 表（改完不用重启）：
 #   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
 #   values (1, 'login_fail_limit', '登录失败锁定阈值', '5', '连续失败几次后锁定',
 #           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
@@ -40,12 +64,9 @@ option-refresh-ms = 60000
 #   values (2, 'login_lock_ms', '登录锁定时长', '3600000', '锁定时长（毫秒），默认 1 小时',
 #           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
 #   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
-#   values (3, 'jwt_private_key', 'JWT 私钥', '<PEM 或文件路径>', 'ES512，私钥不出现在日志',
-#           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
-#   insert into adm_option (id, code, name, value, remark, creater_id, create_ms, updater_id, update_ms)
 #   values (4, 'jwt_aud', 'JWT audience', 'admAuth', '与 gatex [auth].aud 一致',
 #           0, (extract(epoch from now()) * 1000)::int8, 0, (extract(epoch from now()) * 1000)::int8);
-# 表里没这些行时用代码里的默认值；私钥没有默认值，非 dev 必须配。
+# 表里没这些行时用代码里的默认值，不需要预先插入。
 
 # 认证开关
 # dev-bypass 只在 profile=dev 时生效：业务接口不再要求 Bearer 令牌，
@@ -60,9 +81,11 @@ svc-name = "adm-svr"
 [micro-svc.consul]
 base-url = "http://consul:8500"
 # 空的 config 段也必须写：有它才接配置中心，没有它只做注册中心。
-# 接入后 Consul KV 里必须有 `{profile}/adm-svr.toml`（可先在管理面导出一份完整
-# TOML 写进去）；没有这个 key 也没有本地快照时启动会失败，不会静默用本地文件。
+# 注意框架的容错方向：KV 里没有 `{profile}/adm-svr.toml` 时**不会**报错，
+# 只打一条 warning 然后整批跳过配置中心的配置、静默用本地文件。发布前务必确认 key 存在。
+# 需要把私钥放独立文件时，在这里加 common-configs（见上面 [adm] 的说明）。
 [micro-svc.consul.config]
+# common-configs = ["adm-jwt.toml"]
 [micro-svc.consul.registry]
 
 [web]

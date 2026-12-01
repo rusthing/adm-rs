@@ -36,8 +36,6 @@ pub const OPTION_LOGIN_LOCK_MS: &str = "login_lock_ms";
 pub const OPTION_VERIFY_PASSWORD_FAIL_LIMIT: &str = "verify_password_fail_limit";
 /// 高危操作口令二次确认：失败计数窗口（毫秒）在 `adm_option` 里的 code
 pub const OPTION_VERIFY_PASSWORD_WINDOW_MS: &str = "verify_password_window_ms";
-/// JWT 私钥（PKCS#8 PEM 或文件路径）在 `adm_option` 里的 code
-pub const OPTION_JWT_PRIVATE_KEY: &str = "jwt_private_key";
 /// JWT audience 在 `adm_option` 里的 code
 pub const OPTION_JWT_AUD: &str = "jwt_aud";
 /// 令牌绝对上限（毫秒）在 `adm_option` 里的 code
@@ -87,7 +85,7 @@ async fn refresh_inner() {
         Ok(cache) => {
             info!("adm option cache refreshed, {} entries", cache.len());
             ADM_OPTION_CACHE.store(Some(Arc::new(cache)));
-            // 私钥也是 option：缓存换了就必须重建签名密钥，否则热更新对签发无效
+            // 顺手重载签名密钥：私钥文件被轮换时不用重启进程，下一次签发就生效
             crate::utils::adm_token_utils::rebuild_signing_key();
         }
         Err(e) => error!("refresh adm option cache failed: {e}"),
@@ -235,17 +233,6 @@ pub fn get_verify_password_window_ms() -> u64 {
     value as u64
 }
 
-/// # JWT 私钥（PKCS#8 PEM 或文件路径）
-///
-/// 空值视为没配：生产环境会在选项缓存装配完之后直接拒绝启动。
-/// 私钥放表里是为了热轮换；不进日志文件、不进 `AdmConfig` 的调试输出。
-pub fn get_jwt_private_key() -> Option<String> {
-    get_option(OPTION_JWT_PRIVATE_KEY).and_then(|raw| {
-        let trimmed = raw.trim().to_string();
-        (!trimmed.is_empty()).then_some(trimmed)
-    })
-}
-
 /// # JWT audience
 pub fn get_jwt_aud() -> String {
     get_option(OPTION_JWT_AUD)
@@ -327,20 +314,16 @@ mod tests {
             DEFAULT_VERIFY_PASSWORD_WINDOW_MS
         );
 
-        // 认证三项也随快照走：空私钥视为没配，aud/ttl 非法值回退默认
+        // 认证两项随快照走：aud / ttl 非法值回退默认
         let mut auth = HashMap::new();
         auth.insert(OPTION_JWT_AUD.to_string(), "otherAud".to_string());
         auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "60000".to_string());
-        auth.insert(OPTION_JWT_PRIVATE_KEY.to_string(), "  ".to_string());
         ADM_OPTION_CACHE.store(Some(Arc::new(auth.clone())));
-        assert_eq!(get_jwt_private_key(), None);
         assert_eq!(get_jwt_aud(), "otherAud");
         assert_eq!(get_token_ttl_ms(), 60_000);
 
-        auth.insert(OPTION_JWT_PRIVATE_KEY.to_string(), " PNME ".to_string());
         auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "0".to_string());
         ADM_OPTION_CACHE.store(Some(Arc::new(auth)));
-        assert_eq!(get_jwt_private_key().as_deref(), Some("PNME"));
         assert_eq!(get_token_ttl_ms(), DEFAULT_TOKEN_TTL_MS);
         assert_eq!(get_jwt_aud(), "otherAud");
     }
