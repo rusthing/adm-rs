@@ -26,6 +26,7 @@ pub mod adm_realm_org;
 pub mod adm_realm_user;
 pub mod adm_role;
 pub mod adm_role_group;
+pub mod adm_route_registry;
 pub mod adm_role_app_scope;
 pub mod adm_role_menu;
 pub mod adm_role_org_scope;

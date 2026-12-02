@@ -9209,7 +9209,7 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1794442031</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>权限
-最小授权单元，用 URN 表达「HTTP 方法 + 资源路径」；与角色的关联见 role_perm，与菜单的关联见 menu_perm</a:Comment>
+资源主体 + 操作；主体存中文名（人员/组织/...），操作存 op_type_code；URN 见 perm_urn（一条权限可挂多条 URN）；与角色的关联见 role_perm，与菜单的关联见 menu_perm</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o329">
@@ -9239,17 +9239,18 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <o:EntityAttribute Ref="o333"/>
 </c:Identifier.Attributes>
 </o:Identifier>
-<o:Identifier Id="o334">
-<a:ObjectID>FCD3E6D9-B7E9-4946-8F81-8072B3230390</a:ObjectID>
-<a:Name>URN</a:Name>
-<a:Code>urn</a:Code>
-<a:CreationDate>1793532000</a:CreationDate>
+<o:Identifier Id="o700">
+<a:ObjectID>7A5B1C3D-2E4F-4A6B-8C9D-0E1F2A3B4C5D</a:ObjectID>
+<a:Name>主体与操作</a:Name>
+<a:Code>subject_and_op_type</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793532000</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
 <c:Identifier.Attributes>
-<o:EntityAttribute Ref="o335"/>
+<o:EntityAttribute Ref="o580"/>
+<o:EntityAttribute Ref="o336"/>
 </c:Identifier.Attributes>
 </o:Identifier>
 </c:Identifiers>
@@ -9288,18 +9289,18 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 </o:EntityAttribute>
 <o:EntityAttribute Id="o580">
 <a:ObjectID>EFAB95C1-D421-475B-959B-2F9AA3327BE1</a:ObjectID>
-<a:Name>主体编码</a:Name>
-<a:Code>subject_code</a:Code>
+<a:Name>主体</a:Name>
+<a:Code>subject</a:Code>
 <a:CreationDate>1794442031</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1794442031</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:Comment>主体编码
-权限作用的业务对象（用户 / 人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
-与 perm_group 第三层主体分组一一对应；权限名称只写动作，不再带「用户-」这类前缀
-@len 1..=50
-@check is_code</a:Comment>
+<a:Comment>主体
+权限作用的业务对象中文名（人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
+与 perm_group 第三层主体分组同名；(subject, op_type_code) 唯一，禁止同义并存
+@len 1..=50</a:Comment>
 <a:DataType>VA50</a:DataType>
+<a:Length>50</a:Length>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
@@ -9335,23 +9336,6 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 @len 1..=50</a:Comment>
 <a:DataType>VA50</a:DataType>
 <a:Length>50</a:Length>
-<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
-<a:GlobalObjectID/>
-</o:EntityAttribute>
-<o:EntityAttribute Id="o335">
-<a:ObjectID>411DCF65-6903-4FD9-926C-E1CA519BEA4C</a:ObjectID>
-<a:Name>URN</a:Name>
-<a:Code>urn</a:Code>
-<a:CreationDate>1793521351</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>URN
-格式 METHOD:路径，如 GET:/api/v1/users；全局唯一（AK）
-鉴权时按前缀匹配，写错一个字符就是永不命中，创建后不要改
-@len 1..=100</a:Comment>
-<a:DataType>VA100</a:DataType>
-<a:Length>100</a:Length>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
@@ -9460,6 +9444,158 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 </o:EntityAttribute>
 </c:Attributes>
 </o:Entity>
+<o:Entity Id="o720">
+<a:ObjectID>8B6C2D4E-3F5A-4B7C-9D0E-1F2A3B4C5D6E</a:ObjectID>
+<a:Name>权限URN</a:Name>
+<a:Code>perm_urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>权限 URN
+一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权，日志记实际命中的权限名</a:Comment>
+<a:GlobalObjectID/>
+<c:Identifiers>
+<o:Identifier Id="o730">
+<a:ObjectID>9C7D3E5F-4A6B-4C8D-8E9F-0A1B2C3D4E5F</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>Identifier_1</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Identifier.Attributes>
+<o:EntityAttribute Ref="o721"/>
+</c:Identifier.Attributes>
+</o:Identifier>
+</c:Identifiers>
+<c:PrimaryIdentifier>
+<o:Identifier Ref="o730"/>
+</c:PrimaryIdentifier>
+<c:Attributes>
+<o:EntityAttribute Id="o721">
+<a:ObjectID>A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID）</a:Comment>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o722">
+<a:ObjectID>B2C3D4E5-F6A7-4B8C-9D0E-1F2A3B4C5D6E</a:ObjectID>
+<a:Name>权限ID</a:Name>
+<a:Code>perm_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>权限 ID
+关联 perm.id；删除权限时 restrict</a:Comment>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o723">
+<a:ObjectID>C3D4E5F6-A7B8-4C9D-8E0F-1A2B3C4D5E6F</a:ObjectID>
+<a:Name>URN</a:Name>
+<a:Code>urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>URN
+格式 METHOD:路径；不建唯一约束，多权限可共享；@len 1..=100</a:Comment>
+<a:DataType>VA100</a:DataType>
+<a:Length>100</a:Length>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o724">
+<a:ObjectID>D4E5F6A7-B8C9-4D0E-9F1A-2B3C4D5E6F70</a:ObjectID>
+<a:Name>启用</a:Name>
+<a:Code>enabled</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否启用
+false 时该 URN 不参与鉴权</a:Comment>
+<a:DefaultValue>true</a:DefaultValue>
+<a:DataType>BL</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o725">
+<a:ObjectID>E5F6A7B8-C9D0-4E1F-8A2B-3C4D5E6F7081</a:ObjectID>
+<a:Name>备注</a:Name>
+<a:Code>remark</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>备注
+@len 0..=50</a:Comment>
+<a:DataType>VA50</a:DataType>
+<a:Length>50</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o726">
+<a:ObjectID>F6A7B8C9-D0E1-4F2A-9B3C-4D5E6F708192</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o727">
+<a:ObjectID>A7B8C9D0-E1F2-4A3B-8C4D-5E6F708192A3</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o728">
+<a:ObjectID>B8C9D0E1-F2A3-4B4C-9D5E-6F708192A3B4</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o729">
+<a:ObjectID>C9D0E1F2-A3B4-4C5D-8E6F-708192A3B4C5</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>LI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+</c:Attributes>
+</o:Entity>
 <o:Entity Id="o85">
 <a:ObjectID>850FF769-713B-4E1C-A3F4-00BC4EC38295</a:ObjectID>
 <a:Name>角色权限</a:Name>
@@ -9469,7 +9605,7 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1793550000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色权限
-角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm.urn 展开</a:Comment>
+角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm_urn.urn 展开</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o344">
@@ -10558,8 +10694,8 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1793562000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>操作 URN
-被调用接口的 URN，格式同 perm.urn（METHOD:路径），如 GET:/api/v1/users
-与 perm.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
+被调用接口的 URN，格式同 perm_urn.urn（METHOD:路径），如 GET:/api/v1/users
+与 perm_urn.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
 @len 1..=100</a:Comment>
 <a:DataType>VA100</a:DataType>
 <a:Length>100</a:Length>
@@ -14271,6 +14407,43 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 </c:Joins>
 <c:ParentIdentifier>
 <o:Identifier Ref="o153"/>
+</c:ParentIdentifier>
+</o:Relationship>
+<o:Relationship Id="o740">
+<a:ObjectID>3C4D5E6F-7081-4A2B-8C3D-4E5F60718293</a:ObjectID>
+<a:Name>Relationship_perm_urn</a:Name>
+<a:Code>Relationship_perm_urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Entity1ToEntity2RoleCardinality>0,n</a:Entity1ToEntity2RoleCardinality>
+<a:Entity2ToEntity1RoleCardinality>1,1</a:Entity2ToEntity1RoleCardinality>
+<c:Object1>
+<o:Entity Ref="o84"/>
+</c:Object1>
+<c:Object2>
+<o:Entity Ref="o720"/>
+</c:Object2>
+<c:Joins>
+<o:RelationshipJoin Id="o741">
+<a:ObjectID>4D5E6F70-8192-4B3C-9D4E-5F60718293A4</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Object1>
+<o:EntityAttribute Ref="o330"/>
+</c:Object1>
+<c:Object2>
+<o:EntityAttribute Ref="o722"/>
+</c:Object2>
+</o:RelationshipJoin>
+</c:Joins>
+<c:ParentIdentifier>
+<o:Identifier Ref="o329"/>
 </c:ParentIdentifier>
 </o:Relationship>
 </c:Relationships>

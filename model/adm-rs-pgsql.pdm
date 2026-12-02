@@ -16141,7 +16141,7 @@ DAT 1793541529</a:History>
 <a:ModificationDate>1794442031</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>权限
-最小授权单元，用 URN 表达「HTTP 方法 + 资源路径」；与角色的关联见 role_perm，与菜单的关联见 menu_perm</a:Comment>
+资源主体 + 操作；主体存中文名（人员/组织/...），操作存 op_type_code；URN 见 adm_perm_urn（一条权限可挂多条 URN）；与角色的关联见 role_perm，与菜单的关联见 menu_perm</a:Comment>
 <a:History>ORG {923E9872-0D9D-4215-BCA7-6788D14A0F92}
 DAT 1793541529</a:History>
 <a:GlobalObjectID/>
@@ -16183,17 +16183,16 @@ DAT 1793541529</a:History>
 </o:Column>
 <o:Column Id="o811">
 <a:ObjectID>0EE52668-0278-492D-82A8-828952FC1F8C</a:ObjectID>
-<a:Name>主体编码</a:Name>
-<a:Code>subject_code</a:Code>
+<a:Name>主体</a:Name>
+<a:Code>subject</a:Code>
 <a:CreationDate>1794442031</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1794442031</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:Comment>主体编码
-权限作用的业务对象（用户 / 人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
-与 perm_group 第三层主体分组一一对应；权限名称只写动作，不再带「用户-」这类前缀
-@len 1..=50
-@check is_code</a:Comment>
+<a:Comment>主体
+权限作用的业务对象中文名（人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
+与 perm_group 第三层主体分组同名；(subject, op_type_code) 唯一，禁止同义并存
+@len 1..=50</a:Comment>
 <a:History>ORG {EFAB95C1-D421-475B-959B-2F9AA3327BE1}
 DAT 1794442031</a:History>
 <a:DataType>VARCHAR(50)</a:DataType>
@@ -16236,25 +16235,6 @@ DAT 1793541529</a:History>
 DAT 1793541529</a:History>
 <a:DataType>VARCHAR(50)</a:DataType>
 <a:Length>50</a:Length>
-<a:Column.Mandatory>1</a:Column.Mandatory>
-<a:GlobalObjectID/>
-</o:Column>
-<o:Column Id="o434">
-<a:ObjectID>F9CB52E8-8851-4742-8A40-907524DBDCD2</a:ObjectID>
-<a:Name>URN</a:Name>
-<a:Code>urn</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>URN
-格式 METHOD:路径，如 GET:/api/v1/users；全局唯一（AK）
-鉴权时按前缀匹配，写错一个字符就是永不命中，创建后不要改
-@len 1..=100</a:Comment>
-<a:History>ORG {411DCF65-6903-4FD9-926C-E1CA519BEA4C}
-DAT 1793541529</a:History>
-<a:DataType>VARCHAR(100)</a:DataType>
-<a:Length>100</a:Length>
 <a:Column.Mandatory>1</a:Column.Mandatory>
 <a:GlobalObjectID/>
 </o:Column>
@@ -16413,19 +16393,18 @@ DAT 1793541529</a:History>
 <o:Column Ref="o433"/>
 </c:Key.Columns>
 </o:Key>
-<o:Key Id="o444">
-<a:ObjectID>DFE9700D-19D2-44EC-BCD2-C0676AD31544</a:ObjectID>
-<a:Name>URN</a:Name>
-<a:Code>urn</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
+<o:Key Id="o950">
+<a:ObjectID>B0C1D2E3-F4A5-4B6C-8D7E-9F0A1B2C3D4E</a:ObjectID>
+<a:Name>主体与操作</a:Name>
+<a:Code>subject_and_op_type</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:History>ORG {FCD3E6D9-B7E9-4946-8F81-8072B3230390}
-DAT 1793541529</a:History>
 <a:GlobalObjectID/>
 <c:Key.Columns>
-<o:Column Ref="o434"/>
+<o:Column Ref="o811"/>
+<o:Column Ref="o432"/>
 </c:Key.Columns>
 </o:Key>
 </c:Keys>
@@ -16562,32 +16541,46 @@ DAT 1793541529</a:History>
 </o:IndexColumn>
 </c:IndexColumns>
 </o:Index>
-<o:Index Id="o454">
-<a:ObjectID>AF13AC63-ED88-45E5-86A8-8DA5B1918F3D</a:ObjectID>
-<a:Name>adm_perm_AK2</a:Name>
-<a:Code>adm_perm_AK2</a:Code>
-<a:CreationDate>1793541529</a:CreationDate>
+<o:Index Id="o951">
+<a:ObjectID>C1D2E3F4-A5B6-4C7D-9E8F-0A1B2C3D4E5F</a:ObjectID>
+<a:Name>adm_perm_subject_op_type_AK</a:Name>
+<a:Code>adm_perm_subject_op_type_AK</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
 <a:Unique>1</a:Unique>
 <c:LinkedObject>
-<o:Key Ref="o444"/>
+<o:Key Ref="o950"/>
 </c:LinkedObject>
 <c:IndexColumns>
-<o:IndexColumn Id="o455">
-<a:ObjectID>AD9F0AE3-02ED-4CDA-B946-11B698FC04AD</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
+<o:IndexColumn Id="o952">
+<a:ObjectID>D2E3F4A5-B6C7-4D8E-8F9A-1B2C3D4E5F60</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
 <c:Column>
-<o:Column Ref="o434"/>
+<o:Column Ref="o811"/>
 </c:Column>
 <c:Elements>
-<o:Column Ref="o434"/>
+<o:Column Ref="o811"/>
+</c:Elements>
+</o:IndexColumn>
+<o:IndexColumn Id="o953">
+<a:ObjectID>E3F4A5B6-C7D8-4E9F-8A0B-2C3D4E5F6071</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o432"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o432"/>
 </c:Elements>
 </o:IndexColumn>
 </c:IndexColumns>
@@ -16606,7 +16599,7 @@ DAT 1793541529</a:History>
 <a:ModificationDate>1793541529</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色权限
-角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm.urn 展开</a:Comment>
+角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm_urn.urn 展开</a:Comment>
 <a:History>ORG {850FF769-713B-4E1C-A3F4-00BC4EC38295}
 DAT 1793541529</a:History>
 <a:GlobalObjectID/>
@@ -18539,8 +18532,8 @@ DAT 1793541529</a:History>
 <a:ModificationDate>1793541527</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>操作 URN
-被调用接口的 URN，格式同 perm.urn（METHOD:路径），如 GET:/api/v1/users
-与 perm.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
+被调用接口的 URN，格式同 perm_urn.urn（METHOD:路径），如 GET:/api/v1/users
+与 perm_urn.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
 @len 1..=100</a:Comment>
 <a:History>ORG {8BAEA35C-0FFD-48FD-9091-C4CB3332E429}
 DAT 1793541529</a:History>
@@ -22506,6 +22499,249 @@ DAT 1795858414</a:History>
 <o:Key Ref="o919"/>
 </c:PrimaryKey>
 </o:Table>
+<o:Table Id="o960">
+<a:ObjectID>0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D</a:ObjectID>
+<a:Name>权限URN</a:Name>
+<a:Code>adm_perm_urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>权限 URN
+一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权</a:Comment>
+<a:GlobalObjectID/>
+<a:TotalSavingCurrency/>
+<c:Columns>
+<o:Column Id="o961">
+<a:ObjectID>1B2C3D4E-5F60-4B7C-9D8E-0F1A2B3C4D5E</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID）</a:Comment>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o962">
+<a:ObjectID>2C3D4E5F-6071-4C8D-8E9F-1A2B3C4D5E6F</a:ObjectID>
+<a:Name>权限ID</a:Name>
+<a:Code>perm_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>权限 ID
+关联 adm_perm.id</a:Comment>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o963">
+<a:ObjectID>3D4E5F60-7182-4D9E-9F0A-2B3C4D5E6F70</a:ObjectID>
+<a:Name>URN</a:Name>
+<a:Code>urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>URN
+格式 METHOD:路径；不建唯一约束，多权限可共享</a:Comment>
+<a:DataType>VARCHAR(100)</a:DataType>
+<a:Length>100</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o964">
+<a:ObjectID>4E5F6071-8293-4E0F-8A1B-3C4D5E6F7081</a:ObjectID>
+<a:Name>启用</a:Name>
+<a:Code>enabled</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否启用
+false 时该 URN 不参与鉴权</a:Comment>
+<a:DefaultValue>true</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o965">
+<a:ObjectID>5F607182-93A4-4F1A-9B2C-4D5E6F708192</a:ObjectID>
+<a:Name>备注</a:Name>
+<a:Code>remark</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>备注
+@len 0..=50</a:Comment>
+<a:DataType>VARCHAR(50)</a:DataType>
+<a:Length>50</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o966">
+<a:ObjectID>60718293-A4B5-4A2B-8C3D-5E6F708192A3</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o967">
+<a:ObjectID>718293A4-B5C6-4B3C-9D4E-6F708192A3B4</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o968">
+<a:ObjectID>8293A4B5-C6D7-4C4D-8E5F-708192A3B4C5</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o969">
+<a:ObjectID>93A4B5C6-D7E8-4D5E-9F6A-8192A3B4C5D6</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+</c:Columns>
+<c:Keys>
+<o:Key Id="o970">
+<a:ObjectID>A4B5C6D7-E8F9-4E6F-8A7B-92A3B4C5D6E7</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>Identifier_1</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o961"/>
+</c:Key.Columns>
+</o:Key>
+</c:Keys>
+<c:Indexes>
+<o:Index Id="o971">
+<a:ObjectID>B5C6D7E8-F9A0-4F70-9B8C-A3B4C5D6E7F8</a:ObjectID>
+<a:Name>adm_perm_urn_PK</a:Name>
+<a:Code>adm_perm_urn_PK</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject>
+<o:Key Ref="o970"/>
+</c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o972">
+<a:ObjectID>C6D7E8F9-A0B1-4A81-8C9D-B4C5D6E7F809</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o961"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o961"/>
+</c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o973">
+<a:ObjectID>D7E8F9A0-B1C2-4B92-9D0E-C5D6E7F8091A</a:ObjectID>
+<a:Name>idx_adm_perm_urn_urn</a:Name>
+<a:Code>idx_adm_perm_urn_urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:IndexColumns>
+<o:IndexColumn Id="o974">
+<a:ObjectID>E8F9A0B1-C2D3-4C03-8E1F-D6E7F8091A2B</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o963"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o963"/>
+</c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o975">
+<a:ObjectID>F9A0B1C2-D3E4-4D14-9F2A-E7F8091A2B3C</a:ObjectID>
+<a:Name>idx_adm_perm_urn_perm</a:Name>
+<a:Code>idx_adm_perm_urn_perm</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:IndexColumns>
+<o:IndexColumn Id="o976">
+<a:ObjectID>7F8E9D0C-1B2A-4C5D-9E8F-0A1B2C3D4E5F</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o962"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o962"/>
+</c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+</c:Indexes>
+<c:PrimaryKey>
+<o:Key Ref="o970"/>
+</c:PrimaryKey>
+</o:Table>
 </c:Tables>
 <c:References>
 <o:Reference Id="o142">
@@ -23959,6 +24195,44 @@ DAT 1795169830</a:History>
 </c:Object1>
 <c:Object2>
 <o:Column Ref="o815"/>
+</c:Object2>
+</o:ReferenceJoin>
+</c:Joins>
+</o:Reference>
+<o:Reference Id="o980">
+<a:ObjectID>1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D</a:ObjectID>
+<a:Name>Relationship_perm_urn</a:Name>
+<a:Code>Relationship_perm_urn</a:Code>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable>
+<o:Table Ref="o85"/>
+</c:ParentTable>
+<c:ChildTable>
+<o:Table Ref="o960"/>
+</c:ChildTable>
+<c:ParentKey>
+<o:Key Ref="o442"/>
+</c:ParentKey>
+<c:Joins>
+<o:ReferenceJoin Id="o981">
+<a:ObjectID>2B3C4D5E-6F70-4B8C-9D0E-1F2A3B4C5D6E</a:ObjectID>
+<a:CreationDate>1796200000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796200000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Object1>
+<o:Column Ref="o430"/>
+</c:Object1>
+<c:Object2>
+<o:Column Ref="o962"/>
 </c:Object2>
 </o:ReferenceJoin>
 </c:Joins>

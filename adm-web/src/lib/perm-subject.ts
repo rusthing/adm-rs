@@ -1,14 +1,14 @@
 /**
  * 权限主体字典。
  *
- * `adm_perm.subject_code` 记录权限作用在哪个业务对象上（用户 / 人员 / 组织 ...），
- * 取值是**闭集**，由种子数据里的权限分组第三层固定下来；库里没有对应的字典表，
- * 所以这里维护一份与 `init-data.sql` 完全一致的清单，新增主体时两处一起改。
+ * `adm_perm.subject` 直接存中文主体名（人员 / 组织 / 用户 ...），不再存 `person`/`org` 编码。
+ * 取值是**闭集**，由种子数据里的权限分组第三层固定下来；这里维护一份与 `init-data.sql`
+ * 完全一致的清单，新增主体时两处一起改。
  *
- * 权限名称只描述动作（「按 ID 删除」），主体和操作类型分别由本字典与 `op_type` 表达。
+ * 权限名只作展示，日志用「主体 + 操作」表达，例如「对人员执行查询」。
  */
 export interface PermSubjectOption {
-  /** 与 `adm_perm.subject_code` 一致 */
+  /** 与 `adm_perm.subject` 一致，直接是中文主体名 */
   value: string;
   /** 中文主体名，与权限分组第三层同名 */
   label: string;
@@ -17,41 +17,42 @@ export interface PermSubjectOption {
 }
 
 export const PERM_SUBJECTS: PermSubjectOption[] = [
-  { value: "org", label: "组织", section: "组织与人员" },
-  { value: "org_type", label: "组织类型", section: "系统配置" },
-  { value: "org_user", label: "组织成员", section: "组织与人员" },
-  { value: "person", label: "人员", section: "组织与人员" },
-  { value: "person_code_type", label: "人员编码类型", section: "系统配置" },
-  { value: "person_type", label: "人员类型", section: "系统配置" },
-  { value: "user", label: "用户", section: "组织与人员" },
-  { value: "role_group", label: "角色分组", section: "角色与授权" },
-  { value: "role", label: "角色", section: "角色与授权" },
-  { value: "perm_group", label: "权限分组", section: "系统配置" },
-  { value: "perm", label: "权限", section: "系统配置" },
-  { value: "menu", label: "菜单", section: "系统配置" },
-  { value: "menu_perm", label: "菜单绑定", section: "角色与授权" },
-  { value: "role_menu", label: "角色菜单", section: "角色与授权" },
-  { value: "role_perm", label: "角色权限", section: "角色与授权" },
-  { value: "role_user", label: "角色用户", section: "角色与授权" },
-  { value: "realm", label: "领域", section: "系统配置" },
-  { value: "realm_user", label: "领域成员", section: "系统配置" },
-  { value: "realm_org", label: "领域组织", section: "系统配置" },
-  { value: "app", label: "应用", section: "系统配置" },
-  { value: "op_type", label: "操作类型", section: "系统配置" },
-  { value: "option", label: "选项", section: "系统配置" },
-  { value: "dashboard", label: "首页配置", section: "系统配置" },
-  { value: "widget_data", label: "widget 数据", section: "系统配置" },
-  { value: "login_log", label: "登录日志", section: "审计日志" },
-  { value: "op_log", label: "操作日志", section: "审计日志" },
-  { value: "lock_log", label: "锁定日志", section: "审计日志" },
+  { value: "组织", label: "组织", section: "组织与人员" },
+  { value: "组织类型", label: "组织类型", section: "系统配置" },
+  { value: "组织成员", label: "组织成员", section: "组织与人员" },
+  { value: "人员", label: "人员", section: "组织与人员" },
+  { value: "人员编码类型", label: "人员编码类型", section: "系统配置" },
+  { value: "人员类型", label: "人员类型", section: "系统配置" },
+  { value: "人员标签类型", label: "人员标签类型", section: "系统配置" },
+  { value: "用户", label: "用户", section: "组织与人员" },
+  { value: "角色分组", label: "角色分组", section: "角色与授权" },
+  { value: "角色", label: "角色", section: "角色与授权" },
+  { value: "权限分组", label: "权限分组", section: "系统配置" },
+  { value: "权限", label: "权限", section: "系统配置" },
+  { value: "菜单", label: "菜单", section: "系统配置" },
+  { value: "菜单绑定", label: "菜单绑定", section: "角色与授权" },
+  { value: "角色菜单", label: "角色菜单", section: "角色与授权" },
+  { value: "角色权限", label: "角色权限", section: "角色与授权" },
+  { value: "角色用户", label: "角色用户", section: "角色与授权" },
+  { value: "领域", label: "领域", section: "系统配置" },
+  { value: "领域成员", label: "领域成员", section: "系统配置" },
+  { value: "领域组织", label: "领域组织", section: "系统配置" },
+  { value: "应用", label: "应用", section: "系统配置" },
+  { value: "操作类型", label: "操作类型", section: "系统配置" },
+  { value: "选项", label: "选项", section: "系统配置" },
+  { value: "首页配置", label: "首页配置", section: "系统配置" },
+  { value: "widget 数据", label: "widget 数据", section: "系统配置" },
+  { value: "登录日志", label: "登录日志", section: "审计日志" },
+  { value: "操作日志", label: "操作日志", section: "审计日志" },
+  { value: "锁定日志", label: "锁定日志", section: "审计日志" },
 ];
 
 const BY_VALUE = new Map(PERM_SUBJECTS.map((item) => [item.value, item]));
 
-/** 主体编码 → 中文名；未知编码原样返回，避免界面出现空白单元格。 */
-export function subjectLabel(code: string | undefined): string {
-  if (!code) return "";
-  return BY_VALUE.get(code)?.label ?? code;
+/** 主体名 → 展示名；现在字段本身就是中文名，未知值原样返回。 */
+export function subjectLabel(subject: string | undefined): string {
+  if (!subject) return "";
+  return BY_VALUE.get(subject)?.label ?? subject;
 }
 
 /** 权限分组第三层（主体）的 treeCode 长度：3 层 × 每层 3 位。 */
@@ -62,7 +63,10 @@ export function subjectTreeCode(treeCode: string): string {
   return treeCode.length <= SUBJECT_TREE_LEN ? treeCode : treeCode.slice(0, SUBJECT_TREE_LEN);
 }
 
-/** 中文主体名 → 编码；用于从分组名反查主体（分组第三层与主体同名）。 */
-export function subjectCodeByLabel(label: string): string | undefined {
+/** 中文主体名 → 规范主体名；用于从分组名反查主体（分组第三层与主体同名）。 */
+export function subjectNameByLabel(label: string): string | undefined {
   return PERM_SUBJECTS.find((item) => item.label === label)?.value;
 }
+
+/** @deprecated 使用 subjectNameByLabel；保留旧导出避免一次性改太多调用点。 */
+export const subjectCodeByLabel = subjectNameByLabel;

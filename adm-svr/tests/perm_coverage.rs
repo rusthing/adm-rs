@@ -270,9 +270,14 @@ fn collect_routes() -> (BTreeSet<Route>, BTreeSet<Route>) {
         parse_macro_routes(&src, &mut all);
     }
 
+    // 免用户鉴权的路由：
+    // * 认证自助接口；
+    // * 服务路由注册/对账（服务启动上报、网关加载快照，均无用户会话）。
     let auth: BTreeSet<Route> = all
         .iter()
-        .filter(|(_, path)| path.starts_with("/adm/auth/"))
+        .filter(|(_, path)| {
+            path.starts_with("/adm/auth/") || path.starts_with("/adm/route-registry/")
+        })
         .cloned()
         .collect();
     let guarded = all.difference(&auth).cloned().collect();
@@ -467,6 +472,8 @@ fn every_route_has_exact_permission_point() {
         ("POST", "/adm/auth/logout"),
         ("POST", "/adm/auth/verify-audit-password"),
         ("POST", "/adm/auth/verify-password"),
+        ("GET", "/adm/route-registry/snapshot"),
+        ("POST", "/adm/route-registry/report"),
     ]
     .into_iter()
     .map(|(method, path)| (method.to_string(), path.to_string()))

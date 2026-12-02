@@ -22,6 +22,7 @@ pub use super::adm_realm_org::Entity as AdmRealmOrg;
 pub use super::adm_realm_user::Entity as AdmRealmUser;
 pub use super::adm_role::Entity as AdmRole;
 pub use super::adm_role_group::Entity as AdmRoleGroup;
+pub use super::adm_route_registry::Entity as AdmRouteRegistry;
 pub use super::adm_role_app_scope::Entity as AdmRoleAppScope;
 pub use super::adm_role_menu::Entity as AdmRoleMenu;
 pub use super::adm_role_org_scope::Entity as AdmRoleOrgScope;

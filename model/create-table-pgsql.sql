@@ -675,8 +675,8 @@ comment on column adm_op_log.op_title is
 
 comment on column adm_op_log.op_urn is
 '操作 URN
-被调用接口的 URN，格式同 perm.urn（METHOD:路径），如 GET:/api/v1/users
-与 perm.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
+被调用接口的 URN，格式同 perm_urn.urn（METHOD:路径），如 GET:/api/v1/users
+与 perm_urn.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
 @len 1..=100';
 
 comment on column adm_op_log.remark is
@@ -1131,10 +1131,9 @@ realm_id
 create table adm_perm (
    id                   INT8                 not null,
    group_id             INT8                 not null,
-   subject_code         VARCHAR(50)          not null,
+   subject              VARCHAR(50)          not null,
    op_type_code         VARCHAR(50)          not null,
    name                 VARCHAR(50)          not null,
-   urn                  VARCHAR(100)         not null,
    sort_order           INT4                 not null,
    remark               VARCHAR(50)          null,
    enabled              BOOL                 not null default true,
@@ -1144,12 +1143,12 @@ create table adm_perm (
    update_ms            INT8                 not null,
    constraint PK_ADM_PERM primary key (id),
    constraint AK_GROUP_ID_AND_NAME_ADM_PERM unique (group_id, name),
-   constraint AK_URN_ADM_PERM unique (urn)
+   constraint AK_SUBJECT_AND_OP_ADM_PERM unique (subject, op_type_code)
 );
 
 comment on table adm_perm is
 '权限
-最小授权单元，用 URN 表达「HTTP 方法 + 资源路径」；与角色的关联见 role_perm，与菜单的关联见 menu_perm';
+资源主体 + 操作；主体存中文名（人员/组织/...），操作存 op_type_code；URN 见 adm_perm_urn（一条权限可挂多条 URN）；与角色的关联见 role_perm，与菜单的关联见 menu_perm';
 
 comment on column adm_perm.id is
 '主键
@@ -1159,12 +1158,11 @@ comment on column adm_perm.group_id is
 '权限分组 ID
 关联 perm_group；(group_id, name) 唯一，不同分组可以重名';
 
-comment on column adm_perm.subject_code is
-'主体编码
-权限作用的业务对象（用户 / 人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
-与 perm_group 第三层主体分组一一对应；权限名称只写动作，不再带「用户-」这类前缀
-@len 1..=50
-@check is_code';
+comment on column adm_perm.subject is
+'主体
+权限作用的业务对象中文名（人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
+与 perm_group 第三层主体分组同名；(subject, op_type_code) 唯一，禁止同义并存
+@len 1..=50';
 
 comment on column adm_perm.op_type_code is
 '操作类型编码
@@ -1177,12 +1175,6 @@ comment on column adm_perm.name is
 '名称
 同一分组内唯一（AK）
 @len 1..=50';
-
-comment on column adm_perm.urn is
-'URN
-格式 METHOD:路径，如 GET:/api/v1/users；全局唯一（AK）
-鉴权时按前缀匹配，写错一个字符就是永不命中，创建后不要改
-@len 1..=100';
 
 comment on column adm_perm.sort_order is
 '排序值
@@ -1235,6 +1227,70 @@ group_id
 /*==============================================================*/
 create  index Relationship_32_FK on adm_perm (
 op_type_code
+);
+
+/*==============================================================*/
+/* Table: adm_perm_urn                                          */
+/*==============================================================*/
+create table adm_perm_urn (
+   id                   INT8                 not null,
+   perm_id              INT8                 not null,
+   urn                  VARCHAR(100)         not null,
+   enabled              BOOL                 not null default true,
+   remark               VARCHAR(50)          null,
+   creater_id           INT8                 not null,
+   create_ms            INT8                 not null,
+   updater_id           INT8                 not null,
+   update_ms            INT8                 not null,
+   constraint PK_ADM_PERM_URN primary key (id),
+   constraint FK_ADM_PERM_URN_PERM foreign key (perm_id)
+      references adm_perm (id) on delete restrict on update restrict
+);
+
+comment on table adm_perm_urn is
+'权限 URN
+一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权';
+
+comment on column adm_perm_urn.id is
+'主键
+代理键，由框架生成（雪花 ID）';
+
+comment on column adm_perm_urn.perm_id is
+'权限 ID
+关联 adm_perm.id';
+
+comment on column adm_perm_urn.urn is
+'URN
+格式 METHOD:路径；不建唯一约束，多权限可共享
+@len 1..=100';
+
+comment on column adm_perm_urn.enabled is
+'是否启用
+false 时该 URN 不参与鉴权';
+
+comment on column adm_perm_urn.remark is
+'备注
+@len 0..=50';
+
+/*==============================================================*/
+/* Index: adm_perm_urn_PK                                       */
+/*==============================================================*/
+create unique index adm_perm_urn_PK on adm_perm_urn (
+id
+);
+
+/*==============================================================*/
+/* Index: idx_adm_perm_urn_urn                                  */
+/*==============================================================*/
+create  index idx_adm_perm_urn_urn on adm_perm_urn (
+urn
+);
+
+/*==============================================================*/
+/* Index: idx_adm_perm_urn_perm                                 */
+/*==============================================================*/
+create  index idx_adm_perm_urn_perm on adm_perm_urn (
+perm_id
 );
 
 /*==============================================================*/
@@ -2279,7 +2335,7 @@ create table adm_role_perm (
 
 comment on table adm_role_perm is
 '角色权限
-角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm.urn 展开';
+角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm_urn.urn 展开';
 
 comment on column adm_role_perm.id is
 '主键
