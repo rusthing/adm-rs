@@ -13,7 +13,7 @@ adm-rs/
 │   └── src/
 │       ├── dic/            # 字典枚举（序列化为整数）
 │       ├── dto/            # 数据传输对象（含 @len / @range / @check 校验标签）
-│       ├── vo/             # 视图对象（列表 VO 对敏感字段做等长遮蔽）
+│       ├── vo/             # 视图对象（列表 VO 脱敏；人员姓名除外）
 │       └── mo/             # 模型对象（SeaORM 实体）
 ├── adm-api-client/         # API 客户端（Feign，支持服务发现）
 ├── adm-svr/                # 服务端应用

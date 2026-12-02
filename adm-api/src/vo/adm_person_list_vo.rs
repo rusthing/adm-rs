@@ -6,13 +6,11 @@
 //! 单条详情不走本 VO，继续用 [`crate::vo::AdmPersonVo`] 回显原值——
 //! 两条路靠类型区分，不靠「记得调用某个函数」。
 //!
-//! 字段集与 [`AdmPersonVo`] 相同，差异是四个可定位个人的字段换成了脱敏包装：
-//! `name` / `mobile` / `email` / `id_card`。
+//! 字段集与 [`AdmPersonVo`] 相同，差异是三个可定位个人的字段换成了脱敏包装：
+//! `mobile` / `email` / `id_card`。姓名按业务要求不脱敏，列表与详情一样回显原值。
 
 use derive_setters::Setters;
-use robotech::api::{
-    MaskedEmail, MaskedIdCard, MaskedMobile, MaskedName, U64,
-};
+use robotech::api::{MaskedEmail, MaskedIdCard, MaskedMobile, U64};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use typed_builder::TypedBuilder;
@@ -48,9 +46,9 @@ pub struct AdmPersonListVo {
     /// `|标签A|标签B|` 形式；NULL 表示无标签
     #[builder(default, setter(into))]
     pub tags: Option<String>,
-    /// 姓名（脱敏）
-    /// 序列化输出 `张*`；与拼音两列合起来仍能定位到人的只有原值路径（单条详情）
-    pub name: MaskedName,
+    /// 姓名（原值）
+    /// 列表与详情一致，回显完整姓名；不做等长遮蔽
+    pub name: String,
     /// 姓名拼音首字母
     /// 大写、无分隔（张三 → ZS），用于快速检索
     #[builder(default, setter(into))]
@@ -101,7 +99,7 @@ impl From<crate::mo::adm_person::ModelEx> for AdmPersonListVo {
             code: m.code,
             person_type: m.person_type,
             tags: m.tags,
-            name: m.name.into(),
+            name: m.name,
             name_pinyin_abbr: m.name_pinyin_abbr,
             name_pinyin_full: m.name_pinyin_full,
             name_pinyin_custom: m.name_pinyin_custom,
@@ -122,9 +120,9 @@ impl From<crate::mo::adm_person::ModelEx> for AdmPersonListVo {
 mod tests {
     use super::*;
 
-    /// ex 批量转换后序列化只出遮蔽结果
+    /// ex 批量转换后姓名出原值，其余三个可定位个人的字段只出遮蔽结果
     #[test]
-    fn ex_to_list_vo_masks_sensitive_fields() {
+    fn ex_to_list_vo_masks_sensitive_fields_except_name() {
         let ex = crate::mo::adm_person::ModelEx {
             name: "张三".to_string(),
             mobile: Some("13812348000".to_string()),
@@ -134,8 +132,7 @@ mod tests {
         };
         let vo = AdmPersonListVo::from(ex);
         let json = serde_json::to_string(&vo).unwrap();
-        assert!(json.contains("\"name\":\"张*\""), "{json}");
-        assert!(!json.contains("张三"), "{json}");
+        assert!(json.contains("\"name\":\"张三\""), "{json}");
         assert!(!json.contains("13812348000"), "{json}");
         assert!(!json.contains("7777X"), "{json}");
     }

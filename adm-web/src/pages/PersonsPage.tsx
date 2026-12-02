@@ -49,11 +49,7 @@ export function PersonsPage() {
       key: "name",
       label: "姓名",
       className: "whitespace-nowrap",
-      render: (row) => (
-        <span className="font-medium text-ink" title="列表中姓名已做隐藏处理，编辑时会显示完整姓名">
-          {row.name}
-        </span>
-      ),
+      render: (row) => <span className="font-medium text-ink">{row.name}</span>,
     },
     {
       key: "code",

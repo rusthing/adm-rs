@@ -178,9 +178,9 @@ export function useOrgTypeOptions(enabled = true) {
 /**
  * 人员列表（按拼音首字母升序）：用户页的「人员档案」列与关联人员下拉共用。
  *
- * 注意：列表接口返回的是 `AdmPersonListVo`，姓名/手机/邮箱/身份证都是服务端
- * 等长遮蔽后的值（`张*`、`138****8000`），所以下拉标签要靠**工号**区分人，
- * 光看姓名分不清两个「张*」。要用原值只能走单条详情（编辑表单回显那条路）。
+ * 注意：列表接口返回的是 `AdmPersonListVo`，姓名按业务要求回显原值，可直接用作
+ * 下拉标签；手机/邮箱/身份证仍是服务端等长遮蔽后的值（`138****8000`），
+ * 要用这三项的原值只能走单条详情（编辑表单回显那条路）。
  */
 export function usePersonOptions(enabled = true) {
   return useQuery({

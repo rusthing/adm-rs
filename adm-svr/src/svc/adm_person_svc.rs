@@ -8,8 +8,8 @@ const PINYIN_MAX_CHARS: usize = 200;
 
 /// # 人员（自然人）服务
 ///
-/// 批量查询返回 `AdmPersonListVo`：姓名、手机号、邮箱、身份证四个可定位
-/// 个人的字段只出遮蔽结果；单条详情继续用 `AdmPersonVo` 回显原值。
+/// 批量查询返回 `AdmPersonListVo`：姓名按业务要求回显原值，手机号、邮箱、
+/// 身份证三个字段只出遮蔽结果；单条详情继续用 `AdmPersonVo` 回显原值。
 ///
 /// 全拼 / 简拼两列不手工维护：`name_pinyin_custom = false`（默认）时新增和修改
 /// 按姓名自动重算并覆盖请求值，`true` 时保留手工填写的值；`save` / `upsert`

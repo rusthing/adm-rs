@@ -8135,7 +8135,7 @@ false 时不可再被选择，历史数据与关联全部保留
 <a:Code>person</a:Code>
 <a:CreationDate>1793504597</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
+<a:ModificationDate>1796171175</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>人员（自然人）
 回答「这个人是谁」：真实姓名、拼音、身份证、联系方式，是身份主数据
@@ -8296,10 +8296,11 @@ false 时不可再被选择，历史数据与关联全部保留
 <a:Code>name</a:Code>
 <a:CreationDate>1793504597</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
+<a:ModificationDate>1796171175</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>姓名
 人员的真实姓名；长度 200 是为了容纳少数民族长姓名（多个间隔号拼接）
+姓名不脱敏：列表与详情接口均回显原值；脱敏只针对手机号、邮箱、身份证号
 @len 1..=200</a:Comment>
 <a:DataType>VA200</a:DataType>
 <a:Length>200</a:Length>

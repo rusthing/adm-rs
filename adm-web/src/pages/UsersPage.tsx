@@ -480,7 +480,7 @@ export function UsersPage() {
   const [unlocking, setUnlocking] = useState(false);
   const personsQuery = usePersonOptions();
 
-  /** personId → 人员档案；列表返回的姓名是服务端遮蔽值（张*），所以靠工号区分人。 */
+  /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
   const personById = useMemo(() => {
     const map = new Map<string, { name: string; code?: string }>();
     for (const person of personsQuery.data ?? []) {

@@ -14337,7 +14337,7 @@ DAT 1793541529</a:History>
 <a:Code>adm_person</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1796171175</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>人员（自然人）
 回答「这个人是谁」：真实姓名、拼音、身份证、联系方式，是身份主数据
@@ -14442,10 +14442,11 @@ DAT 1795843444</a:History>
 <a:Code>name</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
+<a:ModificationDate>1796171175</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>姓名
 人员的真实姓名；长度 200 是为了容纳少数民族长姓名（多个间隔号拼接）
+姓名不脱敏：列表与详情接口均回显原值；脱敏只针对手机号、邮箱、身份证号
 @len 1..=200</a:Comment>
 <a:History>ORG {34E60D2E-4304-4FF2-A6BA-8D3BF298DA7A}
 DAT 1793541529</a:History>

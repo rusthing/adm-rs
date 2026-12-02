@@ -1376,6 +1376,7 @@ comment on column adm_person.tags is
 comment on column adm_person.name is
 '姓名
 人员的真实姓名；长度 200 是为了容纳少数民族长姓名（多个间隔号拼接）
+姓名不脱敏：列表与详情接口均回显原值；脱敏只针对手机号、邮箱、身份证号
 @len 1..=200';
 
 comment on column adm_person.name_pinyin_abbr is
