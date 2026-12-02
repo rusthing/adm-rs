@@ -46,6 +46,12 @@ pub const ADM_CODE_VERIFY_PASSWORD_RATE_LIMITED: &str = "ADM00008";
 /// 区分，方便调用方提示「换口令」还是「找管理员」。
 pub const ADM_CODE_VERIFY_PASSWORD_USER_UNAVAILABLE: &str = "ADM00009";
 
+/// 无权限：当前用户的角色没有这个接口的权限点（`authz = "enforce"` 时返回，HTTP 403）
+///
+/// 与 [`ADM_CODE_TOKEN_INVALID`] 分开：401 是「不知道你是谁」，403 是「知道你是谁，
+/// 但你不能做这件事」。前端据此跳登录页还是提示联系管理员。
+pub const ADM_CODE_FORBIDDEN: &str = "ADM00011";
+
 /// 高危操作审核口令二次确认：当前用户尚未设置审核口令
 ///
 /// **保留但不再返回**：审核口令为空时服务端会回退校验登录口令，不再把

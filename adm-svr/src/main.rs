@@ -1,6 +1,6 @@
 use adm_svr::config::{AppConfig, setup_app_config};
 use adm_svr::svc::AdmDataScope;
-use adm_svr::utils::{setup_adm_config, setup_adm_option_cache};
+use adm_svr::utils::{setup_adm_config, setup_adm_option_cache, setup_adm_perm_registry};
 // `db_migrate!` 展开后会用到 `anyhow!`，必须在调用点可见
 use anyhow::anyhow;
 use config::Value;
@@ -53,8 +53,10 @@ async fn setup(
         tracing::debug!("[adm] 数据范围策略已注册，跳过重复注册");
     }
     setup_adm_config(app_config.adm.clone(), changed).await?;
-    // 选项缓存要查库，必须排在 setup_db_conn 之后
+    // 选项缓存与权限点总表要查库，必须排在 setup_db_conn 之后；
+    // 总表还依赖 app_config 里的 authz 模式（上面 setup_app_config 已就绪）
     setup_adm_option_cache(changed).await?;
+    setup_adm_perm_registry(changed).await?;
     setup_web_server(app_config.web.clone(), port, old_pid, changed).await?;
 
     Ok(())

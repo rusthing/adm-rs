@@ -88,6 +88,33 @@ pub struct AuthConfig {
     /// 否则浏览器不会保存登录 Cookie，表现为「登录成功但一调接口就 401」。
     #[serde(default = "cookie_secure_default")]
     pub cookie_secure: bool,
+    /// 接口级授权（authz）模式，见 [`AuthzMode`]；默认 `off`，行为与此前完全一致
+    #[serde(default)]
+    pub authz: AuthzMode,
+}
+
+/// # 接口级授权模式
+///
+/// 判定规则：请求 URN（`METHOD` + 路由模板）在权限点总表里、却不在当前用户
+/// 启用中的权限集合里 →
+///
+/// | 模式 | 行为 |
+/// |---|---|
+/// | `off` | 不判，`require_auth` 只做身份与数据范围 |
+/// | `audit` | 记一条 `warn` 日志后放行，用来在切 `enforce` 前核对会拦到谁 |
+/// | `enforce` | HTTP 403 + `ADM00011` |
+///
+/// 不在总表里的路径（登录、`/me` 等认证豁免接口）任何模式下都放行。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthzMode {
+    /// 不判
+    #[default]
+    Off,
+    /// 只记日志
+    Audit,
+    /// 拒绝
+    Enforce,
 }
 
 fn cookie_secure_default() -> bool {
@@ -99,6 +126,7 @@ impl Default for AuthConfig {
         Self {
             dev_bypass: false,
             cookie_secure: cookie_secure_default(),
+            authz: AuthzMode::Off,
         }
     }
 }
@@ -127,6 +155,15 @@ pub fn dev_bypass_enabled() -> bool {
     get_app_config()
         .map(|config| config.dev_bypass_enabled())
         .unwrap_or(false)
+}
+
+/// # 当前接口级授权模式
+///
+/// 配置尚未初始化时按 `off` 处理（此时也没有请求能进来）。
+pub fn authz_mode() -> AuthzMode {
+    get_app_config()
+        .map(|config| config.auth.authz)
+        .unwrap_or(AuthzMode::Off)
 }
 
 /// # 启动期认证配置校验（不依赖数据库）

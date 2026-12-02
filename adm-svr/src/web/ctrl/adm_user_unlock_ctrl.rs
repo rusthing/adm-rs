@@ -3,12 +3,11 @@
 //! 管理端手工解锁 `POST /adm/user/{id}/unlock`：只允许解锁、不允许加锁，
 //! 解锁原因必填并回填到 `adm_lock_log.unlock_reason`。
 //!
-//! 这条接口不在统一中间件覆盖的 CRUD 路由树里，所以在处理器内自行校验
-//! `Authorization: Bearer`，再取操作者 ID 写审计列。
+//! 身份、数据范围、接口级授权都在路由上的 `require_auth` 中间件里做完；
+//! 处理器只从 `X-User-Id` 取操作者 ID 写审计列。
 
-use crate::cst::ADM_CODE_TOKEN_INVALID;
 use crate::dto::AdmUserUnlockDto;
-use crate::svc::{AdmUserSvc, load_scope_ctx, with_scope};
+use crate::svc::AdmUserSvc;
 use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::Path;
@@ -23,20 +22,20 @@ use robotech::web::CtrlError;
 /// * `id` - 目标用户 ID
 ///
 /// ## 请求头
-/// * `Authorization` - `Bearer <管理员令牌>`
+/// * `X-User-Id` - 由 `require_auth` 中间件校验后注入；缺失返回 HTTP 401 + `ADM00005`
 ///
 /// ## 请求体
 /// * `AdmUserUnlockDto` - 解锁原因
 ///
 /// ## 返回值
 /// * `Ro<()>` - 解锁成功
-/// * `ADM00005` - 令牌无效
+/// * HTTP 401 + `ADM00005` - 未登录（中间件返回）
+/// * HTTP 403 + `ADM00011` - 无权限点（`authz = "enforce"` 时）
 #[utoipa::path(
     post,
     path = "/adm/user/{id}/unlock",
     params(
-        ("id" = u64, Path, description = "用户 ID"),
-        ("Authorization" = String, Header, description = "Bearer <token>")
+        ("id" = u64, Path, description = "用户 ID")
     ),
     request_body = AdmUserUnlockDto,
     responses((status = OK, description = "解锁成功"))
@@ -48,19 +47,11 @@ pub async fn unlock(
     Path(id): Path<u64>,
     Json(dto): Json<AdmUserUnlockDto>,
 ) -> Result<Json<Ro<()>>, CtrlError> {
-    match current_user_id(&headers) {
-        Ok(operator_id) => {
-            // 这条路由不在统一中间件下，需要自己补算数据范围，
-            // 否则会绕过 DAO 的范围过滤去解锁范围外账号。
-            let ctx = load_scope_ctx(operator_id).await?;
-            Ok(Json(
-                with_scope(ctx, AdmUserSvc::unlock(id, dto.unlock_reason, operator_id)).await?,
-            ))
-        }
-        Err(detail) => Ok(Json(
-            Ro::warn("未登录或令牌已失效".to_string())
-                .code(Some(ADM_CODE_TOKEN_INVALID.to_string()))
-                .detail(Some(detail)),
-        )),
-    }
+    // 身份、数据范围、接口级授权都由路由上的 require_auth 中间件保证，
+    // 这里只取操作者 ID 写审计列。
+    let operator_id =
+        current_user_id(&headers).map_err(|detail| CtrlError::Runtime(anyhow::anyhow!(detail)))?;
+    Ok(Json(
+        AdmUserSvc::unlock(id, dto.unlock_reason, operator_id).await?,
+    ))
 }

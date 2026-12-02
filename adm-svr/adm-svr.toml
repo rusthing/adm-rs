@@ -72,8 +72,15 @@ jwt-private-key-file = "config/adm-jwt.pem"
 # dev-bypass 只在 profile=dev 时生效：业务接口不再要求 Bearer 令牌，
 # 当前用户固定为系统账号 user_id=0（需要执行 20261108120000_system_account.sql）。
 # 非 dev 环境写 true 会启动失败。
+#
+# authz 接口级授权：off | audit | enforce，默认 off（不判）。
+#   audit    受控接口而用户没有该权限点 → 记 warn 日志后放行，用来在切 enforce 前核对会拦到谁
+#   enforce  同上 → HTTP 403 + ADM00011
+# 判定用 METHOD + 路由模板（如 DELETE:/adm/org/{id}）与 adm_perm.urn 比对；
+# 非 off 时 adm_perm 为空会拒绝启动（空表等于全放行）。
 [auth]
 dev-bypass = true
+authz = "off"
 
 [micro-svc]
 svc-name = "adm-svr"

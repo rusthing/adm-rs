@@ -1,10 +1,25 @@
-use robotech::macros::router;
+//! # 用户口令管理路由
+//!
+//! 只有一个接口：`POST /adm/user/{id}/reset-password`。
+//! 与用户 CRUD 路由分开，避免和 `#[router(crud)]` 生成的路由挤在同一棵树。
+//!
+//! 与 CRUD 接口保持一致：整棵路由挂 [`crate::web::auth::require_auth`]，由中间件
+//! 校验身份、算数据范围、做接口级授权；`dev-bypass` 下用户固定为系统账号 `0`。
+//! 框架的 `#[router]` 挂不了 layer，所以这里手写 `Router`（与首页路由同一写法）。
 
-/// # 用户口令管理路由
-///
-/// 只有一个接口：`POST /adm/user/{id}/reset-password`。
-/// 与用户 CRUD 路由分开，避免和 `#[router(crud)]` 生成的 21 条路由挤在同一棵树。
-#[router(routes [
-    ("/adm/user/{id}/reset-password", post(reset_password)),
-])]
-struct AdmUserPasswordRouter;
+use crate::web::ctrl::adm_user_password_ctrl::*;
+use axum::Router;
+use axum::middleware::from_fn;
+use axum::routing::post;
+use linkme::distributed_slice;
+use robotech::web::ROUTER_SLICE;
+
+/// 注册到框架路由表
+#[distributed_slice(ROUTER_SLICE)]
+static BUILD_USER_PASSWORD_ROUTER_FN: fn() -> Router = build_user_password_router;
+
+fn build_user_password_router() -> Router {
+    Router::new()
+        .route("/adm/user/{id}/reset-password", post(reset_password))
+        .layer(from_fn(crate::web::auth::require_auth))
+}

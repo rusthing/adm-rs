@@ -58,6 +58,8 @@ pub struct AdmScopeSets {
 #[derive(Debug, Clone)]
 pub struct AdmScopeCtx {
     pub user_id: u64,
+    /// 启用中的角色；没有角色时为空。接口级授权按它查权限绑定
+    pub role_ids: Vec<i64>,
     pub sets: AdmScopeSets,
 }
 
@@ -95,7 +97,11 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .map(|link| link.role_id)
         .collect();
     if role_ids.is_empty() {
-        return Ok(AdmScopeCtx { user_id, sets: AdmScopeSets::default() });
+        return Ok(AdmScopeCtx {
+            user_id,
+            role_ids,
+            sets: AdmScopeSets::default(),
+        });
     }
 
     // 停用角色的授权不生效
@@ -109,7 +115,11 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .map(|role| role.id)
         .collect();
     if active_role_ids.is_empty() {
-        return Ok(AdmScopeCtx { user_id, sets: AdmScopeSets::default() });
+        return Ok(AdmScopeCtx {
+            user_id,
+            role_ids: active_role_ids,
+            sets: AdmScopeSets::default(),
+        });
     }
 
     let realm_ids: Vec<i64> = adm_role_realm_scope::Entity::find()
@@ -129,7 +139,7 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .map(|row| row.org_id)
         .collect();
     let app_ids: Vec<i64> = adm_role_app_scope::Entity::find()
-        .filter(adm_role_app_scope::Column::RoleId.is_in(active_role_ids))
+        .filter(adm_role_app_scope::Column::RoleId.is_in(active_role_ids.clone()))
         .all(conn)
         .await
         .map_err(DaoError::parse_db_err)?
@@ -144,7 +154,7 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
     };
     // 一条范围都没配 ⇒ 全量可见，后面的查询都不必再打
     if realm_ids.is_empty() && org_roots.is_empty() {
-        return Ok(AdmScopeCtx { user_id, sets });
+        return Ok(AdmScopeCtx { user_id, role_ids: active_role_ids, sets });
     }
 
     // 领域轴 → 用户 / 组织
@@ -221,7 +231,7 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .collect();
     sets.person_ids = Some(empty_matches_nothing(person_ids));
 
-    Ok(AdmScopeCtx { user_id, sets })
+    Ok(AdmScopeCtx { user_id, role_ids: active_role_ids, sets })
 }
 
 /// 判断 `code` 是否在以 `prefix` 为根的整棵子树中（含根自身）

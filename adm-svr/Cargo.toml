@@ -11,6 +11,10 @@ homepage = "https://github.com/rusthing/adm"
 repository = "https://github.com/rusthing/adm"
 readme = "README.md"
 
+[dev-dependencies]
+# 路由层测试里用 ServiceExt::oneshot 直接调 Router（axum 自己的 ServiceExt 不是这一个）
+tower = { version = "0.5", features = ["util"] }
+
 [dependencies]
 anyhow = { workspace = true }
 tracing = { workspace = true }

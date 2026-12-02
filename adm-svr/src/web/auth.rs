@@ -14,15 +14,30 @@
 //!
 //! 缺 `X-User-Id` 返回 HTTP 401 + `Ro.code = ADM00005`。
 //!
-//! ## 只做身份认证，不做接口级授权
+//! ## 身份认证 + 接口级授权（authz）
 //!
-//! 本中间件只证明「请求来自哪个用户」，不按权限 URN 拒绝请求。
+//! 本中间件证明「请求来自哪个用户」，再按 `authz` 模式决定要不要按权限 URN 拒绝：
+//!
+//! | `[auth] authz` | 行为 |
+//! |---|---|
+//! | `off`（默认） | 不判，与此前完全一致 |
+//! | `audit` | 接口受控而用户没有该权限点 → 记一条 `warn` 放行 |
+//! | `enforce` | 同上 → HTTP 403 + `ADM00011` |
+//!
+//! 判定规则见 [`crate::svc::adm_authz`]：URN = `METHOD` + `MatchedPath`，
+//! 不在权限点总表里的路径（登录、`/me`）不受控。`dev-bypass` 下用户是系统账号，
+//! 不判授权。
+//!
 //! 校验通过后调用 [`crate::svc::load_scope_ctx`] 计算角色可见范围，
 //! 并用 [`crate::svc::with_scope`] 包住下游 handler，使 `#[dao]` 层强制过滤生效。
 
-use crate::cst::ADM_CODE_TOKEN_INVALID;
-use crate::svc::{load_scope_ctx, with_scope};
-use axum::extract::Request;
+use crate::config::{AuthzMode, authz_mode};
+use crate::cst::{ADM_CODE_FORBIDDEN, ADM_CODE_TOKEN_INVALID};
+use crate::svc::{
+    AdmScopeCtx, AuthzDecision, decide, load_perm_urns, load_scope_ctx, request_urn, with_scope,
+};
+use crate::utils::perm_registry;
+use axum::extract::{MatchedPath, Request};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -71,6 +86,17 @@ pub async fn require_auth(mut request: Request, next: Next) -> Response {
             return scope_error(&error.to_string());
         }
     };
+
+    let mode = authz_mode();
+    if mode != AuthzMode::Off {
+        // `&Request` 不是 Send（axum 的 Body 不 Sync），跨 await 不能借它；
+        // 先把要用的两样取出来
+        let matched = request.extensions().get::<MatchedPath>().cloned();
+        let urn = matched.map(|matched| request_urn(request.method(), matched.as_str()));
+        if let Some(response) = authorize(urn, &ctx, mode).await {
+            return response;
+        }
+    }
     with_scope(ctx, next.run(request)).await
 }
 
@@ -99,6 +125,78 @@ fn unauthorized(detail: &str) -> Response {
                 .code(Some(ADM_CODE_TOKEN_INVALID.to_string()))
                 .detail(Some(detail.to_string())),
         ),
+    )
+        .into_response()
+}
+
+/// # 接口级授权：受控接口但没有权限点时，按模式记日志或拒绝
+///
+/// 返回 `Some(响应)` 表示请求到此为止（拒绝，或判定本身出错）。
+async fn authorize(urn: Option<String>, ctx: &AdmScopeCtx, mode: AuthzMode) -> Option<Response> {
+    // 没有匹配到路由的请求交给 404；授权只对真实接口有意义
+    let urn = urn?;
+    // 装配阶段已保证 authz 非 off 时总表非空；真缺了就拒绝，不能退化成全放行
+    let Some(registry) = perm_registry() else {
+        tracing::error!("[adm] authz 已开启但权限点总表尚未装配，拒绝请求");
+        return Some(authz_error());
+    };
+
+    let user_urns = match load_perm_urns(&registry, &ctx.role_ids).await {
+        Ok(urns) => urns,
+        Err(error) => {
+            tracing::error!("[adm] 加载用户权限失败，拒绝请求: {error}");
+            return Some(authz_error());
+        }
+    };
+
+    let AuthzDecision::Denied(perm) = decide(&registry, &user_urns, &urn) else {
+        return None;
+    };
+    match mode {
+        AuthzMode::Audit => {
+            tracing::warn!(
+                target: "adm::authz",
+                user_id = ctx.user_id,
+                urn = %urn,
+                perm_id = perm.id,
+                perm = %perm.name,
+                "authz audit：用户没有该接口的权限点，已放行"
+            );
+            None
+        }
+        AuthzMode::Enforce => {
+            tracing::warn!(
+                target: "adm::authz",
+                user_id = ctx.user_id,
+                urn = %urn,
+                perm_id = perm.id,
+                perm = %perm.name,
+                "authz 拒绝：用户没有该接口的权限点"
+            );
+            Some(forbidden(&urn))
+        }
+        AuthzMode::Off => None,
+    }
+}
+
+/// 无权限：HTTP 403 + `ADM00011`
+fn forbidden(urn: &str) -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(
+            Ro::<()>::warn("没有该操作的权限".to_string())
+                .code(Some(ADM_CODE_FORBIDDEN.to_string()))
+                .detail(Some(format!("缺少权限点 {urn}"))),
+        ),
+    )
+        .into_response()
+}
+
+/// 授权判定本身出错：返回 500，不放行
+fn authz_error() -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(Ro::<()>::warn("权限校验失败".to_string()).detail(Some("请稍后重试".to_string()))),
     )
         .into_response()
 }
@@ -139,4 +237,56 @@ mod tests {
         assert!(current_user_id(&headers_with(USER_ID_HEADER_NAME, "abc")).is_err());
         assert!(current_user_id(&headers_with(USER_ID_HEADER_NAME, "-1")).is_err());
     }
+
+    /// 接口级授权的前提：`Router::layer(from_fn(..))` 里的中间件能拿到**路由模板**
+    /// （`/adm/org/{id}` 而不是 `/adm/org/123`），否则 URN 对不上权限点。
+    /// 没匹配到路由的请求没有它，授权必须放行交给 404。
+    #[tokio::test]
+    async fn matched_path_is_the_route_template_inside_the_layer() {
+        use axum::Router;
+        use axum::body::{Body, to_bytes};
+        use axum::middleware::from_fn;
+        use axum::routing::get;
+        use tower::ServiceExt;
+
+        async fn probe(request: Request, next: Next) -> Response {
+            // 匹配到路由：把模板原样回出来；没匹配到：交给下游（框架 fallback 给 404）
+            let matched = request.extensions().get::<MatchedPath>().cloned();
+            match matched {
+                Some(path) => (StatusCode::OK, path.as_str().to_string()).into_response(),
+                None => next.run(request).await,
+            }
+        }
+
+        let app = Router::new()
+            .route("/adm/org/{id}", get(|| async { "ok" }))
+            .layer(from_fn(probe))
+            .with_state(());
+
+        let matched = app.clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/adm/org/123")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        let body = to_bytes(matched.into_body(), 1024).await.expect("body");
+        assert_eq!(body, "/adm/org/{id}");
+
+        let unmatched = app.clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/adm/nope/123")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(unmatched.status(), StatusCode::NOT_FOUND);
+    }
 }
+

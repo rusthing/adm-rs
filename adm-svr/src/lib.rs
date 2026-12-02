@@ -26,8 +26,9 @@ pub mod web;
 /// adm_crud_router!("/adm/user", adm_user_ctrl);
 /// ```
 ///
-/// 不在本宏里的路由（登录、登出、`/me`、改密、reset-password、unlock）由各自处理器
-/// 手动校验令牌。
+/// 不在本宏里的路由：认证类（登录、登出、`/me`、改密）由各自处理器手动校验身份；
+/// reset-password / unlock / 首页 / 排序等手写路由与这里一样挂 `require_auth`，
+/// 接口级授权（`[auth] authz`）对它们同样生效。
 #[macro_export]
 macro_rules! adm_crud_router {
     ($prefix:literal, $ctrl_module:ident) => {
