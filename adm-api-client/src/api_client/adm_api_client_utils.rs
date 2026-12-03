@@ -1,6 +1,7 @@
 use crate::api_client::adm_auth_api_client::AdmAuthApiClient;
 use crate::api_client::adm_dashboard_api_client::AdmDashboardApiClient;
 use crate::api_client::adm_menu_api_client::AdmMenuApiClient;
+use crate::api_client::adm_person_api_client::AdmPersonApiClient;
 use crate::api_client::adm_role_api_client::AdmRoleApiClient;
 use crate::api_client::adm_user_api_client::AdmUserApiClient;
 use robotech::macros::api_client;
@@ -20,6 +21,8 @@ pub struct AdmApiClient {
     pub role: AdmRoleApiClient,
     /// 菜单
     pub menu: AdmMenuApiClient,
+    /// 人员档案
+    pub person: AdmPersonApiClient,
     /// 首页配置与 adm 域 widget 数据
     pub dashboard: AdmDashboardApiClient,
 }
