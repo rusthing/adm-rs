@@ -218,9 +218,58 @@ fn scope_error(detail: &str) -> Response {
         .into_response()
 }
 
+/// # 变更后推送网关重载
+///
+/// 挂在 CRUD 路由外层：请求成功且落在权限/角色相关路径时，在响应后异步通知
+/// 网关立即重载快照。推送失败只告警，网关仍有轮询兜底。
+pub async fn notify_authz_changes(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_string();
+    let response = next.run(request).await;
+    if response.status().is_success() && is_mutation_method(&method) && is_authz_path(&path) {
+        crate::utils::notify_gateways("权限/角色变更");
+    }
+    response
+}
+
+fn is_mutation_method(method: &axum::http::Method) -> bool {
+    matches!(
+        *method,
+        axum::http::Method::POST
+            | axum::http::Method::PUT
+            | axum::http::Method::PATCH
+            | axum::http::Method::DELETE
+    )
+}
+
+/// 权限/角色相关路径的前缀；路由清单由 report 自己触发推送。
+fn is_authz_path(path: &str) -> bool {
+    ["/adm/perm", "/adm/role"]
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 只有写请求才触发推送() {
+        assert!(is_mutation_method(&axum::http::Method::POST));
+        assert!(is_mutation_method(&axum::http::Method::PUT));
+        assert!(is_mutation_method(&axum::http::Method::DELETE));
+        assert!(!is_mutation_method(&axum::http::Method::GET));
+    }
+
+    #[test]
+    fn 只看权限与角色路径() {
+        assert!(is_authz_path("/adm/perm"));
+        assert!(is_authz_path("/adm/perm/123"));
+        assert!(is_authz_path("/adm/role-perm/save"));
+        assert!(is_authz_path("/adm/role-user/1"));
+        assert!(!is_authz_path("/adm/menu"));
+        assert!(!is_authz_path("/adm/user"));
+    }
 
     fn headers_with(name: &'static str, value: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();

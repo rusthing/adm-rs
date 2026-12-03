@@ -91,6 +91,16 @@ pub struct AuthConfig {
     /// 接口级授权（authz）模式，见 [`AuthzMode`]；默认 `off`，行为与此前完全一致
     #[serde(default)]
     pub authz: AuthzMode,
+    /// 网关内部重载地址列表（POST），例如
+    /// `http://gatex-1:9007/__gatex/authz/reload`。为空表示不推送，只靠网关轮询兜底。
+    #[serde(default)]
+    pub gateway_reload_urls: Vec<String>,
+    /// 网关内部重载共享令牌，需与网关 `auth.authz-reload-token` 一致
+    #[serde(default)]
+    pub gateway_reload_token: String,
+    /// 推送重载的超时（毫秒）
+    #[serde(default = "gateway_reload_timeout_ms_default")]
+    pub gateway_reload_timeout_ms: u64,
 }
 
 /// # 接口级授权模式
@@ -121,12 +131,19 @@ fn cookie_secure_default() -> bool {
     true
 }
 
+fn gateway_reload_timeout_ms_default() -> u64 {
+    3_000
+}
+
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
             dev_bypass: false,
             cookie_secure: cookie_secure_default(),
             authz: AuthzMode::Off,
+            gateway_reload_urls: Vec::new(),
+            gateway_reload_token: String::new(),
+            gateway_reload_timeout_ms: gateway_reload_timeout_ms_default(),
         }
     }
 }

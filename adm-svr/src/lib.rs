@@ -77,7 +77,10 @@ macro_rules! adm_crud_router {
                         .route($prefix, delete(del_by_query_dto))
                         .route(concat!($prefix, "/{id}"), delete(del_by_id))
                         .route(concat!($prefix, "/{id}"), get(get_by_id))
-                        .layer(axum::middleware::from_fn(crate::web::auth::require_auth)),
+                        .layer(axum::middleware::from_fn(crate::web::auth::require_auth))
+                        .layer(axum::middleware::from_fn(
+                            crate::web::auth::notify_authz_changes,
+                        )),
                 )
         }
     };

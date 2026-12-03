@@ -202,21 +202,40 @@ impl AdmRouteRegistrySvc {
             }
         }
 
-        // 本次没上报的同服务旧记录：标 stale，保留现场
+        // 本次没上报的同服务旧记录：标 stale，并让对应 URN 一并失效。
+        // 上报是全量清单，不依赖人工清理；停用 URN 也会从快照的用户集合里消失。
         let mut stale = 0usize;
         for (_, row) in by_shape {
             if row.state == "stale" {
                 continue;
             }
+            let urn = format!("{}:{}", row.method, row.path_template);
             let mut active: adm_route_registry::ActiveModel = row.into();
             active.state = Set("stale".to_string());
             active.updater_id = Set(0);
             active.update_ms = Set(now);
             active.update(&tx).await.map_err(DaoError::parse_db_err)?;
+            if let Some(urn_row) = adm_perm_urn::Entity::find()
+                .filter(adm_perm_urn::Column::Urn.eq(&urn))
+                .one(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?
+                && urn_row.enabled
+            {
+                let mut urn_active: adm_perm_urn::ActiveModel = urn_row.into();
+                urn_active.enabled = Set(false);
+                urn_active.update_ms = Set(now);
+                urn_active
+                    .update(&tx)
+                    .await
+                    .map_err(DaoError::parse_db_err)?;
+            }
             stale += 1;
         }
 
         commit_transaction(tx).await?;
+        // 推送触发：本次对账可能改了路由/URN，通知网关立即重载；失败靠轮询兜底。
+        crate::utils::notify_gateways("路由清单对账");
         Ok(RouteReportResult {
             svc_code: svc_code.to_string(),
             created,
@@ -323,7 +342,13 @@ impl AdmRouteRegistrySvc {
             let Some(perm_id) = row.perm_id else {
                 continue;
             };
-            let perm = perm_map.get(&perm_id);
+            // 停用的权限点不下发：快照里不存在，网关就查不出来（停用等于查不出来）。
+            let Some(perm) = perm_map.get(&perm_id) else {
+                continue;
+            };
+            if !perm.enabled {
+                continue;
+            }
             let urn = format!("{}:{}", row.method, row.path_template);
             routes.push(RouteSnapshotItem {
                 svc_code: row.svc_code,
@@ -331,7 +356,7 @@ impl AdmRouteRegistrySvc {
                 template: row.path_template,
                 route_shape: row.route_shape,
                 urn,
-                enabled: perm.map(|p| p.enabled).unwrap_or(false),
+                enabled: true,
                 state: row.state,
             });
         }
@@ -374,7 +399,16 @@ impl AdmRouteRegistrySvc {
             .await
             .map_err(DaoError::parse_db_err)?
         {
-            return Ok(existing.perm_id);
+            let perm_id = existing.perm_id;
+            // 路由在上一次对账里被标 stale 时，对应 URN 会被停用；服务重新
+            // 上报同一路由时要恢复，否则快照里永远查不出来。
+            if !existing.enabled {
+                let mut active: adm_perm_urn::ActiveModel = existing.into();
+                active.enabled = Set(true);
+                active.update_ms = Set(now);
+                active.update(tx).await.map_err(DaoError::parse_db_err)?;
+            }
+            return Ok(perm_id);
         }
 
         let (op_type_code, op_name) = op_type(method, template);
