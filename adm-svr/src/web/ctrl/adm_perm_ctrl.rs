@@ -9,6 +9,7 @@ use robotech::macros::ctrl;
     get_by_query_dto,
     list_by_query_dto,
     page_by_query_dto,
+    count_by_query_dto,
     search_by_id,
     search_by_condition,
     search_list,
@@ -83,7 +84,7 @@ pub async fn get_by_query_dto(
 pub async fn list_by_query_dto(
     Query(dto): Query<AdmPermQueryDto>,
 ) -> Result<Json<Ro<Vec<AdmPermVo>>>, CtrlError> {
-    let mut ro = AdmPermSvc::list_by_query_dto::<DatabaseConnection>(dto, None).await?;
+    let mut ro = AdmPermSvc::list_by_query_dto_urn_search::<DatabaseConnection>(dto, None).await?;
     if let Some(perms) = ro.extra.take() {
         ro.extra = Some(fill_many(perms).await?);
     }
@@ -103,10 +104,27 @@ pub async fn list_by_query_dto(
 pub async fn page_by_query_dto(
     Query(dto): Query<AdmPermQueryDto>,
 ) -> Result<Json<Ro<PageRx<AdmPermVo>>>, CtrlError> {
-    let mut ro = AdmPermSvc::page_by_query_dto::<DatabaseConnection>(dto, None).await?;
+    let mut ro = AdmPermSvc::page_by_query_dto_urn_search::<DatabaseConnection>(dto, None).await?;
     if let Some(page) = ro.extra.as_mut() {
         page.list = fill_many(std::mem::take(&mut page.list)).await?;
     }
+    Ok(Json(ro))
+}
+
+/// # 统计权限数量（关键字支持 URN）
+#[utoipa::path(
+    get,
+    path = "/adm/perm/count",
+    params(AdmPermQueryDto),
+    responses(
+        (status = OK, body = Ro<U64>)
+    )
+)]
+#[log_call]
+pub async fn count_by_query_dto(
+    Query(dto): Query<AdmPermQueryDto>,
+) -> Result<Json<Ro<U64>>, CtrlError> {
+    let ro = AdmPermSvc::count_by_query_dto_urn_search::<DatabaseConnection>(dto, None).await?;
     Ok(Json(ro))
 }
 
@@ -127,7 +145,7 @@ pub async fn search_by_id(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<AdmPermVo>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_by_id::<DatabaseConnection>(id, params, None).await?;
+    let mut ro = AdmPermSvc::search_by_id_urn_search::<DatabaseConnection>(id, params, None).await?;
     if let Some(vo) = ro.extra.take() {
         ro.extra = Some(fill_one(vo).await?);
     }
@@ -147,7 +165,7 @@ pub async fn search_by_condition(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<AdmPermVo>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_by_condition::<DatabaseConnection>(params, None).await?;
+    let mut ro = AdmPermSvc::search_by_condition_urn_search::<DatabaseConnection>(params, None).await?;
     if let Some(vo) = ro.extra.take() {
         ro.extra = Some(fill_one(vo).await?);
     }
@@ -167,7 +185,7 @@ pub async fn search_list(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<Vec<AdmPermVo>>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_list::<DatabaseConnection>(params, None).await?;
+    let mut ro = AdmPermSvc::search_list_urn_search::<DatabaseConnection>(params, None).await?;
     if let Some(perms) = ro.extra.take() {
         ro.extra = Some(fill_many(perms).await?);
     }
@@ -187,7 +205,7 @@ pub async fn search_page(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<PageRx<AdmPermVo>>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_page::<DatabaseConnection>(params, None).await?;
+    let mut ro = AdmPermSvc::search_page_urn_search::<DatabaseConnection>(params, None).await?;
     if let Some(page) = ro.extra.as_mut() {
         page.list = fill_many(std::mem::take(&mut page.list)).await?;
     }

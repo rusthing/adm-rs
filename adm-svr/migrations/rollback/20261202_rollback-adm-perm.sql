@@ -49,11 +49,15 @@ do $do$ begin
   end if;
 end $do$;
 
--- 6) 删除新子表与本次新增的 import 操作类型
+-- 6) 删除新子表，只回收本次迁移实际新增的分组/操作类型（bak_..._added_id 记录了插入的 ID）
 drop table adm_perm_urn;
-delete from adm_op_type
-where code = 'import'
-  and not exists (select 1 from adm_perm p where p.op_type_code = 'import');
+delete from adm_op_type t
+using bak_20261202_adm_added_id a
+where a.kind = 'op_type' and t.id = a.id;
+delete from adm_perm_group g
+using bak_20261202_adm_added_id a
+where a.kind = 'perm_group' and g.id = a.id;
+drop table if exists bak_20261202_adm_added_id;
 
 -- 7) 校验后再删除备份表；先保留，确认无误后手工执行：
 -- drop table bak_20261202_adm_perm;

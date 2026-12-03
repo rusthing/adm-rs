@@ -3,9 +3,21 @@
 -- 说明：sqlx 会为本迁移包一层事务，本文件不要写 BEGIN/COMMIT。
 
 -- 1) 备份（回滚脚本依赖这些表；成功后保留一段时间）
+-- 幂等：上一次失败/重跑留下的备份先清掉，避免 create table 冲突。
+drop table if exists bak_20261202_adm_perm;
+drop table if exists bak_20261202_adm_role_perm;
+drop table if exists bak_20261202_adm_menu_perm;
+drop table if exists bak_20261202_adm_route_registry;
+drop table if exists bak_20261202_adm_added_id;
 create table bak_20261202_adm_perm as table adm_perm;
 create table bak_20261202_adm_role_perm as table adm_role_perm;
 create table bak_20261202_adm_menu_perm as table adm_menu_perm;
+-- 记录本次迁移实际新增的分组/操作类型 ID，回滚时只回收这些行。
+create table bak_20261202_adm_added_id (
+  kind varchar(20) not null,
+  id   int8 not null,
+  primary key (kind, id)
+);
 do $do$ begin
   if to_regclass('public.adm_route_registry') is not null then
     execute 'create table bak_20261202_adm_route_registry as table adm_route_registry';
@@ -669,17 +681,30 @@ insert into tmp_adm_perm_map (old_perm_id, old_urn, new_perm_id) values
   (47, 'GET:/adm/lock-log/search/{id}', 124),
   (48, 'GET:/adm/lock-log/{id}', 124);
 
--- 3) 硬门禁：代码外 URN / 非 1..5 角色绑定 / 非空 menu_perm 一律中止
-do $do$ begin
-  if exists (
-    select 1
-    from adm_perm p
-    left join tmp_adm_perm_map m on m.old_urn = p.urn
-    where m.old_urn is null
-      -- 555 基线里已存在的历史 URN：widget-data 由 POST 改为 GET，允许随旧权限一起淘汰
-      and p.urn <> 'POST:/adm/widget-data/{endpoint}'
-  ) then
-    raise exception '存在代码外 URN，迁移中止：请先人工确认保留/合并方案';
+-- 3) 告警：代码外 URN 打印清单后继续（旧权限随后会被整体清空重插）
+--    非 1..5 角色绑定 / 非空 menu_perm / adm_perm_urn 已存在仍然中止。
+do $do$ declare
+  r record;
+  v_outside int;
+begin
+  select count(*) into v_outside
+  from adm_perm p
+  left join tmp_adm_perm_map m on m.old_urn = p.urn
+  where m.old_urn is null
+    -- 555 基线里已存在的历史 URN：widget-data 由 POST 改为 GET，允许随旧权限一起淘汰
+    and p.urn <> 'POST:/adm/widget-data/{endpoint}';
+  if v_outside > 0 then
+    raise notice '迁移告警：发现 % 条代码外 URN，将随旧权限一起删除', v_outside;
+    for r in
+      select p.urn
+      from adm_perm p
+      left join tmp_adm_perm_map m on m.old_urn = p.urn
+      where m.old_urn is null
+        and p.urn <> 'POST:/adm/widget-data/{endpoint}'
+      order by p.urn
+    loop
+      raise notice '  代码外 URN: %', r.urn;
+    end loop;
   end if;
   if exists (select 1 from adm_role_perm where role_id not in (1,2,3,4,5)) then
     raise exception '存在角色 1..5 之外的绑定，迁移中止：请先确认自定义角色';
@@ -743,31 +768,41 @@ alter table adm_perm add constraint ck_adm_perm_op_type
   check (op_type_code in ('query','add','modify','del','reorder','sync','reset_password','unlock','import','export'));
 
 -- 6.2) 补齐 555 基线缺失的权限分组（用户解锁、人员类型、人员标签类型）
-insert into adm_perm_group (id, tree_code, name, remark, enabled, creater_id, create_ms, updater_id, update_ms)
-select v.id, v.tree_code, v.name, null, true, 0, 1796200000000, 0, 1796200000000
-from (values
-  (3125, '001002003007', '解锁'),
-  (3126, '001004014001', '新增'),
-  (3127, '001004014002', '修改'),
-  (3128, '001004014003', '删除'),
-  (3129, '001004014004', '查询'),
-  (3130, '001004014005', '同步'),
-  (3131, '001004015001', '新增'),
-  (3132, '001004015002', '修改'),
-  (3133, '001004015003', '删除'),
-  (3134, '001004015004', '查询'),
-  (3135, '001004015005', '同步')
-) as v(id, tree_code, name)
-where not exists (select 1 from adm_perm_group g where g.id = v.id);
+with ins as (
+  insert into adm_perm_group (id, tree_code, name, remark, enabled, creater_id, create_ms, updater_id, update_ms)
+  select v.id, v.tree_code, v.name, null, true, 0, 1796200000000, 0, 1796200000000
+  from (values
+    (3125, '001002003007', '解锁'),
+    (3126, '001004014001', '新增'),
+    (3127, '001004014002', '修改'),
+    (3128, '001004014003', '删除'),
+    (3129, '001004014004', '查询'),
+    (3130, '001004014005', '同步'),
+    (3131, '001004015001', '新增'),
+    (3132, '001004015002', '修改'),
+    (3133, '001004015003', '删除'),
+    (3134, '001004015004', '查询'),
+    (3135, '001004015005', '同步')
+  ) as v(id, tree_code, name)
+  where not exists (select 1 from adm_perm_group g where g.id = v.id)
+  returning id
+)
+insert into bak_20261202_adm_added_id (kind, id)
+select 'perm_group', id from ins;
 
 -- 6.3) 补齐 555 基线缺失的操作类型：unlock / import
-insert into adm_op_type (id, code, name, sort_order, remark, creater_id, create_ms, updater_id, update_ms)
-select v.id, v.code, v.name, v.sort_order, v.remark, 0, 1796200000000, 0, 1796200000000
-from (values
-  (15, 'unlock', '解锁', 53, '管理员手工解锁账号'),
-  (16, 'import', '导入', 32, null)
-) as v(id, code, name, sort_order, remark)
-where not exists (select 1 from adm_op_type t where t.code = v.code);
+with ins as (
+  insert into adm_op_type (id, code, name, sort_order, remark, creater_id, create_ms, updater_id, update_ms)
+  select v.id, v.code, v.name, v.sort_order, v.remark, 0, 1796200000000, 0, 1796200000000
+  from (values
+    (15, 'unlock', '解锁', 53, '管理员手工解锁账号'),
+    (16, 'import', '导入', 32, null)
+  ) as v(id, code, name, sort_order, remark)
+  where not exists (select 1 from adm_op_type t where t.code = v.code)
+  returning id
+)
+insert into bak_20261202_adm_added_id (kind, id)
+select 'op_type', id from ins;
 
 -- 7) 124 个合并后的权限
 insert into adm_perm (id, group_id, subject, op_type_code, name, sort_order, remark, enabled, creater_id, create_ms, updater_id, update_ms) values

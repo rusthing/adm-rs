@@ -21,7 +21,7 @@ use crate::mo::{adm_perm, adm_perm_urn};
 use arc_swap::ArcSwapOption;
 use robotech::db::get_db_conn;
 use sea_orm::{EntityTrait, QueryOrder};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{error, info};
@@ -137,15 +137,6 @@ impl PermRegistry {
         self.urn_enabled.get(urn).copied().unwrap_or(true)
     }
 
-    /// 把一组权限 id 展开成启用中的 URN 集合（去重）。
-    pub fn urns_of(&self, perm_ids: &HashSet<i64>) -> HashSet<String> {
-        perm_ids
-            .iter()
-            .filter_map(|id| self.by_id.get(id))
-            .filter(|perm| perm.enabled)
-            .flat_map(|perm| perm.urns.iter().cloned())
-            .collect()
-    }
 }
 
 static PERM_REGISTRY: ArcSwapOption<PermRegistry> = ArcSwapOption::const_empty();

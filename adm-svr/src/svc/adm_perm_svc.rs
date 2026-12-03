@@ -17,7 +17,9 @@ use robotech::dao::sort::{
     SortGroupValue,
 };
 use robotech::macros::svc;
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
+};
 use validator::ValidationError;
 use wheel_rs::time_utils::now_ms;
 
@@ -357,6 +359,193 @@ impl AdmPermSvc {
                 .unwrap_or_default();
         }
         Ok(perms)
+    }
+}
+
+/// QueryDto 条件：原条件 + 关键字（主表字段与子表 URN 并列）。
+fn query_dto_condition(dto: &AdmPermQueryDto) -> sea_orm::Condition {
+    let mut condition = dto.to_condition();
+    if let Some(keyword) = &dto._keyword {
+        condition = condition.add(AdmPermDao::keyword_condition(keyword));
+    }
+    condition
+}
+
+/// 检索参数条件：原条件 + 关键字（主表字段与子表 URN 并列）。
+fn search_params_condition(params: &robotech::dao::SearchParams) -> sea_orm::Condition {
+    let mut condition = params.to_condition::<adm_perm::Column>();
+    if let Some(keyword) = params.keyword() {
+        condition = condition.add(AdmPermDao::keyword_condition(keyword));
+    }
+    condition
+}
+
+impl AdmPermSvc {
+    /// # 列表查询（关键字支持 URN）
+    #[db_unwrap]
+pub async fn list_by_query_dto_urn_search<C>(
+    dto: AdmPermQueryDto,
+    db: Option<&C>,
+) -> Result<Ro<Vec<AdmPermVo>>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let condition = query_dto_condition(&dto);
+    let all = AdmPermDao::list_by_condition::<_, AdmPermVo>(condition, &dto._order_by, db).await?;
+    Ok(Ro::success("查询成功".to_string()).extra(Some(all)))
+}
+
+/// # 分页查询（关键字支持 URN）
+#[db_unwrap]
+pub async fn page_by_query_dto_urn_search<C>(
+    dto: AdmPermQueryDto,
+    db: Option<&C>,
+) -> Result<Ro<PageRx<AdmPermVo>>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let condition = query_dto_condition(&dto);
+    let page_num = dto._page.unwrap_or(U64(1));
+    let page_size = dto._size.unwrap_or(U64(10));
+    let (page_num, total, models) = AdmPermDao::page_by_condition::<_, AdmPermVo>(
+        condition,
+        &dto._order_by,
+        page_num,
+        page_size,
+        db,
+    )
+    .await?;
+    Ok(Ro::success("查询成功".to_string()).extra(Some(
+        PageRx::builder()
+            .total(total)
+            .page_num(page_num)
+            .list(models)
+            .build(),
+    )))
+}
+
+/// # 条件统计（关键字支持 URN，与列表口径一致）
+#[db_unwrap]
+pub async fn count_by_query_dto_urn_search<C>(
+    dto: AdmPermQueryDto,
+    db: Option<&C>,
+) -> Result<Ro<U64>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let count = AdmPermDao::count_by_condition(query_dto_condition(&dto), db).await?;
+    Ok(Ro::success("统计成功".to_string()).extra(Some(count)))
+}
+
+/// # 按 ID 检索（关键字支持 URN）
+#[db_unwrap]
+pub async fn search_by_id_urn_search<C>(
+    id: U64,
+    params: robotech::dao::SearchParams,
+    db: Option<&C>,
+) -> Result<Ro<AdmPermVo>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let condition = search_params_condition(&params);
+    let query = adm_perm::Entity::find()
+        .filter(robotech::dao::data_scope_condition("adm_perm", condition))
+        .filter(adm_perm::Column::Id.eq(id.value() as i64));
+    let one = query
+        .into_model::<AdmPermVo>()
+        .one(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    Ok(Ro::success("查询成功".to_string()).extra(one))
+}
+
+/// # 按检索参数获取单条（关键字支持 URN）
+#[db_unwrap]
+pub async fn search_by_condition_urn_search<C>(
+    params: robotech::dao::SearchParams,
+    db: Option<&C>,
+) -> Result<Ro<AdmPermVo>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let condition = search_params_condition(&params);
+    let query = adm_perm::Entity::find()
+        .filter(robotech::dao::data_scope_condition("adm_perm", condition));
+    let one = query
+        .into_model::<AdmPermVo>()
+        .one(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    Ok(Ro::success("查询成功".to_string()).extra(one))
+}
+
+/// # 检索列表（关键字支持 URN）
+#[db_unwrap]
+pub async fn search_list_urn_search<C>(
+    params: robotech::dao::SearchParams,
+    db: Option<&C>,
+) -> Result<Ro<Vec<AdmPermVo>>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let query = adm_perm::Entity::find().filter(robotech::dao::data_scope_condition(
+        "adm_perm",
+        search_params_condition(&params),
+    ));
+    let all = params
+        .apply_order_by::<adm_perm::Column, _>(query)
+        .into_model::<AdmPermVo>()
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    Ok(Ro::success("查询成功".to_string()).extra(Some(all)))
+}
+
+/// # 检索分页（关键字支持 URN）
+#[db_unwrap]
+pub async fn search_page_urn_search<C>(
+    params: robotech::dao::SearchParams,
+    db: Option<&C>,
+) -> Result<Ro<PageRx<AdmPermVo>>, SvcError>
+where
+    C: ConnectionTrait,
+{
+    let query = adm_perm::Entity::find().filter(robotech::dao::data_scope_condition(
+        "adm_perm",
+        search_params_condition(&params),
+    ));
+    let query = params.apply_order_by::<adm_perm::Column, _>(query);
+    let paginator = query
+        .into_model::<AdmPermVo>()
+        .paginate(db, params.size().value());
+    let total = paginator.num_items()
+        .await
+        .map_err(robotech::dao::DaoError::from)?;
+    if total == 0 {
+        return Ok(Ro::success("查询成功".to_string()).extra(Some(
+            PageRx::builder()
+                .total(U64(0))
+                .page_num(U64(1))
+                .list(Vec::new())
+                .build(),
+        )));
+    }
+    let total_pages = total / params.size().value()
+        + if total % params.size().value() > 0 { 1 } else { 0 };
+    let mut page_num = params.page().value();
+    if page_num > total_pages {
+        page_num = total_pages;
+    }
+    let models = paginator.fetch_page(page_num - 1)
+        .await
+        .map_err(robotech::dao::DaoError::from)?;
+    Ok(Ro::success("查询成功".to_string()).extra(Some(
+        PageRx::builder()
+            .total(U64(total))
+            .page_num(U64(page_num))
+            .list(models)
+            .build(),
+    )))
     }
 }
 

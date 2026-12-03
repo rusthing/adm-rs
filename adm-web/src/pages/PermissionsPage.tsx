@@ -193,7 +193,7 @@ export function PermissionsPage() {
       itemLabel={(row) => row.name}
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder, scope: (row) => row.groupId, continuous: true }}
-      searchPlaceholder="搜索权限名 / 主体 / 备注"
+      searchPlaceholder="搜索权限名 / 主体 / URN / 备注"
       scope={{
         title: "权限分组",
         param: "group_id",

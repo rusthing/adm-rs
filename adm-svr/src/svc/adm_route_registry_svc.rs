@@ -20,7 +20,10 @@ use crate::mo::{
 use robotech::dao::{begin_transaction, commit_transaction, DaoError};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, EntityTrait, QueryFilter, Set,
+    Statement,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use wheel_rs::time_utils::now_ms;
@@ -336,6 +339,15 @@ impl AdmRouteRegistrySvc {
         now: i64,
     ) -> Result<i64, SvcError> {
         let urn = format!("{method}:{template}");
+        // 同一 URN 的并发上报串行化：后到的事务等前一个提交后再查，避免
+        // 两边同时看不到记录、各建一套分组/权限，最后撞唯一约束失败。
+        tx.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "select pg_advisory_xact_lock(hashtext($1)::bigint)",
+            [urn.clone().into()],
+        ))
+        .await
+        .map_err(DaoError::parse_db_err)?;
         if let Some(existing) = adm_perm_urn::Entity::find()
             .filter(adm_perm_urn::Column::Urn.eq(&urn))
             .one(tx)
