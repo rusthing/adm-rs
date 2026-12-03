@@ -91,16 +91,14 @@ pub struct AuthConfig {
     /// 接口级授权（authz）模式，见 [`AuthzMode`]；默认 `off`，行为与此前完全一致
     #[serde(default)]
     pub authz: AuthzMode,
-    /// 网关内部重载地址列表（POST），例如
-    /// `http://gatex-1:9007/__gatex/authz/reload`。为空表示不推送，只靠网关轮询兜底。
-    #[serde(default)]
-    pub gateway_reload_urls: Vec<String>,
-    /// 网关内部重载共享令牌，需与网关 `auth.authz-reload-token` 一致
-    #[serde(default)]
-    pub gateway_reload_token: String,
-    /// 推送重载的超时（毫秒）
-    #[serde(default = "gateway_reload_timeout_ms_default")]
-    pub gateway_reload_timeout_ms: u64,
+    /// 权限快照 Redis key 前缀，默认 `adm:authz`；必须与 gatex 的
+    /// `auth.authz-key-prefix` 完全一致。key 规则见 gatex 仓库
+    /// `doc/authz-snapshot-contract.md`。
+    #[serde(default = "authz_key_prefix_default")]
+    pub authz_key_prefix: String,
+    /// 权限快照版本键 TTL（秒），默认 7 天；用于限制历史快照占用的内存。
+    #[serde(default = "authz_snapshot_ttl_secs_default")]
+    pub authz_snapshot_ttl_secs: u64,
 }
 
 /// # 接口级授权模式
@@ -131,8 +129,12 @@ fn cookie_secure_default() -> bool {
     true
 }
 
-fn gateway_reload_timeout_ms_default() -> u64 {
-    3_000
+fn authz_key_prefix_default() -> String {
+    "adm:authz".to_string()
+}
+
+fn authz_snapshot_ttl_secs_default() -> u64 {
+    7 * 24 * 60 * 60
 }
 
 impl Default for AuthConfig {
@@ -141,9 +143,8 @@ impl Default for AuthConfig {
             dev_bypass: false,
             cookie_secure: cookie_secure_default(),
             authz: AuthzMode::Off,
-            gateway_reload_urls: Vec::new(),
-            gateway_reload_token: String::new(),
-            gateway_reload_timeout_ms: gateway_reload_timeout_ms_default(),
+            authz_key_prefix: authz_key_prefix_default(),
+            authz_snapshot_ttl_secs: authz_snapshot_ttl_secs_default(),
         }
     }
 }

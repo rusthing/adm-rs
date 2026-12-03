@@ -218,16 +218,16 @@ fn scope_error(detail: &str) -> Response {
         .into_response()
 }
 
-/// # 变更后推送网关重载
+/// # 变更后重写权限快照
 ///
-/// 挂在 CRUD 路由外层：请求成功且落在权限/角色相关路径时，在响应后异步通知
-/// 网关立即重载快照。推送失败只告警，网关仍有轮询兜底。
+/// 挂在 CRUD 路由外层：请求成功且落在权限/角色相关路径时，在响应后异步把新
+/// 快照写入 Redis 并发布变更通知。失败只告警，网关保留旧快照，下一次变更重写。
 pub async fn notify_authz_changes(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
     let response = next.run(request).await;
     if response.status().is_success() && is_mutation_method(&method) && is_authz_path(&path) {
-        crate::utils::notify_gateways("权限/角色变更");
+        crate::utils::publish_authz_snapshot("权限/角色变更");
     }
     response
 }

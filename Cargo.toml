@@ -16,6 +16,8 @@ async-trait = "0.1.92"
 serde = "1.0.229"
 serde_with = "3.24.0"
 serde_json = "1.0.151"
+# 权限快照校验和：SHA-256
+sha2 = "0.10"
 reqwest = "0.13.5"
 tokio = "1.53.2"
 tokio-util = "0.7.19"

@@ -30,6 +30,7 @@ use sea_orm::{
     Statement,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use wheel_rs::time_utils::now_ms;
 
@@ -38,9 +39,10 @@ pub const MODE_OFF: &str = "off";
 pub const MODE_AUDIT: &str = "audit";
 pub const MODE_ENFORCE: &str = "enforce";
 
-/// 网关快照 schema 版本：`1` = `userPerms` 是「用户 → URN 集合」，路由项不再下发
-/// `permId`。同形但缺省该字段的 JSON 是旧的 perm_id 形态，由网关按旧口径兼容。
-pub const AUTHZ_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+/// 网关快照 schema 版本。`2` = Redis 共享存储形态：数值版本号、`routes` 只含
+/// `urn` + `enabled`、`userPerms` 是「用户 → URN 集合」、带 `checksum`。
+/// 契约见 gatex 仓库 `doc/authz-snapshot-contract.md`，改结构必须同步改文档。
+pub const AUTHZ_SNAPSHOT_SCHEMA_VERSION: u32 = 2;
 
 /// 服务上报允许的操作类型；与 `ck_adm_perm_op_type` 闭集保持一致。
 pub const ROUTE_OP_TYPES: [&str; 10] = [
@@ -119,33 +121,71 @@ pub struct RouteReportResult {
     pub stale: usize,
 }
 
-/// # 网关快照
+/// # 网关快照（唯一契约）
 ///
+/// 结构与 Redis key 规则见 gatex 仓库 `doc/authz-snapshot-contract.md`。
 /// `user_perms` 已经把「用户 → 启用中角色 → 启用中权限点」展开，网关每请求只做一次
 /// 集合包含判断，不再查库、不再做多级关联。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteSnapshot {
-    /// 快照 schema 版本；网关据此区分 URN 形态与旧的 perm_id 形态。
+    /// 快照 schema 版本
     pub schema_version: u32,
-    pub version: String,
-    pub generated_ms: i64,
+    /// 单调递增版本号（由写入方从 Redis `INCR` 分配）
+    pub version: u64,
+    /// 生成时间（Unix 毫秒）
+    pub generated_at: i64,
+    /// 路由清单
     pub routes: Vec<RouteSnapshotItem>,
     /// 用户 ID（字符串）→ 启用中的 URN 集合
     pub user_perms: BTreeMap<String, Vec<String>>,
+    /// SHA-256（小写十六进制），覆盖除本字段外的全部字段
+    pub checksum: String,
 }
 
-/// 快照里的一条路由
+/// 快照里的一条路由：URN 即 `METHOD:/路径模板`，加启用状态
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteSnapshotItem {
-    pub svc_code: String,
-    pub method: String,
-    pub template: String,
-    pub route_shape: String,
     pub urn: String,
     pub enabled: bool,
-    pub state: String,
+}
+
+/// 校验和输入：字段顺序固定，不含 `checksum` 本身
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotDigest<'a> {
+    schema_version: u32,
+    version: u64,
+    generated_at: i64,
+    routes: &'a [RouteSnapshotItem],
+    user_perms: &'a BTreeMap<String, Vec<String>>,
+}
+
+impl RouteSnapshot {
+    /// 按契约计算校验和：固定字段顺序 JSON 的 SHA-256 小写十六进制。
+    pub fn compute_checksum(&self) -> Result<String, SvcError> {
+        let digest = SnapshotDigest {
+            schema_version: self.schema_version,
+            version: self.version,
+            generated_at: self.generated_at,
+            routes: &self.routes,
+            user_perms: &self.user_perms,
+        };
+        let bytes = serde_json::to_vec(&digest).map_err(|error| {
+            SvcError::Runtime(anyhow::anyhow!("计算权限快照校验和失败: {error}"))
+        })?;
+        Ok(hex(&Sha256::digest(&bytes)))
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 /// # 管理面查询入参
@@ -320,7 +360,7 @@ impl AdmRouteRegistrySvc {
 
         commit_transaction(tx).await?;
         // 推送触发：本次对账可能改了路由/URN，通知网关立即重载；失败靠轮询兜底。
-        crate::utils::notify_gateways("路由清单对账");
+        crate::utils::publish_authz_snapshot("路由清单对账");
         Ok(RouteReportResult {
             svc_code: svc_code.to_string(),
             created,
@@ -332,10 +372,12 @@ impl AdmRouteRegistrySvc {
 
     /// # 生成网关快照
     ///
-    /// 只返回「事实」：路由 → 权限点，以及用户 → 启用中权限点。
-    /// 是否拦截由网关按自己的 `off / audit / enforce` 模式决定。
+    /// `version` 由唯一写入方（见 `utils::adm_authz_snapshot`）从 Redis `INCR`
+    /// 分配后传入，保证单调递增。只返回「事实」：路由 → 权限点，以及
+    /// 用户 → 启用中权限点。是否拦截由网关按自己的 `off / audit / enforce`
+    /// 模式决定。
     #[allow(clippy::result_large_err)]
-    pub async fn snapshot() -> Result<RouteSnapshot, SvcError> {
+    pub async fn build_snapshot(version: u64) -> Result<RouteSnapshot, SvcError> {
         let db = get_db_conn()?;
         let now = now_ms() as i64;
 
@@ -440,23 +482,21 @@ impl AdmRouteRegistrySvc {
                 continue;
             }
             routes.push(RouteSnapshotItem {
-                svc_code: row.svc_code,
-                method: row.method,
-                template: row.path_template,
-                route_shape: row.route_shape,
                 urn,
                 enabled: true,
-                state: row.state,
             });
         }
 
-        Ok(RouteSnapshot {
+        let mut snapshot = RouteSnapshot {
             schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
-            version: format!("{}-{}", routes.len(), now),
-            generated_ms: now,
+            version,
+            generated_at: now,
             routes,
             user_perms,
-        })
+            checksum: String::new(),
+        };
+        snapshot.checksum = snapshot.compute_checksum()?;
+        Ok(snapshot)
     }
 
     /// # 管理面查询：某条路径 / URN 的注册与启用情况
@@ -1084,33 +1124,42 @@ mod tests {
     }
 
     #[test]
-    fn 快照契约是_urn_集合且不再下发_perm_id() {
-        let snapshot = RouteSnapshot {
+    fn 快照契约是数值版本_urn_集合且带校验和() {
+        let mut snapshot = RouteSnapshot {
             schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
-            version: "1-0".to_string(),
-            generated_ms: 0,
+            version: 42,
+            generated_at: 0,
             routes: vec![RouteSnapshotItem {
-                svc_code: "jobx-svr".to_string(),
-                method: "GET".to_string(),
-                template: "/jobx/job/{id}".to_string(),
-                route_shape: "/jobx/job/{}".to_string(),
                 urn: "GET:/jobx/job/{id}".to_string(),
                 enabled: true,
-                state: "active".to_string(),
             }],
             user_perms: std::collections::BTreeMap::from([(
                 "u1".to_string(),
                 vec!["GET:/jobx/job/{id}".to_string()],
             )]),
+            checksum: String::new(),
         };
+        snapshot.checksum = snapshot.compute_checksum().expect("校验和应可计算");
 
         let value = serde_json::to_value(&snapshot).expect("快照应可序列化");
         assert_eq!(value["schemaVersion"], AUTHZ_SNAPSHOT_SCHEMA_VERSION);
+        assert_eq!(value["version"], 42, "版本号是数值而非字符串");
         assert_eq!(value["userPerms"]["u1"][0], "GET:/jobx/job/{id}");
+        assert_eq!(value["routes"][0]["urn"], "GET:/jobx/job/{id}");
+        assert_eq!(value["routes"][0]["enabled"], true);
         assert!(
             value["routes"][0].get("permId").is_none(),
-            "新快照不再下发 permId"
+            "快照不再下发 permId"
         );
-        assert_eq!(value["routes"][0]["urn"], "GET:/jobx/job/{id}");
+        assert_eq!(
+            value["checksum"].as_str().map(str::len),
+            Some(64),
+            "SHA-256 小写十六进制"
+        );
+
+        // 篡改任一字段都应改变校验和
+        let mut tampered = snapshot.clone();
+        tampered.version = 43;
+        assert_ne!(tampered.compute_checksum().unwrap(), snapshot.checksum);
     }
 }

@@ -81,13 +81,12 @@ jwt-private-key-file = "config/adm-jwt.pem"
 [auth]
 dev-bypass = true
 authz = "off"
-# 网关内部重载地址（POST）；权限/角色/路由变更后主动推送，失败靠网关轮询兜底。
-# 例：["http://gatex-1:9007/__gatex/authz/reload"]
-gateway-reload-urls = []
-# 与网关 auth.authz-reload-token 一致；为空时网关拒绝重载请求
-gateway-reload-token = ""
-# 推送超时（毫秒）
-gateway-reload-timeout-ms = 3000
+# 权限快照写入 Redis（adm 是唯一写入方）。结构与 key 规则见 gatex 仓库
+# doc/authz-snapshot-contract.md；两侧前缀与 Redis 库号必须一致。
+#   INCR {prefix}:current → SET {prefix}:snapshot:{v} EX ttl → PUBLISH {prefix}:changed
+authz-key-prefix = "adm:authz"
+# 版本键 TTL（秒），默认 7 天；限制历史快照占用的内存。
+authz-snapshot-ttl-secs = 604800
 
 [micro-svc]
 svc-name = "adm-svr"
