@@ -25,13 +25,17 @@ use sea_orm::{
     Statement,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use wheel_rs::time_utils::now_ms;
 
 /// 网关鉴权模式，配置在网关侧；adm 只回给前端/运维看当前状态。
 pub const MODE_OFF: &str = "off";
 pub const MODE_AUDIT: &str = "audit";
 pub const MODE_ENFORCE: &str = "enforce";
+
+/// 网关快照 schema 版本：`1` = `userPerms` 是「用户 → URN 集合」，路由项不再下发
+/// `permId`。同形但缺省该字段的 JSON 是旧的 perm_id 形态，由网关按旧口径兼容。
+pub const AUTHZ_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 
 /// # 路由上报请求
 #[derive(Debug, Clone, Deserialize)]
@@ -78,11 +82,13 @@ pub struct RouteReportResult {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteSnapshot {
+    /// 快照 schema 版本；网关据此区分 URN 形态与旧的 perm_id 形态。
+    pub schema_version: u32,
     pub version: String,
     pub generated_ms: i64,
     pub routes: Vec<RouteSnapshotItem>,
-    /// 用户 ID（字符串）→ 启用中的权限点 ID
-    pub user_perms: BTreeMap<String, Vec<i64>>,
+    /// 用户 ID（字符串）→ 启用中的 URN 集合
+    pub user_perms: BTreeMap<String, Vec<String>>,
 }
 
 /// 快照里的一条路由
@@ -93,7 +99,6 @@ pub struct RouteSnapshotItem {
     pub method: String,
     pub template: String,
     pub route_shape: String,
-    pub perm_id: i64,
     pub urn: String,
     pub enabled: bool,
     pub state: String,
@@ -267,11 +272,25 @@ impl AdmRouteRegistrySvc {
             }
         }
 
+        // URN 是网关判权的唯一依据：先按权限点把启用中的 URN 归组，
+        // 再把「用户 → 角色 → 权限点」展开成「用户 → URN 集合」。
+        let urn_rows = adm_perm_urn::Entity::find()
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let mut perm_urns: HashMap<i64, Vec<String>> = HashMap::new();
+        for row in urn_rows {
+            if !row.enabled {
+                continue;
+            }
+            perm_urns.entry(row.perm_id).or_default().push(row.urn);
+        }
+
         let role_users = adm_role_user::Entity::find()
             .all(db.as_ref())
             .await
             .map_err(DaoError::parse_db_err)?;
-        let mut user_perms: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+        let mut user_urns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for link in role_users {
             if !enabled_roles.contains(&link.role_id) {
                 continue;
@@ -279,16 +298,17 @@ impl AdmRouteRegistrySvc {
             let Some(perms) = role_to_perms.get(&link.role_id) else {
                 continue;
             };
-            let entry = user_perms.entry(link.user_id.to_string()).or_default();
+            let entry = user_urns.entry(link.user_id.to_string()).or_default();
             for perm_id in perms {
-                if !entry.contains(perm_id) {
-                    entry.push(*perm_id);
+                if let Some(urns) = perm_urns.get(perm_id) {
+                    entry.extend(urns.iter().cloned());
                 }
             }
         }
-        for perms in user_perms.values_mut() {
-            perms.sort_unstable();
-        }
+        let user_perms = user_urns
+            .into_iter()
+            .map(|(user, urns)| (user, urns.into_iter().collect()))
+            .collect();
 
         let registry = adm_route_registry::Entity::find()
             .all(db.as_ref())
@@ -310,7 +330,6 @@ impl AdmRouteRegistrySvc {
                 method: row.method,
                 template: row.path_template,
                 route_shape: row.route_shape,
-                perm_id,
                 urn,
                 enabled: perm.map(|p| p.enabled).unwrap_or(false),
                 state: row.state,
@@ -318,6 +337,7 @@ impl AdmRouteRegistrySvc {
         }
 
         Ok(RouteSnapshot {
+            schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
             version: format!("{}-{}", routes.len(), now),
             generated_ms: now,
             routes,
@@ -598,5 +618,36 @@ mod tests {
         assert!(validate_route("", "/jobx/job").is_err());
         assert!(validate_route("GET", "jobx/job").is_err());
         assert!(validate_route("GET", "/jobx/{}").is_err());
+    }
+
+    #[test]
+    fn 快照契约是_urn_集合且不再下发_perm_id() {
+        let snapshot = RouteSnapshot {
+            schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
+            version: "1-0".to_string(),
+            generated_ms: 0,
+            routes: vec![RouteSnapshotItem {
+                svc_code: "jobx-svr".to_string(),
+                method: "GET".to_string(),
+                template: "/jobx/job/{id}".to_string(),
+                route_shape: "/jobx/job/{}".to_string(),
+                urn: "GET:/jobx/job/{id}".to_string(),
+                enabled: true,
+                state: "active".to_string(),
+            }],
+            user_perms: std::collections::BTreeMap::from([(
+                "u1".to_string(),
+                vec!["GET:/jobx/job/{id}".to_string()],
+            )]),
+        };
+
+        let value = serde_json::to_value(&snapshot).expect("快照应可序列化");
+        assert_eq!(value["schemaVersion"], AUTHZ_SNAPSHOT_SCHEMA_VERSION);
+        assert_eq!(value["userPerms"]["u1"][0], "GET:/jobx/job/{id}");
+        assert!(
+            value["routes"][0].get("permId").is_none(),
+            "新快照不再下发 permId"
+        );
+        assert_eq!(value["routes"][0]["urn"], "GET:/jobx/job/{id}");
     }
 }
