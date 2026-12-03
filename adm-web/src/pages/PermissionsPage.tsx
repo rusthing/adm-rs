@@ -6,7 +6,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { treeGroupQuery } from "@/components/crud/scope";
 import type { AdmPermVo, FormValues } from "@/lib/types";
 import { usePermGroupOptions } from "@/lib/queries";
-import { PERM_SUBJECTS, subjectLabel, subjectTreeCode } from "@/lib/perm-subject";
+import { PERM_SUBJECTS, subjectTreeCode } from "@/lib/perm-subject";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -68,14 +68,10 @@ export function PermissionsPage() {
       render: (row) => <span className="font-medium text-ink">{row.name}</span>,
     },
     {
-      key: "subjectCode",
+      key: "subject",
       label: "主体",
       className: "whitespace-nowrap",
-      render: (row) => (
-        <span title={`${subjectLabel(row.subjectCode)}（${row.subjectCode}）`}>
-          {subjectLabel(row.subjectCode)}
-        </span>
-      ),
+      render: (row) => <span>{row.subject}</span>,
     },
     {
       key: "opTypeCode",
@@ -91,10 +87,17 @@ export function PermissionsPage() {
       },
     },
     {
-      key: "urn",
+      key: "urns",
       label: "URN",
-      className: "whitespace-nowrap",
-      render: (row) => <code className="font-mono text-[11.5px] text-accent-strong">{row.urn}</code>,
+      className: "max-w-[28rem]",
+      render: (row) => (
+        <code
+          className="block truncate font-mono text-[11.5px] text-accent-strong"
+          title={row.urns.join("\n")}
+        >
+          {row.urns.join("、")}
+        </code>
+      ),
     },
     { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
   ];
@@ -115,7 +118,7 @@ export function PermissionsPage() {
     },
     { name: "name", label: "名称", required: true, placeholder: "只写动作，如「按编号删除」，1-50 字" },
     {
-      name: "subjectCode",
+      name: "subject",
       label: "主体",
       type: "select",
       required: true,
@@ -123,14 +126,14 @@ export function PermissionsPage() {
         value: item.value,
         label: `${item.section} / ${item.label}`,
       })),
-      hint: "权限作用的业务对象，必须与所选分组的第三层一致；名称里不再重复写主体。",
+      hint: "权限作用的业务对象，直接存中文名，必须与所选分组的第三层一致；名称里不再重复写主体。",
       validate: (value, values) => {
         const expected = subjectOfGroup(String(values.groupId ?? ""));
         const actual = String(value ?? "").trim();
         if (!expected || !actual) return null;
         return actual === expected.value
           ? null
-          : `该分组属于「${expected.label}」，主体请选 ${expected.label}（${expected.value}）`;
+          : `该分组属于「${expected.label}」，主体请选 ${expected.label}`;
       },
     },
     {
@@ -145,11 +148,12 @@ export function PermissionsPage() {
       hint: "必填；取值受 op_type 字典限制。分组的第四层同样是类型，两者应保持一致。",
     },
     {
-      name: "urn",
+      name: "urns",
       label: "URN",
+      type: "textarea",
       required: true,
-      placeholder: "METHOD:路径，如 GET:/adm/user/page",
-      hint: "全局唯一，鉴权时按前缀匹配；创建后不要改。",
+      placeholder: "一行一个，如：\nGET:/adm/user/page\nGET:/adm/user/{id}",
+      hint: "一条权限可以挂多条 URN，URN 全局唯一；表单提交时按 URN 合并，已有 URN 的启用状态和备注保留。",
     },
     { name: "remark", label: "备注", type: "textarea" },
   ];
@@ -157,18 +161,25 @@ export function PermissionsPage() {
   const toForm = (row: AdmPermVo): FormValues => ({
     groupId: row.groupId,
     name: row.name,
-    subjectCode: row.subjectCode,
+    subject: row.subject,
     opTypeCode: row.opTypeCode,
-    urn: row.urn,
+    urns: row.urns.join("\n"),
     remark: row.remark ?? "",
   });
 
   const toPayload = (values: FormValues) => ({
     groupId: values.groupId,
     name: String(values.name ?? "").trim(),
-    subjectCode: String(values.subjectCode ?? "").trim(),
+    subject: String(values.subject ?? "").trim(),
     opTypeCode: String(values.opTypeCode ?? "").trim(),
-    urn: String(values.urn ?? "").trim(),
+    urns: Array.from(
+      new Set(
+        String(values.urns ?? "")
+          .split(/\r?\n/)
+          .map((urn) => urn.trim())
+          .filter(Boolean),
+      ),
+    ),
     remark: optionalText(values.remark),
   });
 
@@ -182,7 +193,7 @@ export function PermissionsPage() {
       itemLabel={(row) => row.name}
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder, scope: (row) => row.groupId, continuous: true }}
-      searchPlaceholder="搜索权限名 / URN / 备注"
+      searchPlaceholder="搜索权限名 / 主体 / 备注"
       scope={{
         title: "权限分组",
         param: "group_id",
@@ -201,7 +212,7 @@ export function PermissionsPage() {
       filters={[
         {
           type: "select",
-          name: "subject_code",
+          name: "subject",
           label: "主体",
           options: PERM_SUBJECTS.map((item) => ({
             value: item.value,

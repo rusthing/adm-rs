@@ -704,9 +704,9 @@ create table adm_perm_urn (
    updater_id  INT8 not null,
    update_ms   INT8 not null,
    constraint PK_ADM_PERM_URN primary key (id),
+   constraint AK_URN_ADM_PERM_URN unique (urn),
    constraint FK_ADM_PERM_URN_PERM foreign key (perm_id) references adm_perm (id)
 );
-create index idx_adm_perm_urn_urn on adm_perm_urn (urn);
 create index idx_adm_perm_urn_perm on adm_perm_urn (perm_id);
 
 -- 5) 清旧数据（先子表后主表）
@@ -1276,4 +1276,4 @@ end $do$;
 
 -- 12) 注释
 comment on table adm_perm is '权限：资源主体 + 操作；URN 见 adm_perm_urn（一条权限可挂多条 URN）';
-comment on table adm_perm_urn is '权限 URN：urn 不唯一，判定按候选权限命中即授权';
+comment on table adm_perm_urn is '权限 URN：urn 全局唯一（1:1 权限）';

@@ -22508,7 +22508,7 @@ DAT 1795858414</a:History>
 <a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>权限 URN
-一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权</a:Comment>
+一条权限可挂多条 URN；urn 全局唯一（1:1 权限）</a:Comment>
 <a:GlobalObjectID/>
 <a:TotalSavingCurrency/>
 <c:Columns>
@@ -22551,7 +22551,7 @@ DAT 1795858414</a:History>
 <a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>URN
-格式 METHOD:路径；不建唯一约束，多权限可共享</a:Comment>
+格式 METHOD:路径；全局唯一（AK），一个 URN 只属于一条权限</a:Comment>
 <a:DataType>VARCHAR(100)</a:DataType>
 <a:Length>100</a:Length>
 <a:Column.Mandatory>1</a:Column.Mandatory>
@@ -22653,6 +22653,19 @@ false 时该 URN 不参与鉴权</a:Comment>
 <o:Column Ref="o961"/>
 </c:Key.Columns>
 </o:Key>
+<o:Key Id="o977">
+<a:ObjectID>C5D6E7F8-A9B0-4C1D-8E2F-3A4B5C6D7E8F</a:ObjectID>
+<a:Name>URN</a:Name>
+<a:Code>urn</a:Code>
+<a:CreationDate>1796277400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796277400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o963"/>
+</c:Key.Columns>
+</o:Key>
 </c:Keys>
 <c:Indexes>
 <o:Index Id="o971">
@@ -22687,13 +22700,17 @@ false 时该 URN 不参与鉴权</a:Comment>
 </o:Index>
 <o:Index Id="o973">
 <a:ObjectID>D7E8F9A0-B1C2-4B92-9D0E-C5D6E7F8091A</a:ObjectID>
-<a:Name>idx_adm_perm_urn_urn</a:Name>
-<a:Code>idx_adm_perm_urn_urn</a:Code>
+<a:Name>AK_URN_ADM_PERM_URN</a:Name>
+<a:Code>AK_URN_ADM_PERM_URN</a:Code>
 <a:CreationDate>1796200000</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1796200000</a:ModificationDate>
+<a:ModificationDate>1796277400</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject>
+<o:Key Ref="o977"/>
+</c:LinkedObject>
 <c:IndexColumns>
 <o:IndexColumn Id="o974">
 <a:ObjectID>E8F9A0B1-C2D3-4C03-8E1F-D6E7F8091A2B</a:ObjectID>

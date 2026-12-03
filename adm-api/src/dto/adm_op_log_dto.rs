@@ -22,8 +22,8 @@ pub struct AdmOpLogDto {
     /// @len 1..=50
     pub op_title: String,
     /// 操作 URN
-    /// 被调用接口的 URN，格式同 perm.urn（METHOD:路径），如 GET:/api/v1/users
-    /// 与 perm.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
+    /// 被调用接口的 URN，格式同 adm_perm_urn.urn（METHOD:路径），如 GET:/api/v1/users
+    /// 与 adm_perm_urn.urn 同宽 100：两者是同一套标识，长度不一致会在审计里出现被截断的地址
     /// @len 1..=100
     pub op_urn: String,
     /// 备注

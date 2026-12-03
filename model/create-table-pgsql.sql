@@ -1243,13 +1243,14 @@ create table adm_perm_urn (
    updater_id           INT8                 not null,
    update_ms            INT8                 not null,
    constraint PK_ADM_PERM_URN primary key (id),
+   constraint AK_URN_ADM_PERM_URN unique (urn),
    constraint FK_ADM_PERM_URN_PERM foreign key (perm_id)
       references adm_perm (id) on delete restrict on update restrict
 );
 
 comment on table adm_perm_urn is
 '权限 URN
-一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权';
+一条权限可挂多条 URN；urn 全局唯一（1:1 权限）';
 
 comment on column adm_perm_urn.id is
 '主键
@@ -1261,7 +1262,7 @@ comment on column adm_perm_urn.perm_id is
 
 comment on column adm_perm_urn.urn is
 'URN
-格式 METHOD:路径；不建唯一约束，多权限可共享
+格式 METHOD:路径；全局唯一（AK），一个 URN 只属于一条权限
 @len 1..=100';
 
 comment on column adm_perm_urn.enabled is
@@ -1277,13 +1278,6 @@ comment on column adm_perm_urn.remark is
 /*==============================================================*/
 create unique index adm_perm_urn_PK on adm_perm_urn (
 id
-);
-
-/*==============================================================*/
-/* Index: idx_adm_perm_urn_urn                                  */
-/*==============================================================*/
-create  index idx_adm_perm_urn_urn on adm_perm_urn (
-urn
 );
 
 /*==============================================================*/

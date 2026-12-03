@@ -9453,7 +9453,7 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>权限 URN
-一条权限可挂多条 URN；urn 不唯一，鉴权按候选权限命中即授权，日志记实际命中的权限名</a:Comment>
+一条权限可挂多条 URN；urn 全局唯一（1:1 权限）</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o730">
@@ -9467,6 +9467,19 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:GlobalObjectID/>
 <c:Identifier.Attributes>
 <o:EntityAttribute Ref="o721"/>
+</c:Identifier.Attributes>
+</o:Identifier>
+<o:Identifier Id="o731">
+<a:ObjectID>D4E5F6A7-B8C9-4D0E-9F1A-2B3C4D5E6F70</a:ObjectID>
+<a:Name>URN</a:Name>
+<a:Code>urn</a:Code>
+<a:CreationDate>1796277400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796277400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Identifier.Attributes>
+<o:EntityAttribute Ref="o723"/>
 </c:Identifier.Attributes>
 </o:Identifier>
 </c:Identifiers>
@@ -9511,7 +9524,7 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1796200000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>URN
-格式 METHOD:路径；不建唯一约束，多权限可共享；@len 1..=100</a:Comment>
+格式 METHOD:路径；全局唯一（AK），一个 URN 只属于一条权限；@len 1..=100</a:Comment>
 <a:DataType>VA100</a:DataType>
 <a:Length>100</a:Length>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>

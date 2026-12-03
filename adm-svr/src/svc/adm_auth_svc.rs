@@ -36,15 +36,16 @@ use crate::dto::{
     AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto, AdmVerifyPasswordDto,
 };
 use crate::mo::{
-    adm_lock_log, adm_login_log, adm_op_log, adm_perm, adm_role, adm_role_perm, adm_role_user,
-    adm_user,
+    adm_lock_log, adm_login_log, adm_op_log, adm_perm, adm_perm_urn, adm_role, adm_role_perm,
+    adm_role_user, adm_user,
 };
 use crate::utils::{
     AdmPasswordUtils, AdmTokenUtils, get_login_fail_limit, get_login_lock_ms,
     get_verify_password_fail_limit, get_verify_password_window_ms,
 };
 use crate::vo::{
-    AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmUserVo, AdmVerifyAuditPasswordVo, AdmVerifyPswdKind,
+    AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmPermVo, AdmUserVo, AdmVerifyAuditPasswordVo,
+    AdmVerifyPswdKind,
 };
 use redis::Script;
 use robotech::api::{Ro, U64};
@@ -280,7 +281,26 @@ impl AdmAuthSvc {
                 .map_err(robotech::dao::DaoError::parse_db_err)?
         };
 
-        let perm_urns: Vec<String> = perms.iter().map(|perm| perm.urn.clone()).collect();
+        // URN 在子表里：一条权限可以挂多条，按权限 id 分组后回填到 VO。
+        let mut urns_by_perm: std::collections::HashMap<i64, Vec<String>> =
+            std::collections::HashMap::new();
+        if !perms.is_empty() {
+            let perm_ids: Vec<i64> = perms.iter().map(|perm| perm.id).collect();
+            for row in adm_perm_urn::Entity::find()
+                .filter(adm_perm_urn::Column::PermId.is_in(perm_ids))
+                .filter(adm_perm_urn::Column::Enabled.eq(true))
+                .order_by_asc(adm_perm_urn::Column::Id)
+                .all(db.as_ref())
+                .await
+                .map_err(robotech::dao::DaoError::parse_db_err)?
+            {
+                urns_by_perm.entry(row.perm_id).or_default().push(row.urn);
+            }
+        }
+        let perm_urns: Vec<String> = perms
+            .iter()
+            .flat_map(|perm| urns_by_perm.get(&perm.id).cloned().unwrap_or_default())
+            .collect();
 
         // 数据范围与当前生效的首页配置：复用首页服务的预置逻辑，
         // 保证 /me 与 /adm/dashboard/summary 看到的是同一份配置
@@ -289,7 +309,15 @@ impl AdmAuthSvc {
         Ok(Ro::success("获取当前用户信息成功".to_string()).extra(Some(AdmMeVo {
             user: AdmUserVo::from(user),
             roles: roles.into_iter().map(Into::into).collect(),
-            perms: perms.into_iter().map(Into::into).collect(),
+            perms: perms
+                .into_iter()
+                .map(|perm| {
+                    let mut vo = AdmPermVo::from(perm);
+                    let perm_id = vo.id.value() as i64;
+                    vo.urns = urns_by_perm.remove(&perm_id).unwrap_or_default();
+                    vo
+                })
+                .collect(),
             menus: menus.into_iter().map(Into::into).collect(),
             perm_urns,
             scopes,

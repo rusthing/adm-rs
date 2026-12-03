@@ -1,6 +1,6 @@
 //! # 角色权限 VO
 //!
-//! 角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm.urn 展开
+//! 角色与权限的多对多授权关系，鉴权时按 user → role_user → role_perm → perm_urn.urn 展开
 
 use robotech::macros::vo;
 

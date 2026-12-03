@@ -1,7 +1,7 @@
 //! `SeaORM` Entity：服务路由注册表
 //!
 //! 一条记录代表「某服务的一条真实路由」，`perm_id` 指向对账后生成的权限点。
-//! `svc_code` 只在本表与网关键里出现，`adm_perm.urn` 仍保持 `METHOD:/路径` 格式。
+//! `svc_code` 只在本表与网关键里出现，`adm_perm_urn.urn` 仍保持 `METHOD:/路径` 格式。
 
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};

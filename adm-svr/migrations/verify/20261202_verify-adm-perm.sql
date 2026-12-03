@@ -46,21 +46,17 @@ begin
     raise exception '缺少 (subject, op_type_code) 唯一约束';
   end if;
 
-  -- urn 不能有唯一约束/唯一索引
-  if exists (
+  -- urn 必须全局唯一（1:1 权限）
+  if (select count(distinct urn) from adm_perm_urn) <> v_urn then
+    raise exception 'adm_perm_urn.urn 存在重复值';
+  end if;
+  if not exists (
     select 1 from pg_constraint
     where conrelid = 'public.adm_perm_urn'::regclass
       and contype = 'u'
-      and pg_get_constraintdef(oid) ilike '%urn%'
+      and pg_get_constraintdef(oid) ilike '%(urn)%'
   ) then
-    raise exception 'adm_perm_urn.urn 不应有唯一约束';
-  end if;
-  if exists (
-    select 1 from pg_indexes
-    where schemaname = 'public' and tablename = 'adm_perm_urn'
-      and indexdef ~* 'unique.*\(urn\)'
-  ) then
-    raise exception 'adm_perm_urn.urn 不应有唯一索引';
+    raise exception '缺少 adm_perm_urn.urn 唯一约束';
   end if;
 
   -- 角色绑定行数
@@ -78,9 +74,9 @@ begin
     raise exception 'adm_perm 仍存在 urn 列';
   end if;
 
-  -- adm_perm_urn 的非唯一索引存在
-  if not exists (select 1 from pg_indexes where schemaname='public' and tablename='adm_perm_urn' and indexname='idx_adm_perm_urn_urn') then
-    raise exception '缺少 idx_adm_perm_urn_urn';
+  -- URN 唯一约束的索引 + perm_id 普通索引
+  if not exists (select 1 from pg_indexes where schemaname='public' and tablename='adm_perm_urn' and indexname='ak_urn_adm_perm_urn') then
+    raise exception '缺少 ak_urn_adm_perm_urn';
   end if;
   if not exists (select 1 from pg_indexes where schemaname='public' and tablename='adm_perm_urn' and indexname='idx_adm_perm_urn_perm') then
     raise exception '缺少 idx_adm_perm_urn_perm';

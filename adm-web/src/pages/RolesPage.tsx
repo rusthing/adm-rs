@@ -154,7 +154,9 @@ function RolePermsDrawer({
           renderItem={(perm) => (
             <span className="flex flex-wrap items-baseline gap-x-2">
               {perm.name}
-              <code className="font-mono text-[11px] text-muted">{perm.urn}</code>
+              <code className="font-mono text-[11px] text-muted" title={perm.urns.join("\n")}>
+                {perm.urns.join("、")}
+              </code>
               {!perm.enabled && <Badge tone="warn">停用</Badge>}
             </span>
           )}

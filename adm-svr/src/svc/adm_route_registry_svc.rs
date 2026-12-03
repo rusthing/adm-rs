@@ -14,7 +14,8 @@
 //! 判定在网关执行，本模块只负责事实与快照；服务内不新增任何权限判断。
 
 use crate::mo::{
-    adm_perm, adm_perm_group, adm_role, adm_role_perm, adm_role_user, adm_route_registry,
+    adm_perm, adm_perm_group, adm_perm_urn, adm_role, adm_role_perm, adm_role_user,
+    adm_route_registry,
 };
 use robotech::dao::{begin_transaction, commit_transaction, DaoError};
 use robotech::db::get_db_conn;
@@ -300,13 +301,14 @@ impl AdmRouteRegistrySvc {
                 continue;
             };
             let perm = perm_map.get(&perm_id);
+            let urn = format!("{}:{}", row.method, row.path_template);
             routes.push(RouteSnapshotItem {
                 svc_code: row.svc_code,
                 method: row.method,
                 template: row.path_template,
                 route_shape: row.route_shape,
                 perm_id,
-                urn: perm.map(|p| p.urn.clone()).unwrap_or_default(),
+                urn,
                 enabled: perm.map(|p| p.enabled).unwrap_or(false),
                 state: row.state,
             });
@@ -322,8 +324,9 @@ impl AdmRouteRegistrySvc {
 
     /// # 确保权限点存在
     ///
-    /// URN 已存在就直接复用（存量 adm 649 条也走这条路径）；
-    /// 不存在才按 `svc + 方法` 找/建权限分组并插入占位权限点。
+    /// URN 已存在就直接复用（存量 649 条也走这条路径）；不存在时按
+    /// `(主体, 操作类型)` 找权限点，找到就只补一条 URN，找不到才建权限分组和
+    /// 占位权限点。权限与 URN 是 1:N，同一服务的同一类操作共用一条权限。
     #[allow(clippy::result_large_err)]
     async fn ensure_perm(
         tx: &sea_orm::DatabaseTransaction,
@@ -333,38 +336,70 @@ impl AdmRouteRegistrySvc {
         now: i64,
     ) -> Result<i64, SvcError> {
         let urn = format!("{method}:{template}");
-        if let Some(existing) = adm_perm::Entity::find()
-            .filter(adm_perm::Column::Urn.eq(&urn))
+        if let Some(existing) = adm_perm_urn::Entity::find()
+            .filter(adm_perm_urn::Column::Urn.eq(&urn))
             .one(tx)
             .await
             .map_err(DaoError::parse_db_err)?
         {
-            return Ok(existing.id);
+            return Ok(existing.perm_id);
         }
 
         let (op_type_code, op_name) = op_type(method, template);
-        let external = Self::ensure_group(tx, "001", "外部服务路由", "服务上报自动生成的外部服务接口权限", now).await?;
-        let svc_group = Self::ensure_group(tx, &external.1, svc_code, &format!("{svc_code} 服务路由"), now).await?;
-        let op_group = Self::ensure_group(tx, &svc_group.1, op_name, op_name, now).await?;
+        let subject = sanitize_subject(svc_code);
+        let perm_id = if let Some(existing) = adm_perm::Entity::find()
+            .filter(adm_perm::Column::Subject.eq(&subject))
+            .filter(adm_perm::Column::OpTypeCode.eq(op_type_code))
+            .one(tx)
+            .await
+            .map_err(DaoError::parse_db_err)?
+        {
+            existing.id
+        } else {
+            let external =
+                Self::ensure_group(tx, "001", "外部服务路由", "服务上报自动生成的外部服务接口权限", now)
+                    .await?;
+            // 三级分组名必须与 `adm_perm.subject` 完全一致（校验脚本据此断言），
+            // 所以这里用规范化后的 subject，而不是原始 svc_code。
+            let svc_group =
+                Self::ensure_group(tx, &external.1, &subject, &format!("{svc_code} 服务路由"), now)
+                    .await?;
+            let op_group = Self::ensure_group(tx, &svc_group.1, op_name, op_name, now).await?;
 
-        let id = Self::next_id()?;
-        let active = adm_perm::ActiveModel {
-            id: Set(id),
-            group_id: Set(op_group.0),
-            subject_code: Set(sanitize_subject(svc_code)),
-            op_type_code: Set(op_type_code.to_string()),
-            name: Set(placeholder_name(svc_code, method, template)),
+            let id = Self::next_id()?;
+            let active = adm_perm::ActiveModel {
+                id: Set(id),
+                group_id: Set(op_group.0),
+                subject: Set(subject),
+                op_type_code: Set(op_type_code.to_string()),
+                name: Set(placeholder_name(svc_code, method, template)),
+                sort_order: Set(10),
+                remark: Set(Some("服务路由自动生成的占位权限点，确认后改名并启用".to_string())),
+                enabled: Set(false),
+                creater_id: Set(0),
+                create_ms: Set(now),
+                updater_id: Set(0),
+                update_ms: Set(now),
+            };
+            active.insert(tx).await.map_err(DaoError::parse_db_err)?;
+            id
+        };
+
+        adm_perm_urn::ActiveModel {
+            id: Set(Self::next_id()?),
+            perm_id: Set(perm_id),
             urn: Set(urn),
-            sort_order: Set(10),
-            remark: Set(Some("服务路由自动生成的占位权限点，确认后改名并启用".to_string())),
-            enabled: Set(false),
+            enabled: Set(true),
+            remark: Set(None),
             creater_id: Set(0),
             create_ms: Set(now),
             updater_id: Set(0),
             update_ms: Set(now),
-        };
-        active.insert(tx).await.map_err(DaoError::parse_db_err)?;
-        Ok(id)
+        }
+        .insert(tx)
+        .await
+        .map_err(DaoError::parse_db_err)?;
+        Ok(perm_id)
     }
 
     /// # 找或建权限分组
@@ -488,7 +523,7 @@ fn placeholder_name(svc_code: &str, method: &str, template: &str) -> String {
     name.chars().take(50).collect()
 }
 
-/// `subject_code` 只允许稳定的编码形状：小写、连字符换下划线
+/// 外部服务的 `subject` 只允许稳定的编码形状：小写、连字符换下划线；与三级分组同名
 fn sanitize_subject(svc_code: &str) -> String {
     let mut code: String = svc_code
         .chars()

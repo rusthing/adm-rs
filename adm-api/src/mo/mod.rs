@@ -17,6 +17,7 @@ pub mod adm_org_type;
 pub mod adm_org_user;
 pub mod adm_perm;
 pub mod adm_perm_group;
+pub mod adm_perm_urn;
 pub mod adm_person;
 pub mod adm_person_code_type;
 pub mod adm_person_tag_type;

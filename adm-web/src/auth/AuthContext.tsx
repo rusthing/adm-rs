@@ -56,12 +56,19 @@ async function loadAuthz(expectedUserId: string): Promise<Authz> {
   };
 }
 
-/** 旧版本缓存曾用前端启发式拼权限，缺 menus / scopes 的直接作废。 */
+/**
+ * 旧版本缓存曾用前端启发式拼权限，缺 menus / scopes 的直接作废；
+ * 权限结构改造前的缓存里 `perms[].urn` 是单值、没有 `urns`，也一并作废，
+ * 否则个人页会在刷新完成前读到 `undefined.length`。
+ */
 function cachedAuthzFor(userId: string): Authz | undefined {
   const cached = readAuthz();
-  return cached && cached.userId === userId && Array.isArray(cached.menus) && Array.isArray(cached.scopes)
-    ? cached
-    : undefined;
+  if (!cached || cached.userId !== userId) return undefined;
+  if (!Array.isArray(cached.menus) || !Array.isArray(cached.scopes)) return undefined;
+  if (!Array.isArray(cached.perms) || !cached.perms.every((perm) => Array.isArray(perm.urns))) {
+    return undefined;
+  }
+  return cached;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

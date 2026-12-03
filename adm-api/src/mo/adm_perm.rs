@@ -11,12 +11,12 @@ pub struct Model {
     pub id: i64,
     #[sea_orm(unique_key = "ak_group_id_and_name_adm_perm")]
     pub group_id: i64,
-    pub subject_code: String,
+    #[sea_orm(unique_key = "ak_subject_and_op_adm_perm")]
+    pub subject: String,
+    #[sea_orm(unique_key = "ak_subject_and_op_adm_perm")]
     pub op_type_code: String,
     #[sea_orm(unique_key = "ak_group_id_and_name_adm_perm")]
     pub name: String,
-    #[sea_orm(unique)]
-    pub urn: String,
     pub sort_order: i32,
     pub remark: Option<String>,
     pub enabled: bool,
@@ -24,6 +24,8 @@ pub struct Model {
     pub create_ms: i64,
     pub updater_id: i64,
     pub update_ms: i64,
+    #[sea_orm(has_many)]
+    pub adm_perm_urns: HasMany<super::adm_perm_urn::Entity>,
     #[sea_orm(has_many)]
     pub adm_menu_perms: HasMany<super::adm_menu_perm::Entity>,
     #[sea_orm(

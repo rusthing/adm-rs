@@ -441,7 +441,9 @@ export function PermCheckList({
                             <CornerDownRight size={12} className="mt-0.5 shrink-0 text-muted" aria-hidden />
                             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-[12.5px] font-normal text-ink-soft">
                               {perm.name}
-                              <code className="font-mono text-[11px] text-muted">{perm.urn}</code>
+                              <code className="font-mono text-[11px] text-muted" title={perm.urns.join("\n")}>
+                                {perm.urns.join("、")}
+                              </code>
                               {!perm.enabled && <Badge tone="warn">停用</Badge>}
                             </span>
                           </label>

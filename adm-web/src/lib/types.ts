@@ -143,11 +143,12 @@ export interface AdmMenuVo extends AuditFields {
 export interface AdmPermVo extends AuditFields {
   id: string;
   groupId: string;
-  /** 权限作用的业务对象（user / org / person ...），取值见 `lib/perm-subject.ts` */
-  subjectCode: string;
+  /** 权限作用的业务对象，直接存中文名（人员 / 组织 / 用户 / 角色 / 菜单 ...） */
+  subject: string;
   opTypeCode: string;
   name: string;
-  urn: string;
+  /** 一条权限可以挂多条 URN，URN 全局唯一（1:1 权限） */
+  urns: string[];
   sortOrder: number;
   remark?: string;
   enabled: boolean;

@@ -34,7 +34,7 @@
 use crate::config::{AuthzMode, authz_mode};
 use crate::cst::{ADM_CODE_FORBIDDEN, ADM_CODE_TOKEN_INVALID};
 use crate::svc::{
-    AdmScopeCtx, AuthzDecision, decide, load_perm_urns, load_scope_ctx, request_urn, with_scope,
+    AdmScopeCtx, AuthzDecision, decide, load_perm_ids, load_scope_ctx, request_urn, with_scope,
 };
 use crate::utils::perm_registry;
 use axum::extract::{MatchedPath, Request};
@@ -141,17 +141,18 @@ async fn authorize(urn: Option<String>, ctx: &AdmScopeCtx, mode: AuthzMode) -> O
         return Some(authz_error());
     };
 
-    let user_urns = match load_perm_urns(&registry, &ctx.role_ids).await {
-        Ok(urns) => urns,
+    let user_perm_ids = match load_perm_ids(&registry, &ctx.role_ids).await {
+        Ok(ids) => ids,
         Err(error) => {
             tracing::error!("[adm] 加载用户权限失败，拒绝请求: {error}");
             return Some(authz_error());
         }
     };
 
-    let AuthzDecision::Denied(perm) = decide(&registry, &user_urns, &urn) else {
+    let AuthzDecision::Denied(perm) = decide(&registry, &user_perm_ids, &urn) else {
         return None;
     };
+    let action = perm.action_label();
     match mode {
         AuthzMode::Audit => {
             tracing::warn!(
@@ -160,7 +161,9 @@ async fn authorize(urn: Option<String>, ctx: &AdmScopeCtx, mode: AuthzMode) -> O
                 urn = %urn,
                 perm_id = perm.id,
                 perm = %perm.name,
-                "authz audit：用户没有该接口的权限点，已放行"
+                action = %action,
+                "authz audit：用户没有{}的权限，已放行",
+                action
             );
             None
         }
@@ -171,22 +174,24 @@ async fn authorize(urn: Option<String>, ctx: &AdmScopeCtx, mode: AuthzMode) -> O
                 urn = %urn,
                 perm_id = perm.id,
                 perm = %perm.name,
-                "authz 拒绝：用户没有该接口的权限点"
+                action = %action,
+                "authz 拒绝：用户没有{}的权限",
+                action
             );
-            Some(forbidden(&urn))
+            Some(forbidden(&urn, &action))
         }
         AuthzMode::Off => None,
     }
 }
 
 /// 无权限：HTTP 403 + `ADM00011`
-fn forbidden(urn: &str) -> Response {
+fn forbidden(urn: &str, action: &str) -> Response {
     (
         StatusCode::FORBIDDEN,
         Json(
             Ro::<()>::warn("没有该操作的权限".to_string())
                 .code(Some(ADM_CODE_FORBIDDEN.to_string()))
-                .detail(Some(format!("缺少权限点 {urn}"))),
+                .detail(Some(format!("缺少权限点 {urn}（{action}）"))),
         ),
     )
         .into_response()

@@ -1,13 +1,402 @@
-use robotech::macros::sortable;
+//! # 权限服务
+//!
+//! 框架生成的 CRUD 之外，这里维护两件事：
+//!
+//! 1. **排序值**：与其它平铺实体一致，新增取同分组 `max + 1`，修改忽略客户端值，
+//!    删除后同组后续记录前移；逻辑与 `#[sortable]` 生成的钩子保持一致；
+//! 2. **URN 子表**：`adm_perm_urn` 与权限一对多，URN 全局唯一（1:1 权限）。新增 /
+//!    修改时按 URN 合并：已存在的保留 `enabled`/`remark`，新增的用默认值，列表里没有的
+//!    删除；删除（单条与批量）时先清子表，避免外键 RESTRICT 把删除挡下。
+
+use std::borrow::Cow;
+use std::collections::HashSet;
+
+use crate::svc::SORT_PERM;
+use robotech::dao::sort::{
+    compact_flat_after_delete, compact_flat_gaps, flat_move_group, next_sort_order,
+    SortGroupValue,
+};
+use robotech::macros::svc;
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use validator::ValidationError;
+use wheel_rs::time_utils::now_ms;
+
+use crate::mo::{adm_perm, adm_perm_urn};
 
 /// # 权限服务
 ///
-/// 排序值由服务端维护：新增取同一分组 `max(sort_order) + 1`；修改时忽略客户端传入值，
-/// 改分组时新分组追加末尾、旧分组后续记录前移；删除后同分组后续记录前移，
-/// 批量删除只对出现空洞的分组整组重算。
-#[sortable(
-    kind = "flat",
-    spec = "crate::svc::SORT_PERM",
-    group = "group_id"
+/// 排序值由服务端维护；URN 子表随权限新增 / 修改 / 删除同步维护。
+#[svc(
+    before_add = sort_on_add,
+    before_modify = sort_on_modify,
+    after_add = save_urns_on_add,
+    after_modify = save_urns_on_modify,
+    before_del_by_id = delete_urns_on_delete,
+    after_del_by_id = compact_on_delete,
+    before_del_by_query_dto = delete_urns_on_batch_delete,
+    after_del_by_query_dto = compact_on_batch_delete
 )]
 pub struct AdmPermSvc;
+
+/// 新增时分配同分组末尾排序值。
+#[allow(clippy::result_large_err)]
+async fn sort_on_add<C>(mut dto: AdmPermAddDto, db: &C) -> Result<AdmPermAddDto, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    let group: Option<i64> = SortGroupValue::sort_group(dto.group_id);
+    dto.sort_order = Some(next_sort_order(db, &SORT_PERM, group).await?);
+    Ok(dto)
+}
+
+/// 修改时排序值一律由服务端接管；改分组时新组追加末尾、旧组前移。
+#[allow(clippy::result_large_err)]
+async fn sort_on_modify<C>(
+    mut dto: AdmPermModifyDto,
+    db: &C,
+) -> Result<AdmPermModifyDto, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    dto.sort_order = None;
+    let new_group: Option<Option<i64>> = dto.group_id.map(SortGroupValue::sort_group);
+    if let (Some(new_group), Some(id)) = (new_group, dto.id) {
+        let operator = {
+            let value = dto._current_user_id.value();
+            if value == 0 { None } else { Some(value) }
+        };
+        if let Some(next) = flat_move_group(db, &SORT_PERM, id.value(), new_group, operator).await? {
+            dto.sort_order = Some(next);
+        }
+    }
+    Ok(dto)
+}
+
+/// 新增成功后写入 URN 子表。
+#[allow(clippy::result_large_err)]
+async fn save_urns_on_add<C>(
+    add_dto: AdmPermAddDto,
+    mut one: AdmPermVo,
+    db: &C,
+) -> Result<AdmPermVo, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    let operator = add_dto._current_user_id.value();
+    let urns = add_dto.urns.unwrap_or_default();
+    one.urns = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    Ok(one)
+}
+
+/// 修改成功后按 URN 合并子表；`urns` 不传表示不改。
+#[allow(clippy::result_large_err)]
+async fn save_urns_on_modify<C>(
+    modify_dto: AdmPermModifyDto,
+    mut one: AdmPermVo,
+    db: &C,
+) -> Result<AdmPermVo, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    let Some(urns) = modify_dto.urns else {
+        one.urns = load_urns(one.id.value() as i64, db).await?;
+        return Ok(one);
+    };
+    let operator = modify_dto._current_user_id.value();
+    one.urns = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    Ok(one)
+}
+
+/// 删除单条权限前先清子表，满足外键 RESTRICT。
+#[allow(clippy::result_large_err)]
+async fn delete_urns_on_delete<C>(id: U64, db: &C) -> Result<U64, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    adm_perm_urn::Entity::delete_many()
+        .filter(adm_perm_urn::Column::PermId.eq(id.value() as i64))
+        .exec(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    Ok(id)
+}
+
+/// 删除单条后压缩同组排序值。
+#[allow(clippy::result_large_err)]
+async fn compact_on_delete<C>(
+    _id: U64,
+    one: AdmPermVo,
+    db: &C,
+) -> Result<AdmPermVo, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    compact_flat_after_delete(
+        db,
+        &SORT_PERM,
+        Some(one.group_id.value() as i64),
+        one.sort_order,
+        None,
+    )
+    .await?;
+    Ok(one)
+}
+
+/// 批量删除前按同一查询条件清子表。
+#[allow(clippy::result_large_err)]
+async fn delete_urns_on_batch_delete<C>(
+    dto: AdmPermQueryDto,
+    db: &C,
+) -> Result<AdmPermQueryDto, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    // 与框架 `del_by_query_dto` 保持完全一致的筛选口径：`_keyword` 也要参与，
+    // 否则会把「本来不会被删除」的权限的 URN 一并清掉。
+    let mut condition = dto.to_condition();
+    if let Some(keyword) = &dto._keyword {
+        condition = condition.add(build_like_condition(keyword, AdmPermDao::LIKE_COLUMNS));
+    }
+    let perm_ids: Vec<i64> = adm_perm::Entity::find()
+        .filter(condition)
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    if !perm_ids.is_empty() {
+        adm_perm_urn::Entity::delete_many()
+            .filter(adm_perm_urn::Column::PermId.is_in(perm_ids))
+            .exec(db)
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+    }
+    Ok(dto)
+}
+
+/// 批量删除后压缩出现空洞的分组。
+#[allow(clippy::result_large_err)]
+async fn compact_on_batch_delete<C>(
+    _dto: AdmPermQueryDto,
+    rows_affected: u64,
+    db: &C,
+) -> Result<u64, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    compact_flat_gaps(db, &SORT_PERM).await?;
+    Ok(rows_affected)
+}
+
+/// URN 长度上限，与 `adm_perm_urn.urn VARCHAR(100)` 保持一致。
+const URN_MAX_LEN: usize = 100;
+/// 允许的 HTTP 方法；小写也拒绝，保证 URN 字面量唯一可比较。
+const URN_METHODS: [&str; 4] = ["GET", "POST", "PUT", "DELETE"];
+
+fn invalid_urns(message: impl Into<String>) -> SvcError {
+    let mut error = ValidationError::new("urns");
+    error.message = Some(Cow::Owned(message.into()));
+    SvcError::Validation(error)
+}
+
+/// 逐项校验并归一化 URN：去空白、去重、拒绝空值/超长/非 `METHOD:路径` 形态。
+fn normalize_urns(urns: &[String]) -> Result<Vec<String>, SvcError> {
+    let mut normalized = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in urns {
+        let urn = raw.trim();
+        if urn.is_empty() {
+            continue;
+        }
+        if urn.chars().count() > URN_MAX_LEN {
+            return Err(invalid_urns(format!(
+                "URN 长度不能超过 {URN_MAX_LEN}：{urn}"
+            )));
+        }
+        let Some((method, path)) = urn.split_once(':') else {
+            return Err(invalid_urns(format!(
+                "URN 必须是 METHOD:路径 形态：{urn}"
+            )));
+        };
+        if !URN_METHODS.contains(&method) {
+            return Err(invalid_urns(format!(
+                "URN 方法必须是 GET/POST/PUT/DELETE：{urn}"
+            )));
+        }
+        if path.is_empty() || !path.starts_with('/') || path.chars().any(char::is_whitespace) {
+            return Err(invalid_urns(format!(
+                "URN 路径必须是以 / 开头且不含空白的模板：{urn}"
+            )));
+        }
+        if seen.insert(urn.to_string()) {
+            normalized.push(urn.to_string());
+        }
+    }
+    if normalized.is_empty() {
+        return Err(invalid_urns(
+            "URN 不能为空：每条权限至少需要一条 METHOD:路径",
+        ));
+    }
+    Ok(normalized)
+}
+
+/// 按 URN 合并子表：已在列表里的保留原 `enabled`/`remark`，新增的用默认值，
+/// 列表里已经没有的删除。返回归一化后的 URN 列表。
+#[allow(clippy::result_large_err)]
+async fn write_urns<C>(
+    perm_id: i64,
+    urns: &[String],
+    operator: u64,
+    db: &C,
+) -> Result<Vec<String>, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    let normalized = normalize_urns(urns)?;
+    let keep: HashSet<&str> = normalized.iter().map(String::as_str).collect();
+
+    let existing = adm_perm_urn::Entity::find()
+        .filter(adm_perm_urn::Column::PermId.eq(perm_id))
+        .order_by_asc(adm_perm_urn::Column::Id)
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+
+    let mut kept = HashSet::new();
+    let mut stale_ids = Vec::new();
+    for row in existing {
+        if keep.contains(row.urn.as_str()) {
+            kept.insert(row.urn);
+        } else {
+            stale_ids.push(row.id);
+        }
+    }
+    if !stale_ids.is_empty() {
+        adm_perm_urn::Entity::delete_many()
+            .filter(adm_perm_urn::Column::Id.is_in(stale_ids))
+            .exec(db)
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+    }
+
+    let now = now_ms() as i64;
+    for urn in &normalized {
+        if kept.remove(urn) {
+            continue;
+        }
+        let id = idworker::next_id()
+            .map(|id| id as i64)
+            .map_err(|error| SvcError::Runtime(anyhow::anyhow!(error.to_string())))?;
+        adm_perm_urn::ActiveModel {
+            id: Set(id),
+            perm_id: Set(perm_id),
+            urn: Set(urn.clone()),
+            enabled: Set(true),
+            remark: Set(None),
+            creater_id: Set(operator as i64),
+            create_ms: Set(now),
+            updater_id: Set(operator as i64),
+            update_ms: Set(now),
+        }
+        .insert(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    }
+    Ok(normalized)
+}
+
+/// 读某个权限的 URN 列表（按主键顺序）。
+#[allow(clippy::result_large_err)]
+async fn load_urns<C>(perm_id: i64, db: &C) -> Result<Vec<String>, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    Ok(adm_perm_urn::Entity::find()
+        .filter(adm_perm_urn::Column::PermId.eq(perm_id))
+        .order_by_asc(adm_perm_urn::Column::Id)
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?
+        .into_iter()
+        .map(|row| row.urn)
+        .collect())
+}
+
+impl AdmPermSvc {
+    /// # 给权限 VO 批量回填 URN
+    ///
+    /// 框架生成的列表/详情方法只读主表，URN 在子表里；读接口统一在返回前调用
+    /// 本方法，一次查询按 `perm_id` 分组回填，避免 N+1。
+    #[allow(clippy::result_large_err)]
+    pub async fn attach_urns(
+        mut perms: Vec<AdmPermVo>,
+    ) -> Result<Vec<AdmPermVo>, SvcError> {
+        if perms.is_empty() {
+            return Ok(perms);
+        }
+        let db = robotech::db::get_db_conn()?;
+        let perm_ids: Vec<i64> = perms
+            .iter()
+            .map(|perm| perm.id.value() as i64)
+            .collect();
+        let mut by_perm: std::collections::HashMap<i64, Vec<String>> =
+            std::collections::HashMap::new();
+        for row in adm_perm_urn::Entity::find()
+            .filter(adm_perm_urn::Column::PermId.is_in(perm_ids))
+            .order_by_asc(adm_perm_urn::Column::Id)
+            .all(db.as_ref())
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?
+        {
+            by_perm.entry(row.perm_id).or_default().push(row.urn);
+        }
+        for perm in &mut perms {
+            perm.urns = by_perm
+                .remove(&(perm.id.value() as i64))
+                .unwrap_or_default();
+        }
+        Ok(perms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raw(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn normalize_urns_trims_and_deduplicates() {
+        let urns = normalize_urns(&raw(&[
+            " GET:/adm/user ",
+            "GET:/adm/user",
+            "POST:/adm/user/save",
+        ]))
+        .unwrap();
+        assert_eq!(urns, vec!["GET:/adm/user", "POST:/adm/user/save"]);
+    }
+
+    #[test]
+    fn normalize_urns_rejects_empty() {
+        assert!(normalize_urns(&raw(&["", "   "])).is_err());
+        assert!(normalize_urns(&[]).is_err());
+    }
+
+    #[test]
+    fn normalize_urns_rejects_bad_method_or_path() {
+        assert!(normalize_urns(&raw(&["get:/adm/user"])).is_err());
+        assert!(normalize_urns(&raw(&["PATCH:/adm/user"])).is_err());
+        assert!(normalize_urns(&raw(&["GET:adm/user"])).is_err());
+        assert!(normalize_urns(&raw(&["GET:/adm/user x"])).is_err());
+        assert!(normalize_urns(&raw(&["GET:/adm/user"])).is_ok());
+    }
+
+    #[test]
+    fn normalize_urns_rejects_too_long() {
+        let long = format!("GET:/{}", "a".repeat(URN_MAX_LEN));
+        assert!(normalize_urns(&raw(&[&long])).is_err());
+    }
+}

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { authApi, userApi } from "@/lib/api";
 import { cn, formatMs } from "@/lib/utils";
-import type { AdmUserVo } from "@/lib/types";
+import type { AdmPermVo, AdmUserVo } from "@/lib/types";
 import { sm3 } from "@/lib/sm3";
 import { Badge, Button, Field, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast, useConfirm } from "@/components/ui/overlay";
@@ -24,19 +24,8 @@ function optionalText(value: string): string | undefined {
 }
 
 /**
- * 把权限 URN（`GET:/adm/perm-group/delete-preview/{id}`）收敛成「操作对象」：
- * 取 `/adm/` 之后的第一段。`auth` 归到一处，拆不出来的落到 `adm`。
- *
- * 授权多的账号有几百条 URN，平铺成一整块等于什么都看不清；按对象折叠后
- * 「我到底能碰哪些东西」一眼可见，要看细节再展开。
+ * 个人页权限展示：按主体折叠，展开后先看到权限名，再看到这条权限下面的 URN。
  */
-function resourceOfUrn(urn: string): string {
-  const path = urn.slice(urn.indexOf(":") + 1);
-  const segments = path.split("/").filter(Boolean);
-  const admIndex = segments.indexOf("adm");
-  return (admIndex >= 0 ? segments[admIndex + 1] : segments[0]) ?? "adm";
-}
-
 export function ProfilePage() {
   const { session, authz, authzError, authzLoading, refreshAuthz, updateSession } = useAuth();
   const toast = useToast();
@@ -72,17 +61,30 @@ export function ProfilePage() {
   const mobileSet = Boolean(userQuery.data?.mobile);
   const emailSet = Boolean(userQuery.data?.email);
 
-  /** 权限 URN 按操作对象分组；默认全收起，只留数量。 */
+  /**
+   * 新结构：一条权限可以挂多条 URN。个人页按 `subject`（主体中文名）折叠，
+   * 展开后先列权限名，再列这条权限下的 URN，避免几百条 URN 平铺成一整块。
+   */
   const permGroups = useMemo(() => {
-    const byResource = new Map<string, string[]>();
-    for (const urn of authz?.permUrns ?? []) {
-      const resource = resourceOfUrn(urn);
-      const list = byResource.get(resource) ?? [];
-      list.push(urn);
-      byResource.set(resource, list);
+    const bySubject = new Map<string, AdmPermVo[]>();
+    for (const perm of authz?.perms ?? []) {
+      const subject = perm.subject || "未分类";
+      const list = bySubject.get(subject) ?? [];
+      list.push(perm);
+      bySubject.set(subject, list);
     }
-    return [...byResource.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  }, [authz?.permUrns]);
+    return [...bySubject.entries()].sort(
+      (a, b) =>
+        b[1].reduce((sum, perm) => sum + perm.urns.length, 0) -
+          a[1].reduce((sum, perm) => sum + perm.urns.length, 0) ||
+        a[0].localeCompare(b[0]),
+    );
+  }, [authz?.perms]);
+
+  const permUrnCount = useMemo(
+    () => (authz?.perms ?? []).reduce((sum, perm) => sum + perm.urns.length, 0),
+    [authz?.perms],
+  );
 
   const [openResources, setOpenResources] = useState<Set<string>>(new Set());
 
@@ -262,7 +264,7 @@ export function ProfilePage() {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted">
-                      权限（{authz?.permUrns.length ?? 0} 项 / {permGroups.length} 类对象）
+                      权限（{permUrnCount} 条 URN / {permGroups.length} 个主体）
                     </span>
                     {permGroups.length > 0 && (
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -293,17 +295,20 @@ export function ProfilePage() {
                     <p className="mt-1.5 text-[11.5px] text-muted">没有权限行。</p>
                   ) : (
                     <div className="mt-1.5 flex max-h-56 flex-col gap-1 overflow-y-auto">
-                      {permGroups.map(([resource, urns]) => {
-                        const open = openResources.has(resource);
+                      {permGroups.map(([subject, perms]) => {
+                        const open = openResources.has(subject);
+                        const urnCount = perms.reduce((sum, perm) => sum + perm.urns.length, 0);
                         return (
-                          <div key={resource} className="rounded-lg border border-line">
+                          <div key={subject} className="rounded-lg border border-line">
                             <button
                               type="button"
-                              onClick={() => toggleResource(resource)}
+                              onClick={() => toggleResource(subject)}
                               className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sunken"
                             >
-                              <span className="text-[11.5px] font-medium text-ink-soft">{resource}</span>
-                              <span className="tnum text-[10.5px] text-muted">{urns.length}</span>
+                              <span className="text-[11.5px] font-medium text-ink-soft">{subject}</span>
+                              <span className="tnum text-[10.5px] text-muted">
+                                {perms.length} 权限 / {urnCount} URN
+                              </span>
                               <span className="flex-1" />
                               <ChevronDown
                                 size={12}
@@ -311,14 +316,23 @@ export function ProfilePage() {
                               />
                             </button>
                             {open && (
-                              <div className="flex flex-wrap gap-1 border-t border-line px-2 py-1.5">
-                                {urns.map((urn) => (
-                                  <code
-                                    key={urn}
-                                    className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
-                                  >
-                                    {urn}
-                                  </code>
+                              <div className="flex flex-col gap-1.5 border-t border-line px-2 py-1.5">
+                                {perms.map((perm) => (
+                                  <div key={perm.id} className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-medium text-ink-soft">
+                                      {perm.name}
+                                    </span>
+                                    <div className="flex flex-wrap gap-1">
+                                      {perm.urns.map((urn) => (
+                                        <code
+                                          key={urn}
+                                          className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                                        >
+                                          {urn}
+                                        </code>
+                                      ))}
+                                    </div>
+                                  </div>
                                 ))}
                               </div>
                             )}

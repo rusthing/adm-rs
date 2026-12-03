@@ -1,6 +1,7 @@
 //! # 权限 DTO
 //!
-//! 最小授权单元，用 URN 表达「HTTP 方法 + 资源路径」；与角色的关联见 role_perm，与菜单的关联见 menu_perm
+//! 一个权限 = 主体 + 操作；HTTP 路径（URN）挂在 `adm_perm_urn` 子表，一条权限
+//! 可以对应多条 URN，URN 全局唯一（1:1 权限）。
 //!
 //! 校验标签：`@len` / `@range` 是结构约束，`@check is_xxx` 调
 //! `wheel_rs::regex_utils` 的谓词做语义校验（能带校验位），`@unit` 只是单位说明。
@@ -12,12 +13,11 @@ pub struct AdmPermDto {
     /// 权限分组 ID
     /// 关联 perm_group；(group_id, name) 唯一，不同分组可以重名
     pub group_id: u64,
-    /// 主体编码
-    /// 权限作用的业务对象（用户 / 人员 / 组织 / 角色 / 菜单 / 权限 / 领域 / 应用 / 日志 ...），
-    /// 与 perm_group 第三层主体分组一一对应；权限名称只写动作，不再带「用户-」这类前缀
+    /// 主体
+    /// 权限作用的业务对象，直接存中文名（人员 / 组织 / 用户 / 角色 / 菜单 ...），
+    /// 与 perm_group 第三层主体分组同名；权限名称只写动作，不再带「用户-」这类前缀
     /// @len 1..=50
-    /// @check is_code
-    pub subject_code: String,
+    pub subject: String,
     /// 操作类型编码
     /// 必填；关联 op_type.code（存编码不是 ID），一个权限点必须能对应一种操作类型，
     /// 不允许为空，取值受 op_type 字典限制
@@ -28,11 +28,11 @@ pub struct AdmPermDto {
     /// 同一分组内唯一（AK）
     /// @len 1..=50
     pub name: String,
-    /// URN
-    /// 格式 METHOD:路径，如 GET:/api/v1/users；全局唯一（AK）
-    /// 鉴权时按前缀匹配，写错一个字符就是永不命中，创建后不要改
-    /// @len 1..=100
-    pub urn: String,
+    /// URN 列表
+    /// 一条权限可以挂多条 `METHOD:路径`，URN 全局唯一；新增/修改时按 URN 合并：
+    /// 已存在的保留 enabled/remark，新增的用默认值，不再提交的删除。必须至少一条。
+    #[req_only]
+    pub urns: Vec<String>,
     /// 排序值
     /// 同一分组内排序，越小越靠前；由服务端自动分配，前端不可提交
     /// @range 0..=9999

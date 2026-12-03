@@ -1,13 +1,13 @@
 //! # 权限点覆盖率硬门禁
 //!
-//! 校验目标：种子里每个 `adm_perm.urn` 与后端真实接口**严格一一对应** ——
-//! 既不能漏一个接口，也不能出现一条不存在的 URN。路由表由
-//! [`macro_route_templates`] 从 `src/lib.rs` 的宏定义里现场解析，再叠加
-//! `src/web/router` 的手写路由；框架宏增删路由、新增资源忘记补种子、
-//! URN 写错一个字符，都会让 `cargo test` 直接失败。
+//! 新结构：`adm_perm` 是「主体 + 操作」的权限点（124 条），HTTP 路径在
+//! `adm_perm_urn` 子表（649 条，一条权限可挂多条 URN，URN 全局唯一）。
+//! 路由表由 [`macro_route_templates`] 从 `src/lib.rs` 的宏定义现场解析，再叠加
+//! `src/web/router` 的手写路由；URN 集合从 `20261202140000_restructure-adm-perm.sql`
+//! 的 `tmp_adm_perm_map` 读取，两边**严格双向相等**。
 //!
-//! 另外还校验：权限分组树形状、接口归属的分组、`op_type_code` 取值、
-//! `(group_id, name)` 与 `urn` 的唯一性、日志只读、角色绑定自洽。
+//! 另外校验：权限分组树形状、`subject` 与三级分组同名、`(subject, op_type_code)`
+//! 唯一、URN 无唯一约束、日志只读、角色绑定矩阵 124/51/43/7/124 共 349。
 //! 测试只读仓库文件（路由源码 + SQL 迁移），不连数据库。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,11 +22,17 @@ type Route = (String, String);
 struct Perm {
     id: i64,
     group_id: i64,
-    subject_code: String,
+    subject: String,
     op_type_code: String,
     name: String,
-    urn: String,
     sort_order: i32,
+}
+
+/// 一条权限 URN
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PermUrn {
+    perm_id: i64,
+    urn: String,
 }
 
 /// 一条权限分组
@@ -50,9 +56,15 @@ fn read_migration(name: &str) -> String {
         .unwrap_or_else(|error| panic!("读取迁移 {name}: {error}"))
 }
 
+/// 权限结构改造迁移：124 条权限、649 条 URN、349 条角色绑定都在这里。
+const RESTRUCTURE: &str = "20261202140000_restructure-adm-perm.sql";
+
+fn restructure_sql() -> String {
+    read_migration(RESTRUCTURE)
+}
+
+/// 种子分散在基线与后续增量迁移里：按文件名顺序拼接全部 pgsql 迁移。
 fn seed_sql() -> String {
-    // 种子分散在基线与后续增量迁移里：按文件名顺序拼接全部 pgsql 迁移，
-    // 新增资源的权限点不用再回改基线文件（基线已执行过，改它会破坏 checksum）。
     let mut files: Vec<PathBuf> = fs::read_dir(migrations_dir())
         .expect("读取 migrations/pgsql 目录")
         .filter_map(|entry| {
@@ -71,8 +83,7 @@ fn seed_sql() -> String {
         .join("\n")
 }
 
-/// 建表基线（`create-table.sql` 是 PowerDesigner 导出脚本的副本）与
-/// PD 表达不了的补充对象（`create-index.sql`，含 CHECK 约束）合起来才是完整 DDL。
+/// 建表基线（`create-table.sql`）与补充对象（`create-index.sql`）合起来才是完整 DDL。
 fn table_sql() -> String {
     let ddl = read_migration("20261109000000_create-table.sql");
     let idx = read_migration("20261109000001_create-index.sql");
@@ -156,10 +167,6 @@ fn parse_macro_routes(src: &str, out: &mut BTreeSet<Route>) {
 }
 
 /// 从 `src/lib.rs` 的 `macro_rules!` 里解析路由模板。
-///
-/// 返回 `(方法, 相对前缀的子路径)`，例如 `("GET", "/list")`；
-/// `.route($prefix, post(add))` 解析成 `("POST", "")`。
-/// 这样框架宏增删路由时，本测试自动跟着变，不需要手工同步清单。
 fn macro_route_templates(macro_name: &str) -> Vec<(String, String)> {
     let src = fs::read_to_string(svr_dir().join("src/lib.rs")).expect("读取 adm-svr/src/lib.rs");
     let marker = format!("macro_rules! {macro_name}");
@@ -319,7 +326,53 @@ fn unquote(value: &str) -> String {
         .to_string()
 }
 
-/// 取出某张表的 INSERT 行，返回每行 `VALUES (...)` 的字段列表
+/// 解析 `marker ... values (...), (...);` 里的多行 VALUES。
+///
+/// `marker` 必须包含到 `values` 关键字为止；从其后按括号深度切出每个元组，
+/// 遇到顶层分号结束。支持单引号字符串与 `''` 转义。
+fn parse_values_block(sql: &str, marker: &str) -> Vec<Vec<String>> {
+    let at = sql
+        .find(marker)
+        .unwrap_or_else(|| panic!("迁移里找不到 VALUES 块：{marker}"));
+    let body = &sql[at + marker.len()..];
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut in_quote = false;
+    let mut start = 0usize;
+    let mut chars = body.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if in_quote {
+            if ch == '\'' {
+                if chars.peek().map(|(_, next)| *next) == Some('\'') {
+                    chars.next();
+                } else {
+                    in_quote = false;
+                }
+            }
+            continue;
+        }
+        match ch {
+            '\'' => in_quote = true,
+            '(' => {
+                if depth == 0 {
+                    start = index + 1;
+                }
+                depth += 1;
+            }
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    out.push(split_values(&body[start..index]));
+                }
+            }
+            ';' if depth == 0 => break,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// 取出某张表的 INSERT 行（只用于基线里一表一行的初始化数据）。
 fn seed_rows(table: &str) -> Vec<Vec<String>> {
     let head = format!("INSERT INTO public.{table} (");
     seed_sql()
@@ -350,10 +403,6 @@ fn perm_groups() -> Vec<PermGroup> {
 }
 
 /// 把迁移里的 `UPDATE public.adm_perm_group SET tree_code = ...` 应用到种子快照。
-///
-/// 分组迁移靠改 tree_code 表达（父子关系是编码前缀），只解析 INSERT 会把迁移
-/// 之后的形状当成迁移之前的，白名单断言就失去意义。这里只支持实际用到的两种
-/// 写法：按 id 改单行、以及 `replace(tree_code, '旧前缀', '新前缀')` 批量改子树。
 fn apply_perm_group_updates(groups: &mut [PermGroup]) {
     for line in seed_sql().lines() {
         let line = line.trim();
@@ -389,24 +438,58 @@ fn apply_perm_group_updates(groups: &mut [PermGroup]) {
     }
 }
 
+/// 新结构的 124 条权限（`insert into adm_perm (...) values`）。
 fn perms() -> Vec<Perm> {
-    seed_rows("adm_perm")
-        .iter()
-        .map(|v| Perm {
-            id: v[0].parse().expect("权限 id"),
-            group_id: v[1].parse().expect("分组 id"),
-            subject_code: unquote(&v[2]),
-            op_type_code: unquote(&v[3]),
-            name: unquote(&v[4]),
-            urn: unquote(&v[5]),
-            sort_order: v[6].parse().expect("排序值"),
-        })
-        .collect()
+    parse_values_block(
+        &restructure_sql(),
+        "insert into adm_perm (id, group_id, subject, op_type_code, name, sort_order, remark, enabled, creater_id, create_ms, updater_id, update_ms) values",
+    )
+    .iter()
+    .map(|v| Perm {
+        id: v[0].parse().expect("权限 id"),
+        group_id: v[1].parse().expect("分组 id"),
+        subject: unquote(&v[2]),
+        op_type_code: unquote(&v[3]),
+        name: unquote(&v[4]),
+        sort_order: v[5].parse().expect("排序值"),
+    })
+    .collect()
 }
 
-/// 资源根路径 -> `(subject_code, 主体分组名)`。
+/// 649 条 URN：迁移里的旧 URN → 新权限映射。
+fn perm_urns() -> Vec<PermUrn> {
+    parse_values_block(
+        &restructure_sql(),
+        "insert into tmp_adm_perm_map (old_perm_id, old_urn, new_perm_id) values",
+    )
+    .iter()
+    .map(|v| PermUrn {
+        perm_id: v[2].parse().expect("新权限 id"),
+        urn: unquote(&v[1]),
+    })
+    .collect()
+}
+
+/// 349 条角色绑定。
+fn role_perm_rows() -> Vec<(i64, i64, i64)> {
+    parse_values_block(
+        &restructure_sql(),
+        "insert into adm_role_perm (id, role_id, perm_id, creater_id, create_ms, updater_id, update_ms) values",
+    )
+    .iter()
+    .map(|v| {
+        (
+            v[0].parse().expect("role_perm id"),
+            v[1].parse().expect("role_id"),
+            v[2].parse().expect("perm_id"),
+        )
+    })
+    .collect()
+}
+
+/// 资源根路径 -> `(主体编码, 主体中文名)`。
 ///
-/// 权限点必须挂在「主体 → 操作类型」的四级分组下：三级是主体（与 `subject_code`
+/// 权限点必须挂在「主体 → 操作类型」的四级分组下：三级是主体（与 `subject`
 /// 一一对应），四级是操作类型。这里独立给出「路径 → 主体」的映射，避免直接用
 /// 种子里的 `group_id` 反推导致测试变成同义反复。
 fn expected_subject(path: &str) -> (&'static str, &'static str) {
@@ -450,20 +533,12 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
     panic!("接口 {path} 没有归属主体，请同步种子与本映射表");
 }
 
-/// # 接口与权限点严格双向相等
-///
-/// 不再允许「资源根 URN 前缀兜底」：每个权限点的 URN 必须精确等于一条真实
-/// 接口，每条需鉴权接口必须有且仅有一个权限点。
+/// # 接口与 URN 严格双向相等
 #[test]
 fn every_route_has_exact_permission_point() {
     let (routes, auth_routes) = collect_routes();
-    let seed_perms = perms();
+    let urns = perm_urns();
 
-    // 认证接口不进权限点体系：要么「还没登录」（login / public-key），
-    // 要么「自助」（me / 改密 / 校验口令 / 登出）。
-    //
-    // 这里列**精确集合**而不是数字：新增一条豁免必须显式改这张表，
-    // 否则就有机会悄悄多出一个裸奔接口而测试仍然绿。
     let expected_auth_routes: BTreeSet<Route> = [
         ("GET", "/adm/auth/me"),
         ("GET", "/adm/auth/public-key"),
@@ -483,18 +558,17 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    let urn_routes: BTreeSet<Route> = seed_perms
+    assert_eq!(urns.len(), 649, "URN 数量应为 649");
+    let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
+    assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
+    let urn_routes: BTreeSet<Route> = urns
         .iter()
-        .map(|perm| {
-            split_urn(&perm.urn)
-                .unwrap_or_else(|| panic!("权限点 {} 的 URN 格式非法：{}", perm.id, perm.urn))
+        .map(|item| {
+            split_urn(&item.urn)
+                .unwrap_or_else(|| panic!("权限 URN 格式非法：{}", item.urn))
         })
         .collect();
-    assert_eq!(
-        urn_routes.len(),
-        seed_perms.len(),
-        "存在重复的 URN 或非法 URN"
-    );
+    assert_eq!(urn_routes.len(), urns.len(), "存在重复或非法的 URN");
 
     let missing: Vec<String> = routes
         .difference(&urn_routes)
@@ -502,7 +576,7 @@ fn every_route_has_exact_permission_point() {
         .collect();
     assert!(
         missing.is_empty(),
-        "以下接口缺少精确的种子权限点：\n{}",
+        "以下接口缺少精确的 URN：\n{}",
         missing.join("\n")
     );
 
@@ -512,15 +586,12 @@ fn every_route_has_exact_permission_point() {
         .collect();
     assert!(
         phantom.is_empty(),
-        "以下种子权限点不是真实接口（含认证豁免）：\n{}",
+        "以下 URN 不是真实接口（含认证豁免）：\n{}",
         phantom.join("\n")
     );
 }
 
 /// # 权限分组树形状
-///
-/// 四层结构：根（平台管理）→ 菜单一级 → 主体 → 操作类型。
-/// 只校验结构与命名约定，不固化每个操作类型分组的 id，避免新增接口时重复维护快照。
 #[test]
 fn permission_group_tree_is_expected() {
     let groups = perm_groups();
@@ -554,7 +625,6 @@ fn permission_group_tree_is_expected() {
     assert_eq!(roots[0].tree_code, "001");
     assert_eq!(roots[0].name, "平台管理");
 
-    // 二级是菜单一级：五个名字一个都不能错（基础字典与菜单 006 同步新增）
     let second: BTreeSet<&str> = groups
         .iter()
         .filter(|g| g.tree_code.len() == 6)
@@ -572,7 +642,6 @@ fn permission_group_tree_is_expected() {
         "五个二级分组名称不符"
     );
 
-    // 三级是主体，四级是操作类型：主体下必须有操作分组，操作分组必须挂在主体下
     for subject in groups.iter().filter(|g| g.tree_code.len() == 9) {
         assert!(
             groups.iter().any(|g| {
@@ -593,11 +662,14 @@ fn permission_group_tree_is_expected() {
     }
 }
 
-/// # 权限点字段契约与分组归属
+/// # 权限点字段契约、subject 与三级分组一致
 #[test]
 fn permission_rows_follow_contract() {
     let groups = perm_groups();
     let seed_perms = perms();
+    let urns = perm_urns();
+    assert_eq!(seed_perms.len(), 124, "合并后的权限点应为 124 条");
+
     let allowed_ops = BTreeSet::from([
         "query",
         "add",
@@ -607,9 +679,20 @@ fn permission_rows_follow_contract() {
         "sync",
         "reset_password",
         "unlock",
+        "import",
+        "export",
     ]);
 
+    let urns_by_perm: BTreeMap<i64, Vec<&PermUrn>> = {
+        let mut map: BTreeMap<i64, Vec<&PermUrn>> = BTreeMap::new();
+        for item in &urns {
+            map.entry(item.perm_id).or_default().push(item);
+        }
+        map
+    };
+
     let mut names = BTreeSet::new();
+    let mut subject_ops = BTreeSet::new();
     let mut perm_ids = BTreeSet::new();
     for perm in &seed_perms {
         let group = groups
@@ -636,34 +719,50 @@ fn permission_rows_follow_contract() {
             perm.group_id,
             perm.name
         );
+        assert!(
+            subject_ops.insert((perm.subject.clone(), perm.op_type_code.clone())),
+            "主体 + 操作类型重复：{} / {}",
+            perm.subject,
+            perm.op_type_code
+        );
         assert!(perm.name.chars().count() <= 50, "name 超长：{}", perm.name);
-        assert!(perm.urn.chars().count() <= 100, "urn 超长：{}", perm.urn);
         assert!(
             (0..=9999).contains(&perm.sort_order),
             "sort_order 越界：{}",
             perm.sort_order
         );
 
-        let (_, path) = split_urn(&perm.urn).expect("URN 格式");
-        let (subject, subject_name) = expected_subject(&path);
-        assert_eq!(
-            perm.subject_code, subject,
-            "接口 {path} 的 subject_code 应为 {subject}，实际 {}",
-            perm.subject_code
-        );
         let subject_group_code = &group.tree_code[..9];
         let subject_group = groups
             .iter()
             .find(|g| g.tree_code == subject_group_code)
             .unwrap_or_else(|| panic!("主体分组 {subject_group_code} 不存在"));
         assert_eq!(
-            subject_group.name, subject_name,
-            "接口 {path} 挂错主体：应在「{subject_name}」，实际「{}」",
-            subject_group.name
+            perm.subject, subject_group.name,
+            "权限点 {} 的 subject 应与三级分组同名（{}），实际 {}",
+            perm.id, subject_group.name, perm.subject
         );
+
+        let perm_urns = urns_by_perm
+            .get(&perm.id)
+            .unwrap_or_else(|| panic!("权限点 {} 没有任何 URN", perm.id));
+        for item in perm_urns {
+            let (_, path) = split_urn(&item.urn).expect("URN 格式");
+            let (_, subject_name) = expected_subject(&path);
+            assert_eq!(
+                perm.subject, subject_name,
+                "接口 {path} 的 subject 应为 {subject_name}，实际 {}",
+                perm.subject
+            );
+            assert!(
+                item.urn.chars().count() <= 100,
+                "urn 超长：{}",
+                item.urn
+            );
+        }
     }
 
-    // 每个操作类型分组都必须至少挂一个权限点；权限点只能挂四级分组
+    // 每个操作类型分组都必须至少挂一个权限点。
     let perm_group_ids: BTreeSet<i64> = seed_perms.iter().map(|p| p.group_id).collect();
     for group in groups.iter().filter(|g| g.tree_code.len() == 12) {
         assert!(
@@ -685,27 +784,24 @@ fn logs_are_read_only() {
             assert_eq!(method, "GET", "日志接口只允许 GET，发现 {method}:{path}");
         }
     }
-    for perm in perms() {
-        let (method, path) = split_urn(&perm.urn).expect("URN 格式");
-        if log_prefixes.contains(&path.as_str())
-            || log_prefixes.iter().any(|prefix| path.starts_with(prefix))
-        {
-            assert_eq!(method, "GET", "日志不应出现写权限点：{}", perm.urn);
+    for item in perm_urns() {
+        let (method, path) = split_urn(&item.urn).expect("URN 格式");
+        if log_prefixes.iter().any(|prefix| path.starts_with(prefix)) {
+            assert_eq!(method, "GET", "日志不应出现写权限点：{}", item.urn);
         }
     }
 }
 
-/// # 角色绑定自洽
+/// # 角色绑定矩阵
 #[test]
 fn role_perm_seed_is_consistent() {
     let perm_ids: BTreeSet<i64> = perms().iter().map(|p| p.id).collect();
-    let rows = seed_rows("adm_role_perm");
+    let rows = role_perm_rows();
+    assert_eq!(rows.len(), 349, "角色绑定应为 349 条");
+
     let mut by_role: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
     let mut pairs = BTreeSet::new();
-    for row in &rows {
-        let id: i64 = row[0].parse().expect("role_perm id");
-        let role_id: i64 = row[1].parse().expect("role_id");
-        let perm_id: i64 = row[2].parse().expect("perm_id");
+    for (id, role_id, perm_id) in rows {
         assert!(
             perm_ids.contains(&perm_id),
             "role_perm {id} 引用了不存在的权限点 {perm_id}"
@@ -717,7 +813,15 @@ fn role_perm_seed_is_consistent() {
         by_role.entry(role_id).or_default().insert(perm_id);
     }
 
-    // 平台管理员与系统组拥有全部权限点
+    let expected: BTreeMap<i64, usize> =
+        BTreeMap::from([(1, 124), (2, 51), (3, 43), (4, 7), (5, 124)]);
+    let actual: BTreeMap<i64, usize> = by_role
+        .iter()
+        .map(|(role, perms)| (*role, perms.len()))
+        .collect();
+    assert_eq!(actual, expected, "角色绑定数量应为 124/51/43/7/124");
+
+    // 平台管理员与系统组拥有全部权限点。
     for role_id in [1, 5] {
         assert_eq!(
             by_role.get(&role_id),
@@ -725,27 +829,12 @@ fn role_perm_seed_is_consistent() {
             "角色 {role_id} 应绑定全部权限点"
         );
     }
-    // 管理员角色保持「全量 ≥ 系统管理员 ≥ 组织管理员 ≥ 审计员」的语义
-    let sizes: Vec<(i64, usize)> = by_role.iter().map(|(id, set)| (*id, set.len())).collect();
-    let size_of = |id: i64| {
-        sizes
-            .iter()
-            .find(|(r, _)| *r == id)
-            .map(|(_, n)| *n)
-            .unwrap()
-    };
-    assert!(size_of(1) > size_of(2), "系统管理员权限应少于平台管理员");
-    assert!(size_of(2) > size_of(3), "组织管理员权限应少于系统管理员");
-    assert!(size_of(3) > size_of(4), "审计员权限应少于组织管理员");
 }
 
 /// # widget 门禁声明的 URN 必须真实存在
-///
-/// `adm_widget_type.default_perm_urn` 与 `adm_dashboard_widget.perm_urn`
-/// 是前端展示层的门禁前缀；写错一个字符对应组件就永远不显示。
 #[test]
 fn widget_perm_urns_exist_in_seed() {
-    let known: BTreeSet<String> = perms().iter().map(|perm| perm.urn.clone()).collect();
+    let known: BTreeSet<String> = perm_urns().iter().map(|item| item.urn.clone()).collect();
     let mut refs = Vec::new();
     for line in seed_sql().lines() {
         if !line.starts_with("INSERT INTO public.adm_widget_type ")
@@ -778,15 +867,72 @@ fn widget_perm_urns_exist_in_seed() {
     );
 }
 
-/// # 建表侧的操作类型约束
+/// 解析 `delete from <表>` 的目标表（忽略大小写与尾随分号）。
+fn delete_targets(sql: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in sql.lines() {
+        let line = line.trim().to_ascii_lowercase();
+        let Some(rest) = line.strip_prefix("delete from ") else {
+            continue;
+        };
+        let table: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        if !table.is_empty() {
+            out.push(table);
+        }
+    }
+    out
+}
+
+/// # 迁移先清旧数据，再写入 124/649/349
+///
+/// 最终行数断言只读 INSERT 块；如果迁移漏了 DELETE，真实库会变成「旧数据 + 新数据」，
+/// 但测试依然会绿。这里显式解析 DELETE，保证清理顺序与目标表没被改坏。
 #[test]
-fn perm_type_is_not_null_and_constrained() {
-    let src = table_sql();
+fn restructure_clears_legacy_links_before_reseeding() {
+    let sql = restructure_sql();
+    let deletes = delete_targets(&sql);
+
+    for table in ["adm_menu_perm", "adm_role_perm", "adm_perm"] {
+        assert!(
+            deletes.iter().any(|target| target == table),
+            "迁移缺少 delete from {table}，旧数据会残留"
+        );
+    }
     assert!(
-        src.to_ascii_lowercase()
-            .contains("constraint ck_adm_perm_op_type check"),
-        "op_type_code 必须有取值 CHECK 约束"
+        !deletes.iter().any(|target| target == "adm_perm_urn"),
+        "adm_perm_urn 是本次新建表，不应在迁移里删除"
     );
+
+    // 三次清理必须发生在写入新权限之前。
+    let first_insert = sql
+        .find("insert into adm_perm (id, group_id, subject")
+        .expect("迁移应写入新权限");
+    for marker in ["delete from adm_menu_perm", "delete from adm_role_perm", "delete from adm_perm"] {
+        let at = sql.find(marker).unwrap_or_else(|| panic!("迁移缺少 {marker}"));
+        assert!(at < first_insert, "{marker} 必须发生在新权限写入之前");
+    }
+
+    // 649 条 URN 由映射表展开，测试的 URN 集合与真实写入来源保持一致。
+    assert!(
+        sql.contains("from tmp_adm_perm_map"),
+        "adm_perm_urn 应从 tmp_adm_perm_map 展开写入"
+    );
+}
+
+/// # 操作类型约束与 URN 唯一约束
+#[test]
+fn perm_type_is_not_null_and_urn_is_unique() {
+    let ddl = table_sql();
+    let restructure = restructure_sql();
+
+    // 改造迁移里重建了 CHECK 约束，补上 unlock/import/export。
+    let check = restructure
+        .split("add constraint ck_adm_perm_op_type")
+        .nth(1)
+        .expect("改造迁移应重建 ck_adm_perm_op_type");
     for code in [
         "query",
         "add",
@@ -796,10 +942,48 @@ fn perm_type_is_not_null_and_constrained() {
         "sync",
         "reset_password",
         "unlock",
+        "import",
+        "export",
     ] {
         assert!(
-            src.contains(&format!("'{code}'")),
+            check.contains(&format!("'{code}'")),
             "CHECK 约束应包含类型 {code}"
         );
     }
+    assert!(
+        ddl.to_ascii_lowercase()
+            .contains("constraint ck_adm_perm_op_type check"),
+        "op_type_code 必须有取值 CHECK 约束"
+    );
+
+    // 新子表：urn 全局唯一（1:1 权限），不再单独建普通 urn 索引。
+    let lower = restructure.to_ascii_lowercase();
+    let start = lower
+        .find("create table adm_perm_urn")
+        .expect("改造迁移应创建 adm_perm_urn");
+    let end = lower[start..]
+        .find(");")
+        .map(|offset| start + offset)
+        .expect("adm_perm_urn 建表语句未闭合");
+    let table = &lower[start..end];
+    assert!(
+        table.contains("unique (urn)") || table.contains("unique(urn)"),
+        "adm_perm_urn.urn 必须有唯一约束"
+    );
+    assert!(
+        lower.contains("ak_urn_adm_perm_urn"),
+        "唯一约束应命名为 ak_urn_adm_perm_urn"
+    );
+    assert!(
+        !lower.contains("create index idx_adm_perm_urn_urn"),
+        "URN 唯一后不应再建普通 urn 索引"
+    );
+    assert!(
+        lower.contains("alter table adm_perm drop column if exists urn;"),
+        "改造迁移应删除 adm_perm.urn 列"
+    );
+    assert!(
+        lower.contains("rename column subject_code to subject"),
+        "改造迁移应把 subject_code 改名为 subject"
+    );
 }

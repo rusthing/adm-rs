@@ -13,9 +13,9 @@
 
 use crate::dto::AdmDashboardSaveDto;
 use crate::mo::{
-    adm_dashboard, adm_dashboard_widget, adm_menu, adm_perm, adm_role, adm_role_app_scope,
-    adm_role_menu, adm_role_org_scope, adm_role_perm, adm_role_realm_scope, adm_role_user,
-    adm_user, adm_widget_endpoint, adm_widget_type,
+    adm_dashboard, adm_dashboard_widget, adm_menu, adm_perm, adm_perm_urn, adm_role,
+    adm_role_app_scope, adm_role_menu, adm_role_org_scope, adm_role_perm, adm_role_realm_scope,
+    adm_role_user, adm_user, adm_widget_endpoint, adm_widget_type,
 };
 use crate::vo::{
     AdmDashboardVo, AdmDashboardWidgetVo, AdmRoleScopeVo, AdmWidgetDataVo, AdmWidgetEndpointVo,
@@ -85,7 +85,20 @@ impl AdmDashboardSvc {
 
         let menus = Self::load_menus(&active_role_ids, db.as_ref()).await?;
         let perms = Self::load_perms(&active_role_ids, db.as_ref()).await?;
-        let perm_urns = perms.iter().map(|perm| perm.urn.clone()).collect();
+        let perm_ids: Vec<i64> = perms.iter().map(|perm| perm.id).collect();
+        let perm_urns = if perm_ids.is_empty() {
+            Vec::new()
+        } else {
+            adm_perm_urn::Entity::find()
+                .filter(adm_perm_urn::Column::PermId.is_in(perm_ids))
+                .filter(adm_perm_urn::Column::Enabled.eq(true))
+                .all(db.as_ref())
+                .await
+                .map_err(DaoError::parse_db_err)?
+                .into_iter()
+                .map(|row| row.urn)
+                .collect()
+        };
         let scopes = Self::load_scopes(&active_role_ids, &roles, db.as_ref()).await?;
 
         Ok(AdmDashboardUserContext {

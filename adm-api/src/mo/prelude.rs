@@ -15,6 +15,7 @@ pub use super::adm_org_type::Entity as AdmOrgType;
 pub use super::adm_org_user::Entity as AdmOrgUser;
 pub use super::adm_perm::Entity as AdmPerm;
 pub use super::adm_perm_group::Entity as AdmPermGroup;
+pub use super::adm_perm_urn::Entity as AdmPermUrn;
 pub use super::adm_person::Entity as AdmPerson;
 pub use super::adm_person_code_type::Entity as AdmPersonCodeType;
 pub use super::adm_realm::Entity as AdmRealm;
