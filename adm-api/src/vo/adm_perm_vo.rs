@@ -20,6 +20,20 @@ use typed_builder::TypedBuilder;
 #[cfg(feature = "server")]
 use crate::mo::adm_perm::{Entity, Model, ModelEx};
 
+/// 权限下的一条 URN 明细（含逐条启用状态）。
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmPermUrnItemVo {
+    /// URN 主键
+    pub id: U64,
+    /// URN，格式 `METHOD:路径`
+    pub urn: String,
+    /// 是否启用；停用后不参与鉴权
+    pub enabled: bool,
+    /// 备注
+    pub remark: Option<String>,
+}
+
 #[cfg(feature = "server")]
 #[skip_serializing_none]
 #[derive(
@@ -61,6 +75,10 @@ pub struct AdmPermVo {
     #[ghost(Vec::new())]
     #[sea_orm(skip)]
     pub urns: Vec<String>,
+    /// URN 明细（含逐条启用状态），供权限编辑页渲染开关
+    #[ghost(Vec::new())]
+    #[sea_orm(skip)]
+    pub urn_items: Vec<AdmPermUrnItemVo>,
     /// 排序值
     /// 同一分组内排序，越小越靠前
     pub sort_order: i32,
@@ -146,6 +164,8 @@ pub struct AdmPermVo {
     pub name: String,
     /// URN 列表
     pub urns: Vec<String>,
+    /// URN 明细（含逐条启用状态）
+    pub urn_items: Vec<AdmPermUrnItemVo>,
     /// 排序值
     pub sort_order: i32,
     /// 备注

@@ -1237,6 +1237,7 @@ create table adm_perm_urn (
    perm_id              INT8                 not null,
    urn                  VARCHAR(100)         not null,
    enabled              BOOL                 not null default true,
+   manual_disabled      BOOL                 not null default false,
    remark               VARCHAR(50)          null,
    creater_id           INT8                 not null,
    create_ms            INT8                 not null,

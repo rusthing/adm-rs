@@ -18,6 +18,10 @@ pub struct AdmPermUrnDto {
     /// false 时不参与鉴权，历史数据保留
     #[db_default]
     pub enabled: bool,
+    /// 是否人工停用
+    /// true 时服务路由上报不得自动恢复 enabled，只能人工再启用
+    #[db_default]
+    pub manual_disabled: bool,
     /// 备注
     /// @len 0..=50
     pub remark: Option<String>,

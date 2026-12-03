@@ -140,6 +140,13 @@ export interface AdmMenuVo extends AuditFields {
   enabled: boolean;
 }
 
+export interface AdmPermUrnItem {
+  id: string;
+  urn: string;
+  enabled: boolean;
+  remark?: string;
+}
+
 export interface AdmPermVo extends AuditFields {
   id: string;
   groupId: string;
@@ -149,6 +156,8 @@ export interface AdmPermVo extends AuditFields {
   name: string;
   /** 一条权限可以挂多条 URN，URN 全局唯一（1:1 权限） */
   urns: string[];
+  /** URN 明细（含逐条启用状态），供编辑页渲染开关 */
+  urnItems: AdmPermUrnItem[];
   sortOrder: number;
   remark?: string;
   enabled: boolean;

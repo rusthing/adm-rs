@@ -7,6 +7,23 @@
 //! `wheel_rs::regex_utils` 的谓词做语义校验（能带校验位），`@unit` 只是单位说明。
 
 use robotech::macros::crud_dto;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// 单条 URN 的编辑输入：URN + 该条的启用状态。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmPermUrnInput {
+    /// URN，格式 `METHOD:路径`
+    pub urn: String,
+    /// 是否启用；停用后不参与鉴权，且只能人工再启用（服务上报不会覆盖）
+    #[serde(default = "urn_enabled_default")]
+    pub enabled: bool,
+}
+
+fn urn_enabled_default() -> bool {
+    true
+}
 
 #[crud_dto]
 pub struct AdmPermDto {
@@ -28,11 +45,12 @@ pub struct AdmPermDto {
     /// 同一分组内唯一（AK）
     /// @len 1..=50
     pub name: String,
-    /// URN 列表
+    /// URN 列表（含逐条启用状态）
     /// 一条权限可以挂多条 `METHOD:路径`，URN 全局唯一；新增/修改时按 URN 合并：
-    /// 已存在的保留 enabled/remark，新增的用默认值，不再提交的删除。必须至少一条。
+    /// 已存在的更新 enabled，新增的按传入 enabled 落库，不再提交的删除。必须至少一条。
+    /// 人工停用的 URN 只能人工再启用，服务路由上报不会把它恢复。
     #[req_only]
-    pub urns: Vec<String>,
+    pub urns: Vec<AdmPermUrnInput>,
     /// 排序值
     /// 同一分组内排序，越小越靠前；由服务端自动分配，前端不可提交
     /// @range 0..=9999

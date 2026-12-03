@@ -13,6 +13,9 @@ pub struct Model {
     #[sea_orm(unique_key = "ak_urn_adm_perm_urn")]
     pub urn: String,
     pub enabled: bool,
+    /// true 表示人工停用：服务路由上报不得自动恢复，只能人工再启用。
+    #[serde(default)]
+    pub manual_disabled: bool,
     pub remark: Option<String>,
     pub creater_id: i64,
     pub create_ms: i64,

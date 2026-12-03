@@ -16,6 +16,8 @@ pub struct AdmPermUrnVo {
     pub urn: String,
     /// 是否启用
     pub enabled: bool,
+    /// 是否人工停用
+    pub manual_disabled: bool,
     /// 备注
     /// @len 0..=50
     pub remark: Option<String>,

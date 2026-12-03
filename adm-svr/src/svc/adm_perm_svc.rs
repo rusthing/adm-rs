@@ -5,13 +5,16 @@
 //! 1. **排序值**：与其它平铺实体一致，新增取同分组 `max + 1`，修改忽略客户端值，
 //!    删除后同组后续记录前移；逻辑与 `#[sortable]` 生成的钩子保持一致；
 //! 2. **URN 子表**：`adm_perm_urn` 与权限一对多，URN 全局唯一（1:1 权限）。新增 /
-//!    修改时按 URN 合并：已存在的保留 `enabled`/`remark`，新增的用默认值，列表里没有的
-//!    删除；删除（单条与批量）时先清子表，避免外键 RESTRICT 把删除挡下。
+//!    修改时按 URN 合并：已有 URN 更新 `enabled`（人工停用标记随之落库），新增的按
+//!    传入状态落库，列表里没有的删除；删除（单条与批量）时先清子表，避免外键
+//!    RESTRICT 把删除挡下。人工停用的 URN 只能人工再启用，服务上报不会覆盖。
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use crate::dto::AdmPermUrnInput;
 use crate::svc::SORT_PERM;
+use crate::vo::AdmPermUrnItemVo;
 use robotech::dao::sort::{
     compact_flat_after_delete, compact_flat_gaps, flat_move_group, next_sort_order,
     SortGroupValue,
@@ -86,7 +89,9 @@ where
 {
     let operator = add_dto._current_user_id.value();
     let urns = add_dto.urns.unwrap_or_default();
-    one.urns = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    let items = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    one.urns = items.iter().map(|item| item.urn.clone()).collect();
+    one.urn_items = items;
     Ok(one)
 }
 
@@ -101,11 +106,15 @@ where
     C: ConnectionTrait + Sync,
 {
     let Some(urns) = modify_dto.urns else {
-        one.urns = load_urns(one.id.value() as i64, db).await?;
+        let items = load_urn_items(one.id.value() as i64, db).await?;
+        one.urns = items.iter().map(|item| item.urn.clone()).collect();
+        one.urn_items = items;
         return Ok(one);
     };
     let operator = modify_dto._current_user_id.value();
-    one.urns = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    let items = write_urns(one.id.value() as i64, &urns, operator, db).await?;
+    one.urns = items.iter().map(|item| item.urn.clone()).collect();
+    one.urn_items = items;
     Ok(one)
 }
 
@@ -202,12 +211,13 @@ fn invalid_urns(message: impl Into<String>) -> SvcError {
     SvcError::Validation(error)
 }
 
-/// 逐项校验并归一化 URN：去空白、去重、拒绝空值/超长/非 `METHOD:路径` 形态。
-fn normalize_urns(urns: &[String]) -> Result<Vec<String>, SvcError> {
+/// 逐项校验并归一化 URN：去空白、拒绝重复/空值/超长/非 `METHOD:路径` 形态。
+/// 返回 `(urn, enabled)`，enabled 来自表单上的逐条开关。
+fn normalize_urns(urns: &[AdmPermUrnInput]) -> Result<Vec<(String, bool)>, SvcError> {
     let mut normalized = Vec::new();
     let mut seen = HashSet::new();
-    for raw in urns {
-        let urn = raw.trim();
+    for item in urns {
+        let urn = item.urn.trim();
         if urn.is_empty() {
             continue;
         }
@@ -231,9 +241,10 @@ fn normalize_urns(urns: &[String]) -> Result<Vec<String>, SvcError> {
                 "URN 路径必须是以 / 开头且不含空白的模板：{urn}"
             )));
         }
-        if seen.insert(urn.to_string()) {
-            normalized.push(urn.to_string());
+        if !seen.insert(urn.to_string()) {
+            return Err(invalid_urns(format!("URN 重复：{urn}")));
         }
+        normalized.push((urn.to_string(), item.enabled));
     }
     if normalized.is_empty() {
         return Err(invalid_urns(
@@ -243,20 +254,20 @@ fn normalize_urns(urns: &[String]) -> Result<Vec<String>, SvcError> {
     Ok(normalized)
 }
 
-/// 按 URN 合并子表：已在列表里的保留原 `enabled`/`remark`，新增的用默认值，
-/// 列表里已经没有的删除。返回归一化后的 URN 列表。
+/// 按 URN 合并子表：已有 URN 更新 enabled（人工停用标记随 enabled 落库），
+/// 新增的按传入 enabled 落库，列表里已经没有的删除。返回 URN 明细。
 #[allow(clippy::result_large_err)]
 async fn write_urns<C>(
     perm_id: i64,
-    urns: &[String],
+    urns: &[AdmPermUrnInput],
     operator: u64,
     db: &C,
-) -> Result<Vec<String>, SvcError>
+) -> Result<Vec<AdmPermUrnItemVo>, SvcError>
 where
     C: ConnectionTrait + Sync,
 {
     let normalized = normalize_urns(urns)?;
-    let keep: HashSet<&str> = normalized.iter().map(String::as_str).collect();
+    let keep: HashSet<&str> = normalized.iter().map(|(urn, _)| urn.as_str()).collect();
 
     let existing = adm_perm_urn::Entity::find()
         .filter(adm_perm_urn::Column::PermId.eq(perm_id))
@@ -265,15 +276,16 @@ where
         .await
         .map_err(robotech::dao::DaoError::parse_db_err)?;
 
-    let mut kept = HashSet::new();
-    let mut stale_ids = Vec::new();
-    for row in existing {
-        if keep.contains(row.urn.as_str()) {
-            kept.insert(row.urn);
-        } else {
-            stale_ids.push(row.id);
-        }
-    }
+    let mut by_urn: HashMap<String, adm_perm_urn::Model> = existing
+        .into_iter()
+        .map(|row| (row.urn.clone(), row))
+        .collect();
+
+    let stale_ids: Vec<i64> = by_urn
+        .iter()
+        .filter(|(urn, _)| !keep.contains(urn.as_str()))
+        .map(|(_, row)| row.id)
+        .collect();
     if !stale_ids.is_empty() {
         adm_perm_urn::Entity::delete_many()
             .filter(adm_perm_urn::Column::Id.is_in(stale_ids))
@@ -283,34 +295,62 @@ where
     }
 
     let now = now_ms() as i64;
-    for urn in &normalized {
-        if kept.remove(urn) {
-            continue;
+    let mut items = Vec::with_capacity(normalized.len());
+    for (urn, enabled) in normalized {
+        if let Some(row) = by_urn.remove(&urn) {
+            let id = row.id;
+            let remark = row.remark.clone();
+            // enabled 由表单控制；manual_disabled 记录来源：人工停用只能人工恢复。
+            if row.enabled != enabled || row.manual_disabled != !enabled {
+                let mut active: adm_perm_urn::ActiveModel = row.into();
+                active.enabled = Set(enabled);
+                active.manual_disabled = Set(!enabled);
+                active.updater_id = Set(operator as i64);
+                active.update_ms = Set(now);
+                active
+                    .update(db)
+                    .await
+                    .map_err(robotech::dao::DaoError::parse_db_err)?;
+            }
+            items.push(AdmPermUrnItemVo {
+                id: (id as u64).into(),
+                urn,
+                enabled,
+                remark,
+            });
+        } else {
+            let id = idworker::next_id()
+                .map(|id| id as i64)
+                .map_err(|error| SvcError::Runtime(anyhow::anyhow!(error.to_string())))?;
+            adm_perm_urn::ActiveModel {
+                id: Set(id),
+                perm_id: Set(perm_id),
+                urn: Set(urn.clone()),
+                enabled: Set(enabled),
+                manual_disabled: Set(!enabled),
+                remark: Set(None),
+                creater_id: Set(operator as i64),
+                create_ms: Set(now),
+                updater_id: Set(operator as i64),
+                update_ms: Set(now),
+            }
+            .insert(db)
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+            items.push(AdmPermUrnItemVo {
+                id: (id as u64).into(),
+                urn,
+                enabled,
+                remark: None,
+            });
         }
-        let id = idworker::next_id()
-            .map(|id| id as i64)
-            .map_err(|error| SvcError::Runtime(anyhow::anyhow!(error.to_string())))?;
-        adm_perm_urn::ActiveModel {
-            id: Set(id),
-            perm_id: Set(perm_id),
-            urn: Set(urn.clone()),
-            enabled: Set(true),
-            remark: Set(None),
-            creater_id: Set(operator as i64),
-            create_ms: Set(now),
-            updater_id: Set(operator as i64),
-            update_ms: Set(now),
-        }
-        .insert(db)
-        .await
-        .map_err(robotech::dao::DaoError::parse_db_err)?;
     }
-    Ok(normalized)
+    Ok(items)
 }
 
-/// 读某个权限的 URN 列表（按主键顺序）。
+/// 读某个权限的 URN 明细（按主键顺序）。
 #[allow(clippy::result_large_err)]
-async fn load_urns<C>(perm_id: i64, db: &C) -> Result<Vec<String>, SvcError>
+async fn load_urn_items<C>(perm_id: i64, db: &C) -> Result<Vec<AdmPermUrnItemVo>, SvcError>
 where
     C: ConnectionTrait + Sync,
 {
@@ -321,8 +361,17 @@ where
         .await
         .map_err(robotech::dao::DaoError::parse_db_err)?
         .into_iter()
-        .map(|row| row.urn)
+        .map(urn_item_from_model)
         .collect())
+}
+
+fn urn_item_from_model(row: adm_perm_urn::Model) -> AdmPermUrnItemVo {
+    AdmPermUrnItemVo {
+        id: (row.id as u64).into(),
+        urn: row.urn,
+        enabled: row.enabled,
+        remark: row.remark,
+    }
 }
 
 impl AdmPermSvc {
@@ -342,8 +391,7 @@ impl AdmPermSvc {
             .iter()
             .map(|perm| perm.id.value() as i64)
             .collect();
-        let mut by_perm: std::collections::HashMap<i64, Vec<String>> =
-            std::collections::HashMap::new();
+        let mut by_perm: HashMap<i64, Vec<AdmPermUrnItemVo>> = HashMap::new();
         for row in adm_perm_urn::Entity::find()
             .filter(adm_perm_urn::Column::PermId.is_in(perm_ids))
             .order_by_asc(adm_perm_urn::Column::Id)
@@ -351,12 +399,12 @@ impl AdmPermSvc {
             .await
             .map_err(robotech::dao::DaoError::parse_db_err)?
         {
-            by_perm.entry(row.perm_id).or_default().push(row.urn);
+            by_perm.entry(row.perm_id).or_default().push(urn_item_from_model(row));
         }
         for perm in &mut perms {
-            perm.urns = by_perm
-                .remove(&(perm.id.value() as i64))
-                .unwrap_or_default();
+            let items = by_perm.remove(&(perm.id.value() as i64)).unwrap_or_default();
+            perm.urns = items.iter().map(|item| item.urn.clone()).collect();
+            perm.urn_items = items;
         }
         Ok(perms)
     }
@@ -553,19 +601,33 @@ where
 mod tests {
     use super::*;
 
-    fn raw(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| item.to_string()).collect()
+    fn raw(items: &[&str]) -> Vec<AdmPermUrnInput> {
+        items
+            .iter()
+            .map(|item| AdmPermUrnInput {
+                urn: item.to_string(),
+                enabled: true,
+            })
+            .collect()
     }
 
     #[test]
-    fn normalize_urns_trims_and_deduplicates() {
-        let urns = normalize_urns(&raw(&[
-            " GET:/adm/user ",
-            "GET:/adm/user",
-            "POST:/adm/user/save",
-        ]))
-        .unwrap();
-        assert_eq!(urns, vec!["GET:/adm/user", "POST:/adm/user/save"]);
+    fn normalize_urns_trims_and_keeps_enabled() {
+        let mut items = raw(&[" GET:/adm/user ", "POST:/adm/user/save"]);
+        items[1].enabled = false;
+        let urns = normalize_urns(&items).unwrap();
+        assert_eq!(
+            urns,
+            vec![
+                ("GET:/adm/user".to_string(), true),
+                ("POST:/adm/user/save".to_string(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_urns_rejects_duplicates() {
+        assert!(normalize_urns(&raw(&["GET:/adm/user", " GET:/adm/user "])).is_err());
     }
 
     #[test]

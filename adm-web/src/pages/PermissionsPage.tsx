@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { Switch } from "@/components/ui/primitives";
 import { treeGroupQuery } from "@/components/crud/scope";
 import type { AdmPermVo, FormValues } from "@/lib/types";
 import { usePermGroupOptions } from "@/lib/queries";
@@ -12,6 +13,34 @@ function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
   // 空串显式传 null：ModifyDto 的 Option<String> 用 Some(None) 表达清空
   return text ? text : null;
+}
+
+/** 从 URN 文本域解析出去重后的 URN 列表。 */
+function urnListOf(value: FormValues[string]): string[] {
+  return Array.from(
+    new Set(
+      String(value ?? "")
+        .split(/\r?\n/)
+        .map((urn) => urn.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+/** 解析逐 URN 开关状态；坏数据按空表处理，未出现的新 URN 默认启用。 */
+function urnTogglesOf(value: FormValues[string]): Record<string, boolean> {
+  if (typeof value !== "string" || !value.trim()) return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>)
+        .filter(([, enabled]) => typeof enabled === "boolean")
+        .map(([urn, enabled]) => [urn, Boolean(enabled)]),
+    );
+  } catch {
+    return {};
+  }
 }
 
 export function PermissionsPage() {
@@ -153,35 +182,81 @@ export function PermissionsPage() {
       type: "textarea",
       required: true,
       placeholder: "一行一个，如：\nGET:/adm/user/page\nGET:/adm/user/{id}",
-      hint: "一条权限可以挂多条 URN，URN 全局唯一；表单提交时按 URN 合并，已有 URN 的启用状态和备注保留。",
+      hint: "一条权限可以挂多条 URN，URN 全局唯一；表单提交时按 URN 合并，不再提交的会删除。",
+    },
+    {
+      name: "urnToggles",
+      label: "URN 启用状态",
+      hint: "逐条控制是否为该 URN 授权。人工停用的 URN 只能在这里重新启用，服务上报路由不会自动恢复；停用后网关按未注册拒绝，可在管理面查询停用状态。",
+      render: (value, onChange, values) => {
+        const urns = urnListOf(values.urns);
+        const toggles = urnTogglesOf(value);
+        if (urns.length === 0) {
+          return (
+            <p className="text-[12px] text-ink-soft">
+              先在上方填写 URN 列表，再逐条设置启用状态。
+            </p>
+          );
+        }
+        return (
+          <div className="space-y-2 rounded-md border border-line bg-surface px-3 py-2">
+            {urns.map((urn) => {
+              const enabled = toggles[urn] !== false;
+              return (
+                <div key={urn} className="flex items-center justify-between gap-3">
+                  <code
+                    className="truncate font-mono text-[11.5px] text-accent-strong"
+                    title={urn}
+                  >
+                    {urn}
+                  </code>
+                  <Switch
+                    checked={enabled}
+                    onChange={(next) =>
+                      onChange(JSON.stringify({ ...toggles, [urn]: next }))
+                    }
+                    label={enabled ? "启用" : "停用"}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        );
+      },
     },
     { name: "remark", label: "备注", type: "textarea" },
   ];
 
-  const toForm = (row: AdmPermVo): FormValues => ({
-    groupId: row.groupId,
-    name: row.name,
-    subject: row.subject,
-    opTypeCode: row.opTypeCode,
-    urns: row.urns.join("\n"),
-    remark: row.remark ?? "",
-  });
+  const toForm = (row: AdmPermVo): FormValues => {
+    const toggleEntries =
+      row.urnItems?.length > 0
+        ? row.urnItems.map((item) => [item.urn, item.enabled] as const)
+        : row.urns.map((urn) => [urn, true] as const);
+    return {
+      groupId: row.groupId,
+      name: row.name,
+      subject: row.subject,
+      opTypeCode: row.opTypeCode,
+      urns: row.urns.join("\n"),
+      urnToggles: JSON.stringify(Object.fromEntries(toggleEntries)),
+      remark: row.remark ?? "",
+    };
+  };
 
-  const toPayload = (values: FormValues) => ({
-    groupId: values.groupId,
-    name: String(values.name ?? "").trim(),
-    subject: String(values.subject ?? "").trim(),
-    opTypeCode: String(values.opTypeCode ?? "").trim(),
-    urns: Array.from(
-      new Set(
-        String(values.urns ?? "")
-          .split(/\r?\n/)
-          .map((urn) => urn.trim())
-          .filter(Boolean),
-      ),
-    ),
-    remark: optionalText(values.remark),
-  });
+  const toPayload = (values: FormValues) => {
+    const toggles = urnTogglesOf(values.urnToggles);
+    return {
+      groupId: values.groupId,
+      name: String(values.name ?? "").trim(),
+      subject: String(values.subject ?? "").trim(),
+      opTypeCode: String(values.opTypeCode ?? "").trim(),
+      urns: urnListOf(values.urns).map((urn) => ({
+        urn,
+        enabled: toggles[urn] !== false,
+      })),
+      remark: optionalText(values.remark),
+    };
+  };
 
   return (
     <CrudPage<AdmPermVo>
