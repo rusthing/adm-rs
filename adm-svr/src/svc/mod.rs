@@ -32,8 +32,7 @@ mod adm_sort_svc;
 mod adm_tree_delete_svc;
 mod adm_user_svc;
 mod adm_widget_data_svc;
-
-pub use adm_app_svc::*;
+pub mod perm_group_catalog;pub use adm_app_svc::*;
 pub use adm_auth_svc::*;
 pub use adm_authz::*;
 pub use adm_dashboard_svc::*;
@@ -67,3 +66,4 @@ pub use adm_sort_svc::*;
 pub use adm_tree_delete_svc::*;
 pub use adm_user_svc::*;
 pub use adm_widget_data_svc::*;
+pub use perm_group_catalog::*;

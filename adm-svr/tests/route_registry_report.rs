@@ -8,8 +8,8 @@ use adm_svr::mo::{adm_perm, adm_perm_group, adm_perm_urn};
 use adm_svr::svc::{AdmRouteRegistrySvc, RouteReportDto, RouteTemplateDto};
 use idworker::IdWorkerConfig;
 use sea_orm::{
-    ActiveModelTrait, ConnectionTrait, Database, DatabaseConnection, EntityTrait, Set,
-    TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, Database, DatabaseConnection, EntityTrait,
+    QueryFilter, Set, TransactionTrait,
 };
 
 async fn connect() -> Option<DatabaseConnection> {
@@ -118,6 +118,7 @@ fn route(method: &str, template: &str, group: &str) -> RouteTemplateDto {
         }
         .to_string(),
         group: group.to_string(),
+        module: String::new(),
     }
 }
 
@@ -134,43 +135,115 @@ fn ensure_id_worker() {
 }
 
 #[tokio::test]
-async fn 分组路径逐级创建且同名复用() {
+async fn 分组路径命中代码目录且同名复用() {
     let Some(db) = connect().await else { return };
     ensure_id_worker();
     let tx = db.begin().await.unwrap();
     setup(&tx).await;
 
     let routes = vec![
-        route("GET", "/svc/a/list", "外部服务路由/测试/资源A"),
-        route("GET", "/svc/b/list", "外部服务路由/测试/资源B"),
-        route("GET", "/svc/c/list", "外部服务路由/测试/资源A"),
+        route("GET", "/svc/a/list", "外部服务路由/任务计划"),
+        route("GET", "/svc/b/list", "外部服务路由/任务记录"),
+        route("GET", "/svc/c/list", "外部服务路由/任务计划"),
     ];
     AdmRouteRegistrySvc::report_in_tx(&tx, dto(routes))
         .await
         .expect("上报应成功");
 
     let groups = adm_perm_group::Entity::find().all(&tx).await.unwrap();
-    for name in ["外部服务路由", "测试", "资源A", "资源B"] {
+    for name in ["外部服务路由", "任务计划", "任务记录"] {
         assert_eq!(
             groups.iter().filter(|group| group.name == name).count(),
             1,
-            "分组 {name} 应当只创建一次"
+            "目录分组 {name} 应当只创建一次"
         );
     }
-    let test_group = groups.iter().find(|group| group.name == "测试").unwrap();
-    for name in ["资源A", "资源B"] {
-        let leaf = groups.iter().find(|group| group.name == name).unwrap();
-        assert!(
-            leaf.tree_code.starts_with(&test_group.tree_code),
-            "资源 {name} 应挂在「测试」下面"
-        );
-    }
+    assert_eq!(
+        groups.iter().filter(|group| group.name == "查询").count(),
+        2,
+        "两个主体各有一个四级查询分组"
+    );
+    let subject = groups
+        .iter()
+        .find(|group| group.name == "任务计划")
+        .unwrap();
+    assert_eq!(subject.tree_code.len(), 9, "任务计划应是三级主体分组");
+    assert!(
+        groups.iter().any(|group| group.name == "查询"
+            && group.tree_code.starts_with(&subject.tree_code)
+            && group.tree_code.len() == 12),
+        "权限点应挂到主体下的四级操作分组"
+    );
 
     let perms = adm_perm::Entity::find().all(&tx).await.unwrap();
-    let leaf_a = groups.iter().find(|group| group.name == "资源A").unwrap();
+    let leaf = groups
+        .iter()
+        .find(|group| group.name == "查询" && group.tree_code.starts_with(&subject.tree_code))
+        .unwrap();
     assert!(
-        perms.iter().any(|perm| perm.group_id == leaf_a.id),
-        "权限点应挂到叶子分组"
+        perms.iter().any(|perm| perm.group_id == leaf.id),
+        "权限点应挂到目录里的四级分组"
+    );
+
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn 目录外分组整份拒绝() {
+    let Some(db) = connect().await else { return };
+    ensure_id_worker();
+    let tx = db.begin().await.unwrap();
+    setup(&tx).await;
+
+    let routes = vec![route("GET", "/svc/a/list", "外部服务路由/自造分组")];
+    let error = AdmRouteRegistrySvc::report_in_tx(&tx, dto(routes))
+        .await
+        .expect_err("目录外分组必须拒绝");
+    assert!(
+        error.to_string().contains("不在代码定义的权限分组目录中"),
+        "错误应说明分组不在目录内：{error}"
+    );
+    assert_eq!(
+        adm_perm_group::Entity::find().all(&tx).await.unwrap().len(),
+        1,
+        "被拒绝的上报不得创建任何分组"
+    );
+
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+async fn 目录初始化幂等且覆盖历史分组() {
+    let Some(db) = connect().await else { return };
+    ensure_id_worker();
+    let tx = db.begin().await.unwrap();
+    setup(&tx).await;
+    // 模拟「只跑建表迁移、没有任何分组种子」的空库。
+    tx.execute_unprepared("DELETE FROM adm_perm_group")
+        .await
+        .unwrap();
+
+    use adm_svr::svc::perm_group_catalog::{all_groups, ensure_all_groups_in_tx};
+    let now = 1i64;
+    ensure_all_groups_in_tx(&tx, now).await.expect("首次初始化");
+    let once = adm_perm_group::Entity::find().all(&tx).await.unwrap().len();
+    assert_eq!(once, all_groups().len(), "目录里的每个分组都应落库一次");
+    assert!(adm_perm_group::Entity::find_by_id(1i64).one(&tx).await.unwrap().is_some());
+    assert!(
+        adm_perm_group::Entity::find()
+            .filter(adm_perm_group::Column::TreeCode.eq("001007"))
+            .one(&tx)
+            .await
+            .unwrap()
+            .is_some(),
+        "外部服务路由根分组应由代码创建"
+    );
+
+    ensure_all_groups_in_tx(&tx, now).await.expect("再次初始化");
+    assert_eq!(
+        adm_perm_group::Entity::find().all(&tx).await.unwrap().len(),
+        once,
+        "重复初始化不得增组"
     );
 
     tx.rollback().await.unwrap();
@@ -184,8 +257,8 @@ async fn 重复上报幂等() {
     setup(&tx).await;
 
     let routes = vec![
-        route("GET", "/svc/a/list", "外部服务路由/测试/资源A"),
-        route("POST", "/svc/a", "外部服务路由/测试/资源A"),
+        route("GET", "/svc/a/list", "外部服务路由/任务计划"),
+        route("POST", "/svc/a", "外部服务路由/任务计划"),
     ];
     let first = AdmRouteRegistrySvc::report_in_tx(&tx, dto(routes.clone()))
         .await
@@ -226,7 +299,7 @@ async fn 人工改动的名称分组与启用状态不被覆盖() {
     let tx = db.begin().await.unwrap();
     setup(&tx).await;
 
-    let routes = vec![route("GET", "/svc/a/list", "外部服务路由/测试/资源A")];
+    let routes = vec![route("GET", "/svc/a/list", "外部服务路由/任务计划")];
     AdmRouteRegistrySvc::report_in_tx(&tx, dto(routes.clone()))
         .await
         .expect("首次上报");

@@ -8,7 +8,8 @@
 //! * 上报即启用：新路由（同一 `svc + method + 路径形状` 没出现过）直接创建
 //!   `enabled = true` 的完整权限点，名称/主体/操作类型/分组路径全部来自上报
 //!   元数据（由服务路由宏在编译期生成），不建占位权限点。
-//! * 权限点按上报的分组全路径逐级查找或创建分组，挂到叶子分组；已有分组复用。
+//! * 权限点按上报的分组路径挂到代码定义的权限分组目录；只允许目录内分组，
+//!   `group` 为空时按模块路径查默认分组，查不到整份拒绝，不建目录外分组。
 //! * 元数据缺失或不合法 → 整份上报失败并明确报错，不静默降级。
 //! * adm 自身也通过 [`AdmRouteRegistrySvc::setup_self_report`] 上报宏元数据，
 //!   走内部函数而非 HTTP 自我调用；失败只留错误日志，不影响启动。
@@ -22,8 +23,10 @@
 //! 判定在网关执行，本模块只负责事实与快照；服务内不新增任何权限判断。
 
 use crate::mo::{
-    adm_perm, adm_perm_group, adm_perm_urn, adm_role, adm_role_perm, adm_role_user,
-    adm_route_registry,
+    adm_perm, adm_perm_urn, adm_role, adm_role_perm, adm_role_user, adm_route_registry,
+};
+use crate::svc::perm_group_catalog::{
+    ensure_catalog_groups, ensure_leaf_group_in_tx, group_for_module, resolve_leaf,
 };
 use robotech::dao::{begin_transaction, commit_transaction, DaoError};
 use robotech::db::get_db_conn;
@@ -70,9 +73,6 @@ const LEGACY_PLACEHOLDER_REMARK: &str = "占位权限点";
 /// 老版本占位权限点的名称前缀。
 const LEGACY_PLACEHOLDER_NAME_PREFIX: &str = "待命名";
 
-/// 权限分组的根（平台管理）；上报的分组路径从这里开始逐级解析。
-const PERM_GROUP_ROOT_CODE: &str = "001";
-
 /// 分组路径最多 9 段：`tree_code` 每级 3 位、总长 30，根占 3 位。
 const PERM_GROUP_MAX_SEGMENTS: usize = 9;
 
@@ -108,8 +108,12 @@ pub struct RouteTemplateDto {
     pub op_type: String,
     /// 权限点归属分组的全路径，由服务路由宏生成。
     ///
-    /// 正式分隔符是 `/`；宏缺省给出的模块路径用 `::` 分隔，这里一并接受。
+    /// 正式分隔符是 `/`。为空时按 [`module`](Self::module) 查代码定义的
+    /// 分组目录；仍查不到则整份上报拒绝，不会回落到模块路径技术名。
     pub group: String,
+    /// 路由定义所在模块（`module_path!()`），仅在 `group` 为空时用于查默认分组。
+    #[serde(default)]
+    pub module: String,
 }
 
 /// 校验并归一化后的一条上报路由
@@ -408,6 +412,14 @@ impl AdmRouteRegistrySvc {
     /// 不影响启动。
     pub fn setup_self_report() {
         tokio::spawn(async move {
+            // 先把代码定义的分组目录补齐（历史种子 + 外部服务），再按目录对账。
+            // 新库没有分组种子时也能长出完整的树；重复执行不增组。
+            if let Err(error) = ensure_catalog_groups().await {
+                tracing::error!(
+                    %error,
+                    "权限分组目录初始化失败；本次路由上报可能因分组缺失被拒"
+                );
+            }
             let metas = robotech::web::collect_route_metas();
             if metas.is_empty() {
                 tracing::error!(
@@ -428,6 +440,7 @@ impl AdmRouteRegistrySvc {
                         subject: meta.subject.to_string(),
                         op_type: meta.op_type.to_string(),
                         group: meta.group.to_string(),
+                        module: meta.module.to_string(),
                     })
                     .collect(),
             };
@@ -778,7 +791,8 @@ impl AdmRouteRegistrySvc {
         route: &NormalizedRoute,
         now: i64,
     ) -> Result<i64, SvcError> {
-        let leaf_group_id = Self::ensure_group_path(tx, &route.group, now).await?;
+        let leaf_group_id =
+            Self::ensure_group_path(tx, &route.group, &route.op_type, now).await?;
         if let Some(existing) = Self::find_perm(tx, route, leaf_group_id).await? {
             return Ok(existing.id);
         }
@@ -818,86 +832,24 @@ impl AdmRouteRegistrySvc {
             .map_err(DaoError::parse_db_err)?)
     }
 
-    /// 按上报的分组全路径逐级查找或创建分组，返回叶子分组 ID。
+    /// 按上报的分组路径解析到代码定义的分组目录，返回叶子分组 ID。
     ///
-    /// 路径从权限根（`001` 平台管理）下开始；同名分组直接复用，不重复创建。
+    /// 只允许目录里登记的分组：路径不在目录中直接报错，不会再按名称
+    /// 逐级新建。历史种子分组按 `tree_code` 复用原 id。
     #[allow(clippy::result_large_err)]
     async fn ensure_group_path(
         tx: &sea_orm::DatabaseTransaction,
         path: &[String],
+        op_type: &str,
         now: i64,
     ) -> Result<i64, SvcError> {
-        let root = adm_perm_group::Entity::find()
-            .filter(adm_perm_group::Column::TreeCode.eq(PERM_GROUP_ROOT_CODE))
-            .one(tx)
-            .await
-            .map_err(DaoError::parse_db_err)?
-            .ok_or_else(|| {
-                SvcError::NotFound(format!(
-                    "权限根分组 {PERM_GROUP_ROOT_CODE} 不存在，无法创建分组路径 {}",
-                    path.join("/")
-                ))
-            })?;
-        let mut parent_code = root.tree_code;
-        let mut leaf_id = root.id;
-        for name in path {
-            let (id, code) = Self::ensure_group(tx, &parent_code, name, name, now).await?;
-            parent_code = code;
-            leaf_id = id;
-        }
-        Ok(leaf_id)
-    }
-
-    /// # 找或建权限分组
-    ///
-    /// 返回 `(分组 ID, tree_code)`。`tree_code` 每次三级，父编码后追加三位序号；
-    /// 与种子里的分组树同构，运行时新建不依赖预置迁移。
-    #[allow(clippy::result_large_err)]
-    async fn ensure_group(
-        tx: &sea_orm::DatabaseTransaction,
-        parent_code: &str,
-        name: &str,
-        remark: &str,
-        now: i64,
-    ) -> Result<(i64, String), SvcError> {
-        let groups = adm_perm_group::Entity::find()
-            .filter(adm_perm_group::Column::TreeCode.like(format!("{parent_code}%")))
-            .all(tx)
-            .await
-            .map_err(DaoError::parse_db_err)?;
-        let depth = parent_code.len() + 3;
-        if let Some(group) = groups
-            .iter()
-            .find(|group| group.tree_code.len() == depth && group.name == name)
-        {
-            return Ok((group.id, group.tree_code.clone()));
-        }
-        let max_suffix = groups
-            .iter()
-            .filter(|group| group.tree_code.len() == depth)
-            .filter_map(|group| group.tree_code[parent_code.len()..].parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        if max_suffix >= 999 {
-            return Err(SvcError::NotFound(format!(
-                "权限分组 {parent_code} 下的子分组已用尽"
-            )));
-        }
-        let tree_code = format!("{parent_code}{:03}", max_suffix + 1);
-        let id = Self::next_id()?;
-        let active = adm_perm_group::ActiveModel {
-            id: Set(id),
-            tree_code: Set(tree_code.clone()),
-            name: Set(name.to_string()),
-            remark: Set(Some(remark.to_string())),
-            enabled: Set(true),
-            creater_id: Set(0),
-            create_ms: Set(now),
-            updater_id: Set(0),
-            update_ms: Set(now),
-        };
-        active.insert(tx).await.map_err(DaoError::parse_db_err)?;
-        Ok((id, tree_code))
+        let leaf = resolve_leaf(path, op_type).ok_or_else(|| {
+            SvcError::NotFound(format!(
+                "分组路径 {} 不在代码定义的权限分组目录中（操作类型 {op_type}）；整份上报已拒绝",
+                path.join("/")
+            ))
+        })?;
+        ensure_leaf_group_in_tx(tx, leaf, now).await
     }
 
     fn next_id() -> Result<i64, SvcError> {
@@ -952,10 +904,10 @@ pub fn route_shape(template: &str) -> String {
         .join("/")
 }
 
-/// 解析并校验分组全路径。
+/// 解析并校验分组路径。
 ///
-/// 正式分隔符是 `/`；路由宏缺省给出的模块路径用 `::`，这里一并接受。
-/// 返回逐级分组名（已确认非空、长度与层级合法），供 adm 逐级查找/创建。
+/// 正式分隔符是 `/`；兼容旧上报里 `::` 分隔的模块路径写法，但语义上仍要求
+/// 解析结果命中代码定义的分组目录。返回逐级分组名，供目录解析使用。
 fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
     let normalized = raw.trim().replace("::", "/");
     if normalized.is_empty() {
@@ -1036,7 +988,23 @@ fn normalize_report_route(route: &RouteTemplateDto) -> Result<NormalizedRoute, S
             "路由 {method}:{template} 的操作类型 {op_type:?} 不在允许集合 {ROUTE_OP_TYPES:?} 内；整份上报已拒绝"
         )));
     }
-    let group = parse_group_path(&route.group)?;
+    let group = if route.group.trim().is_empty() {
+        let module = route.module.trim();
+        if module.is_empty() {
+            return Err(SvcError::NotFound(format!(
+                "路由 {method}:{template} 未声明 group，也没有 module 可用于查默认分组；整份上报已拒绝"
+            )));
+        }
+        let mapped = group_for_module(module).ok_or_else(|| {
+            SvcError::NotFound(format!(
+                "路由 {method}:{template} 的模块 {module} 未配置默认权限分组；\
+                 请显式声明 group，整份上报已拒绝"
+            ))
+        })?;
+        parse_group_path(mapped)?
+    } else {
+        parse_group_path(&route.group)?
+    };
 
     Ok(NormalizedRoute {
         method,
@@ -1172,12 +1140,39 @@ mod tests {
             subject: "任务计划".to_string(),
             op_type: "query".to_string(),
             group: "外部服务路由/任务调度/任务计划".to_string(),
+            module: String::new(),
         };
         let route = normalize_report_route(&ok).expect("合法元数据应通过");
         assert_eq!(route.method, "GET");
         assert_eq!(route.subject, "任务计划");
         assert_eq!(route.op_type, "query");
         assert_eq!(route.group, vec!["外部服务路由", "任务调度", "任务计划"]);
+
+        // 空 group 时按 module 查默认分组；未配置映射的模块必须整份拒绝。
+        let by_module = RouteTemplateDto {
+            group: String::new(),
+            module: "jobx_svr::web::router::jobx_job_router".to_string(),
+            ..ok.clone()
+        };
+        assert_eq!(
+            normalize_report_route(&by_module).expect("已映射模块应通过").group,
+            vec!["外部服务路由", "任务计划"]
+        );
+        let unmapped = RouteTemplateDto {
+            group: String::new(),
+            module: "some::unknown::module".to_string(),
+            ..ok.clone()
+        };
+        assert!(
+            normalize_report_route(&unmapped).is_err(),
+            "未映射模块不得回落技术名，必须整份拒绝"
+        );
+        let no_module = RouteTemplateDto {
+            group: String::new(),
+            module: String::new(),
+            ..ok.clone()
+        };
+        assert!(normalize_report_route(&no_module).is_err());
 
         for broken in [
             RouteTemplateDto { name: String::new(), ..ok.clone() },

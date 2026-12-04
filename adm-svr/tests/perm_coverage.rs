@@ -1,7 +1,7 @@
 //! # 权限点覆盖率硬门禁
 //!
 //! 新结构：`adm_perm` 是「主体 + 操作」的权限点（124 条），HTTP 路径在
-//! `adm_perm_urn` 子表（649 条，一条权限可挂多条 URN，URN 全局唯一）。
+//! `adm_perm_urn` 子表（650 条，一条权限可挂多条 URN，URN 全局唯一）。
 //! 路由表由 [`macro_route_templates`] 从 `src/lib.rs` 的宏定义现场解析，再叠加
 //! `src/web/router` 的手写路由；URN 集合从 `20261202140000_restructure-adm-perm.sql`
 //! 的 `tmp_adm_perm_map` 读取，两边**严格双向相等**。
@@ -436,6 +436,17 @@ fn apply_perm_group_updates(groups: &mut [PermGroup]) {
             }
         }
     }
+
+    // `20261130120000_move-audit-before-settings.sql` 用多行 `SET tree_code =
+    // '001099' || substr(...)` 做三段式交换，上面的逐行解析覆盖不到；这里按
+    // 最终语义交换「审计日志」与「系统配置」两棵子树的前缀。
+    for group in groups.iter_mut() {
+        if let Some(rest) = group.tree_code.strip_prefix("001004") {
+            group.tree_code = format!("001005{rest}");
+        } else if let Some(rest) = group.tree_code.strip_prefix("001005") {
+            group.tree_code = format!("001004{rest}");
+        }
+    }
 }
 
 /// 新结构的 124 条权限（`insert into adm_perm (...) values`）。
@@ -456,7 +467,7 @@ fn perms() -> Vec<Perm> {
     .collect()
 }
 
-/// 649 条 URN：迁移里的旧 URN → 新权限映射。
+/// 650 条 URN：迁移里的旧 URN → 新权限映射。
 fn perm_urns() -> Vec<PermUrn> {
     parse_values_block(
         &restructure_sql(),
@@ -558,7 +569,7 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    assert_eq!(urns.len(), 649, "URN 数量应为 649");
+    assert_eq!(urns.len(), 650, "URN 数量应为 650");
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns
@@ -589,6 +600,26 @@ fn every_route_has_exact_permission_point() {
         "以下 URN 不是真实接口（含认证豁免）：\n{}",
         phantom.join("\n")
     );
+}
+
+/// # 代码目录覆盖全部历史种子分组
+///
+/// 分组改由代码定义后，重建库不允许少组：迁移里出现过的每个分组都必须能在
+/// `perm_group_catalog` 里按 `tree_code` 找到，且 id / 名称一致。
+#[test]
+fn code_catalog_covers_every_seed_group() {
+    use adm_svr::svc::perm_group_catalog::find_by_tree_code;
+
+    for group in perm_groups() {
+        let def = find_by_tree_code(&group.tree_code)
+            .unwrap_or_else(|| panic!("代码目录缺少历史分组 {}（{}）", group.tree_code, group.name));
+        assert_eq!(def.id, group.id, "分组 {} 的 id 与种子不一致", group.tree_code);
+        assert_eq!(
+            def.name, group.name,
+            "分组 {} 的名称与种子不一致",
+            group.tree_code
+        );
+    }
 }
 
 /// # 权限分组树形状
@@ -638,8 +669,9 @@ fn permission_group_tree_is_expected() {
             "系统配置",
             "审计日志",
             "基础字典",
+            "外部服务路由",
         ]),
-        "五个二级分组名称不符"
+        "六个二级分组名称不符"
     );
 
     for subject in groups.iter().filter(|g| g.tree_code.len() == 9) {
@@ -763,8 +795,14 @@ fn permission_rows_follow_contract() {
     }
 
     // 每个操作类型分组都必须至少挂一个权限点。
+    // 外部服务路由分组（001007）由服务上报在运行时建权限点，迁移种子里没有
+    // 对应的权限行，这里不参与「种子权限覆盖率」校验。
     let perm_group_ids: BTreeSet<i64> = seed_perms.iter().map(|p| p.group_id).collect();
-    for group in groups.iter().filter(|g| g.tree_code.len() == 12) {
+    for group in groups
+        .iter()
+        .filter(|g| g.tree_code.len() == 12)
+        .filter(|g| !g.tree_code.starts_with("001007"))
+    {
         assert!(
             perm_group_ids.contains(&group.id),
             "四级分组 {}（{}）没有挂任何权限点",
