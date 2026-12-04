@@ -8,7 +8,10 @@ use robotech::macros::router;
 /// 登录与公钥不校验令牌；`logout` / `me` / `change-password` / `verify-password` /
 /// `verify-audit-password` 在处理器内自行校验身份（`X-User-Id` 或令牌），所以这棵
 /// 路由树不挂统一鉴权中间件。
-#[router(routes [
+#[router(
+    subject = "认证",
+    group = "外部服务路由/认证",
+    routes [
     ("/adm/auth/login", post(login)),
     ("/adm/auth/logout", post(logout)),
     ("/adm/auth/public-key", get(public_key)),
@@ -16,5 +19,6 @@ use robotech::macros::router;
     ("/adm/auth/change-password", post(change_password)),
     ("/adm/auth/verify-password", post(verify_password)),
     ("/adm/auth/verify-audit-password", post(verify_audit_password)),
-])]
+    ]
+)]
 struct AdmAuthRouter;

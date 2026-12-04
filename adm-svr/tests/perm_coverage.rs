@@ -547,7 +547,7 @@ fn every_route_has_exact_permission_point() {
         ("POST", "/adm/auth/logout"),
         ("POST", "/adm/auth/verify-audit-password"),
         ("POST", "/adm/auth/verify-password"),
-        ("GET", "/adm/route-registry/snapshot"),
+        ("GET", "/adm/route-registry/inspect"),
         ("POST", "/adm/route-registry/report"),
     ]
     .into_iter()

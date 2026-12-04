@@ -6,9 +6,12 @@
 //! ## 规则
 //!
 //! * 上报即启用：新路由（同一 `svc + method + 路径形状` 没出现过）直接创建
-//!   `enabled = true` 的完整权限点，名称/主体/操作类型全部来自上报元数据
-//!   （由服务路由宏在编译期生成），不建占位权限点。
+//!   `enabled = true` 的完整权限点，名称/主体/操作类型/分组路径全部来自上报
+//!   元数据（由服务路由宏在编译期生成），不建占位权限点。
+//! * 权限点按上报的分组全路径逐级查找或创建分组，挂到叶子分组；已有分组复用。
 //! * 元数据缺失或不合法 → 整份上报失败并明确报错，不静默降级。
+//! * adm 自身也通过 [`AdmRouteRegistrySvc::setup_self_report`] 上报宏元数据，
+//!   走内部函数而非 HTTP 自我调用；失败只留错误日志，不影响启动。
 //! * 历史占位权限点（老版本上报建出来的 `enabled = false` + 「待命名」）不再沿用：
 //!   下一次上报会把对应 URN 改挂到按上报元数据找到/新建的正式权限点，
 //!   占位权限点自身保持停用、不再挡路；人工停用的权限点不在此列。
@@ -67,6 +70,15 @@ const LEGACY_PLACEHOLDER_REMARK: &str = "占位权限点";
 /// 老版本占位权限点的名称前缀。
 const LEGACY_PLACEHOLDER_NAME_PREFIX: &str = "待命名";
 
+/// 权限分组的根（平台管理）；上报的分组路径从这里开始逐级解析。
+const PERM_GROUP_ROOT_CODE: &str = "001";
+
+/// 分组路径最多 9 段：`tree_code` 每级 3 位、总长 30，根占 3 位。
+const PERM_GROUP_MAX_SEGMENTS: usize = 9;
+
+/// adm 自身上报使用的服务编码。
+const ADM_SVC_CODE: &str = "adm-svr";
+
 /// # 路由上报请求
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +106,10 @@ pub struct RouteTemplateDto {
     pub subject: String,
     /// 操作类型 code（query/add/modify/del/sync ...），由服务路由宏生成
     pub op_type: String,
+    /// 权限点归属分组的全路径，由服务路由宏生成。
+    ///
+    /// 正式分隔符是 `/`；宏缺省给出的模块路径用 `::` 分隔，这里一并接受。
+    pub group: String,
 }
 
 /// 校验并归一化后的一条上报路由
@@ -104,6 +120,8 @@ struct NormalizedRoute {
     name: String,
     subject: String,
     op_type: String,
+    /// 归一化后的分组路径（`/` 分隔，逐级名称）
+    group: Vec<String>,
 }
 
 /// # 对账结果
@@ -233,12 +251,30 @@ pub struct RouteInspectResult {
 pub struct AdmRouteRegistrySvc;
 
 impl AdmRouteRegistrySvc {
-    /// # 上报并对账
+    /// # 上报并对账（进程内入口）
     ///
-    /// 一个服务一次上报完整清单；只有本次清单里的路由会被刷新 `last_seen`，
-    /// 其余同 `svc_code` 的旧记录标 `stale`。
+    /// 负责事务边界与网关推送；真正的对账逻辑在 [`Self::report_in_tx`]。
     #[allow(clippy::result_large_err)]
     pub async fn report(dto: RouteReportDto) -> Result<RouteReportResult, SvcError> {
+        let db = get_db_conn()?;
+        let tx = begin_transaction(db.as_ref()).await?;
+        let result = Self::report_in_tx(&tx, dto).await?;
+        commit_transaction(tx).await?;
+        // 推送触发：本次对账可能改了路由/URN，通知网关立即重载；失败靠轮询兜底。
+        crate::utils::publish_authz_snapshot("路由清单对账");
+        Ok(result)
+    }
+
+    /// # 上报并对账（事务内）
+    ///
+    /// 一个服务一次上报完整清单；只有本次清单里的路由会被刷新 `last_seen`，
+    /// 其余同 `svc_code` 的旧记录标 `stale`。同一份清单重复上报结果一致。
+    #[allow(clippy::result_large_err)]
+    #[doc(hidden)]
+    pub async fn report_in_tx(
+        tx: &sea_orm::DatabaseTransaction,
+        dto: RouteReportDto,
+    ) -> Result<RouteReportResult, SvcError> {
         let svc_code = dto.svc_code.trim();
         if svc_code.is_empty() || svc_code.chars().count() > 50 {
             return Err(SvcError::NotFound("svcCode 不能为空且不超过 50 字符".to_string()));
@@ -256,14 +292,12 @@ impl AdmRouteRegistrySvc {
             routes.push(normalized);
         }
 
-        let db = get_db_conn()?;
-        let tx = begin_transaction(db.as_ref()).await?;
         let now = now_ms() as i64;
         let version_hash = truncate(&dto.version_hash, 64);
 
         let existing = adm_route_registry::Entity::find()
             .filter(adm_route_registry::Column::SvcCode.eq(svc_code))
-            .all(&tx)
+            .all(tx)
             .await
             .map_err(DaoError::parse_db_err)?;
         let mut by_shape: HashMap<(String, String), adm_route_registry::Model> = existing
@@ -290,7 +324,7 @@ impl AdmRouteRegistrySvc {
                         active.reported_template = Set(None);
                         // 存量数据可能还挂在历史占位权限点上：重放一次解析，
                         // 把 URN 和路由改挂到上报元数据对应的正式权限点。
-                        let perm_id = Self::ensure_perm(&tx, svc_code, route, now).await?;
+                        let perm_id = Self::ensure_perm(tx, route, now).await?;
                         active.perm_id = Set(Some(perm_id));
                         unchanged += 1;
                     } else {
@@ -299,10 +333,10 @@ impl AdmRouteRegistrySvc {
                         active.reported_template = Set(Some(route.template.clone()));
                         pending_confirm += 1;
                     }
-                    active.update(&tx).await.map_err(DaoError::parse_db_err)?;
+                    active.update(tx).await.map_err(DaoError::parse_db_err)?;
                 }
                 None => {
-                    let perm_id = Self::ensure_perm(&tx, svc_code, route, now).await?;
+                    let perm_id = Self::ensure_perm(tx, route, now).await?;
                     let id = Self::next_id()?;
                     let active = adm_route_registry::ActiveModel {
                         id: Set(id),
@@ -321,7 +355,7 @@ impl AdmRouteRegistrySvc {
                         updater_id: Set(0),
                         update_ms: Set(now),
                     };
-                    active.insert(&tx).await.map_err(DaoError::parse_db_err)?;
+                    active.insert(tx).await.map_err(DaoError::parse_db_err)?;
                     created += 1;
                 }
             }
@@ -339,10 +373,10 @@ impl AdmRouteRegistrySvc {
             active.state = Set("stale".to_string());
             active.updater_id = Set(0);
             active.update_ms = Set(now);
-            active.update(&tx).await.map_err(DaoError::parse_db_err)?;
+            active.update(tx).await.map_err(DaoError::parse_db_err)?;
             if let Some(urn_row) = adm_perm_urn::Entity::find()
                 .filter(adm_perm_urn::Column::Urn.eq(&urn))
-                .one(&tx)
+                .one(tx)
                 .await
                 .map_err(DaoError::parse_db_err)?
                 && urn_row.enabled
@@ -351,16 +385,13 @@ impl AdmRouteRegistrySvc {
                 urn_active.enabled = Set(false);
                 urn_active.update_ms = Set(now);
                 urn_active
-                    .update(&tx)
+                    .update(tx)
                     .await
                     .map_err(DaoError::parse_db_err)?;
             }
             stale += 1;
         }
 
-        commit_transaction(tx).await?;
-        // 推送触发：本次对账可能改了路由/URN，通知网关立即重载；失败靠轮询兜底。
-        crate::utils::publish_authz_snapshot("路由清单对账");
         Ok(RouteReportResult {
             svc_code: svc_code.to_string(),
             created,
@@ -368,6 +399,53 @@ impl AdmRouteRegistrySvc {
             pending_confirm,
             stale,
         })
+    }
+
+    /// # adm 自身路由上报
+    ///
+    /// 与外部服务走同一条对账链路，但直接调用内部函数，不经过 HTTP 自我调用。
+    /// 幂等：同一份路由清单重复上报不会重复建分组/权限点。失败只记错误日志，
+    /// 不影响启动。
+    pub fn setup_self_report() {
+        tokio::spawn(async move {
+            let metas = robotech::web::collect_route_metas();
+            if metas.is_empty() {
+                tracing::error!(
+                    svc = ADM_SVC_CODE,
+                    "未收集到路由元数据，跳过 adm 自身上报；请检查路由宏注册"
+                );
+                return;
+            }
+            let dto = RouteReportDto {
+                svc_code: ADM_SVC_CODE.to_string(),
+                version_hash: robotech::web::route_metas_version_hash(&metas),
+                routes: metas
+                    .iter()
+                    .map(|meta| RouteTemplateDto {
+                        method: meta.method.to_string(),
+                        template: meta.template.to_string(),
+                        name: meta.name.to_string(),
+                        subject: meta.subject.to_string(),
+                        op_type: meta.op_type.to_string(),
+                        group: meta.group.to_string(),
+                    })
+                    .collect(),
+            };
+            match Self::report(dto).await {
+                Ok(result) => tracing::info!(
+                    svc = ADM_SVC_CODE,
+                    routes = metas.len(),
+                    created = result.created,
+                    unchanged = result.unchanged,
+                    "adm 自身路由上报完成"
+                ),
+                Err(error) => tracing::error!(
+                    svc = ADM_SVC_CODE,
+                    %error,
+                    "adm 自身路由上报失败；路由未对账，权限点可能缺失，需检查数据库或上报日志"
+                ),
+            }
+        });
     }
 
     /// # 生成网关快照
@@ -604,7 +682,6 @@ impl AdmRouteRegistrySvc {
     #[allow(clippy::result_large_err)]
     async fn ensure_perm(
         tx: &sea_orm::DatabaseTransaction,
-        svc_code: &str,
         route: &NormalizedRoute,
         now: i64,
     ) -> Result<i64, SvcError> {
@@ -638,14 +715,14 @@ impl AdmRouteRegistrySvc {
                         ))
                     })?;
                 if is_placeholder_perm(&perm) {
-                    // 历史占位权限点不再沿用：按本次上报的 (主体, 操作类型) 找
-                    // 或建正式权限点，并把这条 URN 改挂过去。
-                    Self::find_or_create_perm(tx, svc_code, route, now).await?
+                    // 历史占位权限点不再沿用：按本次上报的 (分组, 主体, 操作类型)
+                    // 找或建正式权限点，并把这条 URN 改挂过去。
+                    Self::find_or_create_perm(tx, route, now).await?
                 } else {
                     perm.id
                 }
             }
-            None => Self::find_or_create_perm(tx, svc_code, route, now).await?,
+            None => Self::find_or_create_perm(tx, route, now).await?,
         };
 
         match existing_urn {
@@ -690,24 +767,25 @@ impl AdmRouteRegistrySvc {
         Ok(perm_id)
     }
 
-    /// 复用 `(主体, 操作类型)` 的权限点；没有才按上报元数据新建（启用）。
+    /// 复用 `(分组, 主体, 操作类型)` 的权限点；没有才按上报元数据新建（启用）。
     ///
-    /// 复用路径下即使权限点已停用也不启用：那可能是人工停用，上报不得覆盖。
+    /// 权限点的身份包含分组归属：同名权限点在不同分组下互不影响。复用路径下
+    /// 即使权限点已停用也不启用——那可能是人工停用，上报不得覆盖；已有权限点
+    /// 的名称同样保持原样。
     #[allow(clippy::result_large_err)]
     async fn find_or_create_perm(
         tx: &sea_orm::DatabaseTransaction,
-        svc_code: &str,
         route: &NormalizedRoute,
         now: i64,
     ) -> Result<i64, SvcError> {
-        if let Some(existing) = Self::find_perm(tx, route).await? {
+        let leaf_group_id = Self::ensure_group_path(tx, &route.group, now).await?;
+        if let Some(existing) = Self::find_perm(tx, route, leaf_group_id).await? {
             return Ok(existing.id);
         }
-        let (op_group_id, _) = Self::ensure_route_group(tx, svc_code, route, now).await?;
         let id = Self::next_id()?;
         adm_perm::ActiveModel {
             id: Set(id),
-            group_id: Set(op_group_id),
+            group_id: Set(leaf_group_id),
             subject: Set(route.subject.clone()),
             op_type_code: Set(route.op_type.clone()),
             name: Set(route.name.clone()),
@@ -729,8 +807,10 @@ impl AdmRouteRegistrySvc {
     async fn find_perm(
         tx: &sea_orm::DatabaseTransaction,
         route: &NormalizedRoute,
+        group_id: i64,
     ) -> Result<Option<adm_perm::Model>, SvcError> {
         Ok(adm_perm::Entity::find()
+            .filter(adm_perm::Column::GroupId.eq(group_id))
             .filter(adm_perm::Column::Subject.eq(&route.subject))
             .filter(adm_perm::Column::OpTypeCode.eq(&route.op_type))
             .one(tx)
@@ -738,32 +818,34 @@ impl AdmRouteRegistrySvc {
             .map_err(DaoError::parse_db_err)?)
     }
 
-    /// 建/找「平台管理 → 外部服务路由 → 主体 → 操作类型」的分组路径。
+    /// 按上报的分组全路径逐级查找或创建分组，返回叶子分组 ID。
+    ///
+    /// 路径从权限根（`001` 平台管理）下开始；同名分组直接复用，不重复创建。
     #[allow(clippy::result_large_err)]
-    async fn ensure_route_group(
+    async fn ensure_group_path(
         tx: &sea_orm::DatabaseTransaction,
-        svc_code: &str,
-        route: &NormalizedRoute,
+        path: &[String],
         now: i64,
-    ) -> Result<(i64, String), SvcError> {
-        let external = Self::ensure_group(
-            tx,
-            "001",
-            "外部服务路由",
-            "服务上报自动生成的外部服务接口权限",
-            now,
-        )
-        .await?;
-        let svc_group = Self::ensure_group(
-            tx,
-            &external.1,
-            &route.subject,
-            &truncate(&format!("{svc_code} 服务路由"), 50),
-            now,
-        )
-        .await?;
-        let op_name = op_type_name(&route.op_type);
-        Self::ensure_group(tx, &svc_group.1, op_name, op_name, now).await
+    ) -> Result<i64, SvcError> {
+        let root = adm_perm_group::Entity::find()
+            .filter(adm_perm_group::Column::TreeCode.eq(PERM_GROUP_ROOT_CODE))
+            .one(tx)
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .ok_or_else(|| {
+                SvcError::NotFound(format!(
+                    "权限根分组 {PERM_GROUP_ROOT_CODE} 不存在，无法创建分组路径 {}",
+                    path.join("/")
+                ))
+            })?;
+        let mut parent_code = root.tree_code;
+        let mut leaf_id = root.id;
+        for name in path {
+            let (id, code) = Self::ensure_group(tx, &parent_code, name, name, now).await?;
+            parent_code = code;
+            leaf_id = id;
+        }
+        Ok(leaf_id)
     }
 
     /// # 找或建权限分组
@@ -870,21 +952,52 @@ pub fn route_shape(template: &str) -> String {
         .join("/")
 }
 
-/// 操作类型 code → 中文名（同时用作权限分组名）。
-fn op_type_name(code: &str) -> &'static str {
-    match code {
-        "query" => "查询",
-        "add" => "新增",
-        "modify" => "修改",
-        "del" => "删除",
-        "reorder" => "排序",
-        "sync" => "同步",
-        "reset_password" => "重置口令",
-        "unlock" => "解锁",
-        "import" => "导入",
-        "export" => "导出",
-        _ => "其他",
+/// 解析并校验分组全路径。
+///
+/// 正式分隔符是 `/`；路由宏缺省给出的模块路径用 `::`，这里一并接受。
+/// 返回逐级分组名（已确认非空、长度与层级合法），供 adm 逐级查找/创建。
+fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
+    let normalized = raw.trim().replace("::", "/");
+    if normalized.is_empty() {
+        return Err(SvcError::NotFound(
+            "分组路径缺失；上报必须携带路由宏生成的分组全路径，整份上报已拒绝".to_string(),
+        ));
     }
+    if normalized.starts_with('/') || normalized.ends_with('/') {
+        return Err(SvcError::NotFound(format!(
+            "分组路径不能以分隔符开头或结尾: {raw:?}；整份上报已拒绝"
+        )));
+    }
+    if normalized.contains(':') {
+        return Err(SvcError::NotFound(format!(
+            "分组路径只能使用 / 或模块路径的 :: 分隔: {raw:?}；整份上报已拒绝"
+        )));
+    }
+    let segments: Vec<String> = normalized.split('/').map(str::to_string).collect();
+    if segments
+        .iter()
+        .any(|segment| segment.is_empty() || segment.trim() != segment)
+    {
+        return Err(SvcError::NotFound(format!(
+            "分组路径存在空段或首尾空白: {raw:?}；整份上报已拒绝"
+        )));
+    }
+    if segments.len() > PERM_GROUP_MAX_SEGMENTS {
+        return Err(SvcError::NotFound(format!(
+            "分组路径最多 {PERM_GROUP_MAX_SEGMENTS} 级: {raw:?}；整份上报已拒绝"
+        )));
+    }
+    if let Some(segment) = segments.iter().find(|segment| {
+        segment.chars().count() > 50
+            || segment
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace())
+    }) {
+        return Err(SvcError::NotFound(format!(
+            "分组路径的每一级必须为 1..=50 字符且不含空白/控制字符: {segment:?}；整份上报已拒绝"
+        )));
+    }
+    Ok(segments)
 }
 
 /// 老版本上报创建的占位权限点：名称以「待命名」开头，或备注含「占位权限点」。
@@ -923,6 +1036,7 @@ fn normalize_report_route(route: &RouteTemplateDto) -> Result<NormalizedRoute, S
             "路由 {method}:{template} 的操作类型 {op_type:?} 不在允许集合 {ROUTE_OP_TYPES:?} 内；整份上报已拒绝"
         )));
     }
+    let group = parse_group_path(&route.group)?;
 
     Ok(NormalizedRoute {
         method,
@@ -930,6 +1044,7 @@ fn normalize_report_route(route: &RouteTemplateDto) -> Result<NormalizedRoute, S
         name: name.to_string(),
         subject: subject.to_string(),
         op_type: op_type.to_string(),
+        group,
     })
 }
 
@@ -1013,12 +1128,39 @@ mod tests {
     }
 
     #[test]
-    fn op_type_name_covers_route_codes() {
-        assert_eq!(op_type_name("query"), "查询");
-        assert_eq!(op_type_name("add"), "新增");
-        assert_eq!(op_type_name("modify"), "修改");
-        assert_eq!(op_type_name("del"), "删除");
-        assert_eq!(op_type_name("sync"), "同步");
+    fn 分组路径支持斜杠和模块路径分隔符() {
+        assert_eq!(
+            parse_group_path("外部服务路由/任务调度/任务计划").expect("斜杠路径"),
+            vec!["外部服务路由", "任务调度", "任务计划"]
+        );
+        // 宏缺省给的是模块路径，`::` 与 `/` 等价。
+        assert_eq!(
+            parse_group_path("jobx_svr::web::router::jobx_job_router").expect("模块路径"),
+            vec!["jobx_svr", "web", "router", "jobx_job_router"]
+        );
+    }
+
+    #[test]
+    fn 分组路径非法时拒绝() {
+        let long_segment = "单".repeat(51);
+        for raw in [
+            "",
+            "  ",
+            "/外部服务路由",
+            "外部服务路由/",
+            "外部服务路由//任务计划",
+            "外部服务路由/任务 计划",
+            "外部服务路由/任务:计划",
+            long_segment.as_str(),
+        ] {
+            assert!(
+                parse_group_path(raw).is_err(),
+                "非法分组路径必须被拒绝：{raw:?}"
+            );
+        }
+
+        let too_deep = vec!["级"; PERM_GROUP_MAX_SEGMENTS + 1].join("/");
+        assert!(parse_group_path(&too_deep).is_err());
     }
 
     #[test]
@@ -1029,11 +1171,13 @@ mod tests {
             name: "任务计划-查询".to_string(),
             subject: "任务计划".to_string(),
             op_type: "query".to_string(),
+            group: "外部服务路由/任务调度/任务计划".to_string(),
         };
         let route = normalize_report_route(&ok).expect("合法元数据应通过");
         assert_eq!(route.method, "GET");
         assert_eq!(route.subject, "任务计划");
         assert_eq!(route.op_type, "query");
+        assert_eq!(route.group, vec!["外部服务路由", "任务调度", "任务计划"]);
 
         for broken in [
             RouteTemplateDto { name: String::new(), ..ok.clone() },
@@ -1041,12 +1185,30 @@ mod tests {
             RouteTemplateDto { op_type: String::new(), ..ok.clone() },
             RouteTemplateDto { op_type: "banana".to_string(), ..ok.clone() },
             RouteTemplateDto { name: "名".repeat(51), ..ok.clone() },
+            RouteTemplateDto { group: String::new(), ..ok.clone() },
+            RouteTemplateDto { group: "/外部服务路由".to_string(), ..ok.clone() },
+            RouteTemplateDto { group: "外部服务路由//任务计划".to_string(), ..ok.clone() },
         ] {
             assert!(
                 normalize_report_route(&broken).is_err(),
                 "元数据缺失/非法必须整份上报失败：{broken:?}"
             );
         }
+    }
+
+    #[test]
+    fn 上报缺少分组路径时反序列化失败() {
+        let json = serde_json::json!({
+            "method": "GET",
+            "template": "/jobx/job/{id}",
+            "name": "任务计划-查询",
+            "subject": "任务计划",
+            "opType": "query"
+        });
+        assert!(
+            serde_json::from_value::<RouteTemplateDto>(json).is_err(),
+            "缺少 group 的路由不得反序列化成功"
+        );
     }
 
     #[test]
