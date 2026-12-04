@@ -1085,7 +1085,8 @@ pub(crate) fn op_type_for(method: &str, path: &str) -> &'static str {
         "DELETE" => "del",
         "PUT" => "modify",
         "POST" if path.ends_with("/sync") => "sync",
-        "POST" if path.ends_with("/reorder") => "reorder",
+        // 排序是对既有记录的修改，归到「修改」操作类型；历史种子没有「排序」叶子。
+        "POST" if path.ends_with("/reorder") => "modify",
         "POST" if path.ends_with("/reset-password") => "reset_password",
         "POST" if path.ends_with("/unlock") => "unlock",
         "POST" => "add",
@@ -1328,7 +1329,7 @@ mod tests {
         assert_eq!(op_type_for("DELETE", "/x"), "del");
         assert_eq!(op_type_for("PUT", "/x"), "modify");
         assert_eq!(op_type_for("POST", "/x/sync"), "sync");
-        assert_eq!(op_type_for("POST", "/x/reorder"), "reorder");
+        assert_eq!(op_type_for("POST", "/x/reorder"), "modify");
         assert_eq!(op_type_for("POST", "/x/reset-password"), "reset_password");
         assert_eq!(op_type_for("POST", "/x/unlock"), "unlock");
         assert_eq!(op_type_for("POST", "/x"), "add");

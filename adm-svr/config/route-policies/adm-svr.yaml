@@ -2092,7 +2092,8 @@ routes:
     group: 平台管理/系统配置/应用
   - method: POST
     path: /adm/app/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
   - method: POST
     path: /adm/app/save
     accessPolicy: authz
@@ -2127,7 +2128,8 @@ routes:
     group: 平台管理/角色与授权/菜单绑定
   - method: POST
     path: /adm/menu/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
   - method: POST
     path: /adm/menu/save
     accessPolicy: authz
@@ -2146,7 +2148,8 @@ routes:
     group: 平台管理/系统配置/操作类型
   - method: POST
     path: /adm/op-type/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
   - method: POST
     path: /adm/op-type/save
     accessPolicy: authz
@@ -2185,7 +2188,8 @@ routes:
     group: 平台管理/基础字典/组织类型
   - method: POST
     path: /adm/org-type/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
   - method: POST
     path: /adm/org-type/save
     accessPolicy: authz
@@ -2216,7 +2220,8 @@ routes:
     group: 平台管理/组织与人员/组织成员
   - method: POST
     path: /adm/org/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
   - method: POST
     path: /adm/org/save
     accessPolicy: authz
@@ -2239,7 +2244,8 @@ routes:
     group: 平台管理/系统配置/权限分组
   - method: POST
     path: /adm/perm-group/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
   - method: POST
     path: /adm/perm-group/save
     accessPolicy: authz
@@ -2254,7 +2260,8 @@ routes:
     group: 平台管理/系统配置/权限分组
   - method: POST
     path: /adm/perm/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
   - method: POST
     path: /adm/perm/save
     accessPolicy: authz
@@ -2277,7 +2284,8 @@ routes:
     group: 平台管理/基础字典/人员编码类型
   - method: POST
     path: /adm/person-code-type/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
   - method: POST
     path: /adm/person-code-type/save
     accessPolicy: authz
@@ -2296,7 +2304,8 @@ routes:
     group: 平台管理/基础字典/人员标签类型
   - method: POST
     path: /adm/person-tag-type/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
   - method: POST
     path: /adm/person-tag-type/save
     accessPolicy: authz
@@ -2375,7 +2384,8 @@ routes:
     group: 平台管理/系统配置/领域成员
   - method: POST
     path: /adm/realm/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
   - method: POST
     path: /adm/realm/save
     accessPolicy: authz
@@ -2398,7 +2408,8 @@ routes:
     group: 平台管理/角色与授权/角色分组
   - method: POST
     path: /adm/role-group/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
   - method: POST
     path: /adm/role-group/save
     accessPolicy: authz
@@ -2461,7 +2472,8 @@ routes:
     group: 平台管理/角色与授权/角色用户
   - method: POST
     path: /adm/role/reorder
-    accessPolicy: authn
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
   - method: POST
     path: /adm/role/save
     accessPolicy: authz

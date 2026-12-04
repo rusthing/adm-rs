@@ -335,7 +335,6 @@ pub fn op_group_name(op_type: &str) -> Option<&'static str> {
         "del" => "删除",
         "query" => "查询",
         "sync" => "同步",
-        "reorder" => "排序",
         "reset_password" => "重置口令",
         "unlock" => "解锁",
         "import" => "导入",
