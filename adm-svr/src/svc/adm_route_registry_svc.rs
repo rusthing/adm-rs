@@ -257,6 +257,14 @@ impl AdmRouteRegistrySvc {
     ) -> Result<RoutePolicyImportResult, SvcError> {
         let (file, validation) = parse_and_validate(yaml, specs)
             .map_err(|error| SvcError::NotFound(error))?;
+        // 防止「文件名不叫 adm-svr.yaml」绕过代码清单比对：adm 自身声明必须带
+        // 真实路由清单，否则可以把任意路由声明成 public。
+        if specs.is_empty() && file.service.trim() == "adm-svr" {
+            return Err(SvcError::NotFound(
+                "adm-svr 声明必须与代码路由清单一起校验；请通过目录导入或传入 specs"
+                    .to_string(),
+            ));
+        }
         Self::ensure_importable(&file, &validation)?;
 
         let db = get_db_conn()?;
@@ -410,6 +418,9 @@ impl AdmRouteRegistrySvc {
     /// 从配置目录读取全部 `*.yaml`。失败只记错误日志，不影响启动；
     /// 网关快照仍会按库里已有事实生成。
     pub fn setup_startup_import(dir: Option<String>) {
+        // 无论是否配置目录，都先校验仓库内自带的 adm 声明文件，保证启动阶段
+        // 就能发现「代码有但未声明」；目录导入负责落库与外部服务文件。
+        Self::check_embedded_adm_declaration();
         let Some(dir) = dir.filter(|dir| !dir.trim().is_empty()) else {
             return;
         };
@@ -454,6 +465,40 @@ impl AdmRouteRegistrySvc {
                 }
             }
         });
+    }
+
+    /// 校验仓库内自带的 adm 声明文件；只记日志，不阻塞启动。
+    fn check_embedded_adm_declaration() {
+        let yaml = include_str!("../../config/route-policies/adm-svr.yaml");
+        let specs = robotech::web::collect_route_specs();
+        match robotech::web::route_policy::parse_and_validate(yaml, &specs) {
+            Ok((_, validation)) => {
+                for error in &validation.errors {
+                    tracing::error!(%error, "adm 声明文件校验失败");
+                }
+                for route in &validation.code_only {
+                    tracing::error!(
+                        method = %route.method,
+                        path = %route.path,
+                        "代码里有但声明文件没写，按未登记处理"
+                    );
+                }
+                for route in &validation.file_only {
+                    tracing::error!(
+                        method = %route.method,
+                        path = %route.path,
+                        "声明文件写了但代码里没有注册"
+                    );
+                }
+                if validation.errors.is_empty()
+                    && validation.code_only.is_empty()
+                    && validation.file_only.is_empty()
+                {
+                    tracing::info!(routes = specs.len(), "adm 声明文件校验通过");
+                }
+            }
+            Err(error) => tracing::error!(%error, "adm 声明文件解析失败"),
+        }
     }
 
     /// # 从目录导入全部声明文件
@@ -594,12 +639,14 @@ impl AdmRouteRegistrySvc {
             });
         }
 
+        // 稳定排序：查询没有 ORDER BY，顺序不应影响快照内容与差异。
+        routes.sort_by(|a, b| a.urn.cmp(&b.urn));
         let whitelist = adm_authn_whitelist::Entity::find()
             .filter(adm_authn_whitelist::Column::Enabled.eq(true))
             .all(db.as_ref())
             .await
             .map_err(DaoError::parse_db_err)?;
-        let authn_whitelist = whitelist
+        let mut authn_whitelist: Vec<AuthnWhitelistItem> = whitelist
             .into_iter()
             .map(|row| AuthnWhitelistItem {
                 method: row.method,
@@ -608,6 +655,9 @@ impl AdmRouteRegistrySvc {
                 source: row.source,
             })
             .collect();
+        authn_whitelist.sort_by(|a, b| {
+            (a.method.as_str(), a.url.as_str()).cmp(&(b.method.as_str(), b.url.as_str()))
+        });
 
         let mut snapshot = RouteSnapshot {
             schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
@@ -996,7 +1046,8 @@ impl AdmRouteRegistrySvc {
                         active.source = Set(source);
                     }
                     active.enabled = Set(rule.enabled);
-                    active.reviewed_ms = Set(now);
+                    // 复核时间只由人工启停/复核刷新；自动导入不刷新，
+                    // 否则 `reviewed_before_ms` 永远查不出长期未复核条目。
                     active.updated_ms = Set(now);
                     active.update(tx).await.map_err(DaoError::parse_db_err)?;
                     upserted += 1;
