@@ -17,6 +17,29 @@ use robotech::web::ROUTER_SLICE;
 #[distributed_slice(ROUTER_SLICE)]
 static BUILD_SORT_ROUTER_FN: fn() -> Router = build_sort_router;
 
+const _: () = {
+    const SPECS: &[robotech::web::RouteSpec] = &[
+        robotech::web::RouteSpec { method: "POST", template: "/adm/realm/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/app/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/role/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/perm/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/op-type/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/org-type/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/person-code-type/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/person-tag-type/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/menu/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/role-group/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/perm-group/reorder" },
+        robotech::web::RouteSpec { method: "POST", template: "/adm/org/reorder" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/menu/delete-preview/{id}" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/role-group/delete-preview/{id}" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/perm-group/delete-preview/{id}" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/org/delete-preview/{id}" },
+    ];
+    #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
+    static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;
+};
+
 fn build_sort_router() -> Router {
     Router::new()
         .route("/adm/realm/reorder", post(reorder_realm))

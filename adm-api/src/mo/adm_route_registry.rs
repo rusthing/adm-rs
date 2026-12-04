@@ -19,10 +19,10 @@ pub struct Model {
     #[sea_orm(unique_key = "ak_svc_method_shape_adm_route_registry")]
     pub route_shape: String,
     pub path_template: String,
-    pub reported_template: Option<String>,
     pub perm_id: Option<i64>,
     pub state: String,
-    pub version_hash: String,
+    /// 路由级访问策略：inherit/public/authn/authz/deny/api
+    pub access_policy: String,
     pub first_seen_ms: i64,
     pub last_seen_ms: i64,
     pub creater_id: i64,

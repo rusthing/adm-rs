@@ -3,6 +3,7 @@
 pub mod prelude;
 
 pub mod adm_app;
+pub mod adm_authn_whitelist;
 pub mod adm_dashboard;
 pub mod adm_dashboard_widget;
 pub mod adm_lock_log;

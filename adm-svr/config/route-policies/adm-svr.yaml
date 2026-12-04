@@ -1,0 +1,2728 @@
+# adm-svr 路由访问策略声明（由 adm 导入，生成网关快照）
+# 规范见 adm-rs/doc/路由访问策略声明.md
+# 目标态：业务路由声明 authz；首页统计/字典下拉/应用目录通过免授权白名单过渡，
+# 命中后仍要求登录，只跳过权限点判定。认证入口显式 public/authn。
+service: adm-svr
+version: 1
+defaultAccessPolicy: authz
+routes:
+  - method: DELETE
+    path: /adm/app
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: DELETE
+    path: /adm/app/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: DELETE
+    path: /adm/app/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: DELETE
+    path: /adm/dashboard/config
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: DELETE
+    path: /adm/menu
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: DELETE
+    path: /adm/menu-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: DELETE
+    path: /adm/menu-perm/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: DELETE
+    path: /adm/menu-perm/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: DELETE
+    path: /adm/menu/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: DELETE
+    path: /adm/menu/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: DELETE
+    path: /adm/op-type
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: DELETE
+    path: /adm/op-type/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: DELETE
+    path: /adm/op-type/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: DELETE
+    path: /adm/option
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: DELETE
+    path: /adm/option/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: DELETE
+    path: /adm/option/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: DELETE
+    path: /adm/org
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: DELETE
+    path: /adm/org-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: DELETE
+    path: /adm/org-type/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: DELETE
+    path: /adm/org-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: DELETE
+    path: /adm/org-user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: DELETE
+    path: /adm/org-user/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: DELETE
+    path: /adm/org-user/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: DELETE
+    path: /adm/org/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: DELETE
+    path: /adm/org/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: DELETE
+    path: /adm/perm
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: DELETE
+    path: /adm/perm-group
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: DELETE
+    path: /adm/perm-group/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: DELETE
+    path: /adm/perm-group/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: DELETE
+    path: /adm/perm/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: DELETE
+    path: /adm/perm/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: DELETE
+    path: /adm/person
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: DELETE
+    path: /adm/person-code-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: DELETE
+    path: /adm/person-code-type/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: DELETE
+    path: /adm/person-code-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: DELETE
+    path: /adm/person-tag-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: DELETE
+    path: /adm/person-tag-type/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: DELETE
+    path: /adm/person-tag-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: DELETE
+    path: /adm/person-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: DELETE
+    path: /adm/person-type/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: DELETE
+    path: /adm/person-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: DELETE
+    path: /adm/person/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: DELETE
+    path: /adm/person/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: DELETE
+    path: /adm/realm
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: DELETE
+    path: /adm/realm-org
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: DELETE
+    path: /adm/realm-org/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: DELETE
+    path: /adm/realm-org/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: DELETE
+    path: /adm/realm-user
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: DELETE
+    path: /adm/realm-user/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: DELETE
+    path: /adm/realm-user/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: DELETE
+    path: /adm/realm/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: DELETE
+    path: /adm/realm/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: DELETE
+    path: /adm/role
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: DELETE
+    path: /adm/role-group
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: DELETE
+    path: /adm/role-group/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: DELETE
+    path: /adm/role-group/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: DELETE
+    path: /adm/role-menu
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: DELETE
+    path: /adm/role-menu/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: DELETE
+    path: /adm/role-menu/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: DELETE
+    path: /adm/role-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: DELETE
+    path: /adm/role-perm/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: DELETE
+    path: /adm/role-perm/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: DELETE
+    path: /adm/role-user
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: DELETE
+    path: /adm/role-user/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: DELETE
+    path: /adm/role-user/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: DELETE
+    path: /adm/role/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: DELETE
+    path: /adm/role/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: DELETE
+    path: /adm/user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: DELETE
+    path: /adm/user/sync/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: DELETE
+    path: /adm/user/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/app
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/directory
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/app/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: GET
+    path: /adm/dashboard/config
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: GET
+    path: /adm/dashboard/config/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: GET
+    path: /adm/dashboard/effective
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: GET
+    path: /adm/dashboard/endpoints
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: GET
+    path: /adm/dashboard/widget-type
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: GET
+    path: /adm/lock-log
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/search/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/lock-log/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/锁定日志
+  - method: GET
+    path: /adm/login-log
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/search/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/login-log/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/登录日志
+  - method: GET
+    path: /adm/menu
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu-perm/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: GET
+    path: /adm/menu/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/delete-preview/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/menu/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: GET
+    path: /adm/op-log
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/list
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/page
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/search/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-log/{id}
+    accessPolicy: authz
+    group: 平台管理/审计日志/操作日志
+  - method: GET
+    path: /adm/op-type
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/op-type/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: GET
+    path: /adm/option
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/option/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: GET
+    path: /adm/org
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/count
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/search/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: GET
+    path: /adm/org-user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/count
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/search/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org-user/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: GET
+    path: /adm/org/count
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/delete-preview/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/search/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/org/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: GET
+    path: /adm/perm
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm-group
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/delete-preview/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm-group/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: GET
+    path: /adm/perm/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/perm/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: GET
+    path: /adm/person
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person-code-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/count
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/search/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-code-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: GET
+    path: /adm/person-tag-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/count
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/search/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-tag-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: GET
+    path: /adm/person-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/count
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/list
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/page
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/search/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person-type/{id}
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: GET
+    path: /adm/person/count
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/search/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/person/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: GET
+    path: /adm/realm
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm-org
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-org/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: GET
+    path: /adm/realm-user
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm-user/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: GET
+    path: /adm/realm/count
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/list
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/page
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/search/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/realm/{id}
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: GET
+    path: /adm/role
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role-group
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/delete-preview/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-group/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: GET
+    path: /adm/role-menu
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-menu/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: GET
+    path: /adm/role-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-perm/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: GET
+    path: /adm/role-user
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role-user/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: GET
+    path: /adm/role/count
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/list
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/page
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/search/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/role/{id}
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: GET
+    path: /adm/user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/count
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/ex/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/list
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/list-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/page
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/page-ex
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/search/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/user/{id}
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: GET
+    path: /adm/widget-data/{endpoint}
+    accessPolicy: authz
+    group: 平台管理/系统配置/widget 数据
+  - method: POST
+    path: /adm/app
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: POST
+    path: /adm/app/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/app/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: POST
+    path: /adm/app/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: POST
+    path: /adm/app/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: POST
+    path: /adm/menu
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: POST
+    path: /adm/menu-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: POST
+    path: /adm/menu-perm/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: POST
+    path: /adm/menu-perm/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: POST
+    path: /adm/menu-perm/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: POST
+    path: /adm/menu/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/menu/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: POST
+    path: /adm/menu/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: POST
+    path: /adm/menu/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: POST
+    path: /adm/op-type
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: POST
+    path: /adm/op-type/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/op-type/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: POST
+    path: /adm/op-type/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: POST
+    path: /adm/op-type/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: POST
+    path: /adm/option
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: POST
+    path: /adm/option/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: POST
+    path: /adm/option/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: POST
+    path: /adm/option/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: POST
+    path: /adm/org
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: POST
+    path: /adm/org-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: POST
+    path: /adm/org-type/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/org-type/save
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: POST
+    path: /adm/org-type/sync
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: POST
+    path: /adm/org-type/upsert
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: POST
+    path: /adm/org-user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: POST
+    path: /adm/org-user/save
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: POST
+    path: /adm/org-user/sync
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: POST
+    path: /adm/org-user/upsert
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: POST
+    path: /adm/org/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/org/save
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: POST
+    path: /adm/org/sync
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: POST
+    path: /adm/org/upsert
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: POST
+    path: /adm/perm
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: POST
+    path: /adm/perm-group
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: POST
+    path: /adm/perm-group/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/perm-group/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: POST
+    path: /adm/perm-group/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: POST
+    path: /adm/perm-group/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: POST
+    path: /adm/perm/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/perm/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: POST
+    path: /adm/perm/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: POST
+    path: /adm/perm/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: POST
+    path: /adm/person
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: POST
+    path: /adm/person-code-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: POST
+    path: /adm/person-code-type/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/person-code-type/save
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: POST
+    path: /adm/person-code-type/sync
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: POST
+    path: /adm/person-code-type/upsert
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: POST
+    path: /adm/person-tag-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: POST
+    path: /adm/person-tag-type/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/person-tag-type/save
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: POST
+    path: /adm/person-tag-type/sync
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: POST
+    path: /adm/person-tag-type/upsert
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: POST
+    path: /adm/person-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: POST
+    path: /adm/person-type/save
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: POST
+    path: /adm/person-type/sync
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: POST
+    path: /adm/person-type/upsert
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: POST
+    path: /adm/person/save
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: POST
+    path: /adm/person/sync
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: POST
+    path: /adm/person/upsert
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: POST
+    path: /adm/realm
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: POST
+    path: /adm/realm-org
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: POST
+    path: /adm/realm-org/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: POST
+    path: /adm/realm-org/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: POST
+    path: /adm/realm-org/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: POST
+    path: /adm/realm-user
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: POST
+    path: /adm/realm-user/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: POST
+    path: /adm/realm-user/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: POST
+    path: /adm/realm-user/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: POST
+    path: /adm/realm/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/realm/save
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: POST
+    path: /adm/realm/sync
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: POST
+    path: /adm/realm/upsert
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: POST
+    path: /adm/role
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: POST
+    path: /adm/role-group
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: POST
+    path: /adm/role-group/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/role-group/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: POST
+    path: /adm/role-group/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: POST
+    path: /adm/role-group/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: POST
+    path: /adm/role-menu
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: POST
+    path: /adm/role-menu/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: POST
+    path: /adm/role-menu/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: POST
+    path: /adm/role-menu/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: POST
+    path: /adm/role-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: POST
+    path: /adm/role-perm/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: POST
+    path: /adm/role-perm/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: POST
+    path: /adm/role-perm/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: POST
+    path: /adm/role-user
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: POST
+    path: /adm/role-user/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: POST
+    path: /adm/role-user/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: POST
+    path: /adm/role-user/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: POST
+    path: /adm/role/reorder
+    accessPolicy: authn
+  - method: POST
+    path: /adm/role/save
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: POST
+    path: /adm/role/sync
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: POST
+    path: /adm/role/upsert
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: POST
+    path: /adm/user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/user/save
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/user/sync
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/user/upsert
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/user/{id}/reset-password
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/user/{id}/unlock
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: PUT
+    path: /adm/app
+    accessPolicy: authz
+    group: 平台管理/系统配置/应用
+  - method: PUT
+    path: /adm/dashboard/config
+    accessPolicy: authz
+    group: 平台管理/系统配置/首页配置
+  - method: PUT
+    path: /adm/menu
+    accessPolicy: authz
+    group: 平台管理/系统配置/菜单
+  - method: PUT
+    path: /adm/menu-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/菜单绑定
+  - method: PUT
+    path: /adm/op-type
+    accessPolicy: authz
+    group: 平台管理/系统配置/操作类型
+  - method: PUT
+    path: /adm/option
+    accessPolicy: authz
+    group: 平台管理/系统配置/选项
+  - method: PUT
+    path: /adm/org
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织
+  - method: PUT
+    path: /adm/org-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/组织类型
+  - method: PUT
+    path: /adm/org-user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/组织成员
+  - method: PUT
+    path: /adm/perm
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限
+  - method: PUT
+    path: /adm/perm-group
+    accessPolicy: authz
+    group: 平台管理/系统配置/权限分组
+  - method: PUT
+    path: /adm/person
+    accessPolicy: authz
+    group: 平台管理/组织与人员/人员
+  - method: PUT
+    path: /adm/person-code-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员编码类型
+  - method: PUT
+    path: /adm/person-tag-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员标签类型
+  - method: PUT
+    path: /adm/person-type
+    accessPolicy: authz
+    group: 平台管理/基础字典/人员类型
+  - method: PUT
+    path: /adm/realm
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域
+  - method: PUT
+    path: /adm/realm-org
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域组织
+  - method: PUT
+    path: /adm/realm-user
+    accessPolicy: authz
+    group: 平台管理/系统配置/领域成员
+  - method: PUT
+    path: /adm/role
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色
+  - method: PUT
+    path: /adm/role-group
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色分组
+  - method: PUT
+    path: /adm/role-menu
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色菜单
+  - method: PUT
+    path: /adm/role-perm
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色权限
+  - method: PUT
+    path: /adm/role-user
+    accessPolicy: authz
+    group: 平台管理/角色与授权/角色用户
+  - method: PUT
+    path: /adm/user
+    accessPolicy: authz
+    group: 平台管理/组织与人员/用户
+  - method: POST
+    path: /adm/auth/login
+    accessPolicy: public
+  - method: POST
+    path: /adm/auth/logout
+    accessPolicy: public
+  - method: GET
+    path: /adm/auth/public-key
+    accessPolicy: public
+  - method: GET
+    path: /adm/auth/me
+    accessPolicy: authn
+  - method: POST
+    path: /adm/auth/change-password
+    accessPolicy: authn
+  - method: POST
+    path: /adm/auth/verify-password
+    accessPolicy: authn
+  - method: POST
+    path: /adm/auth/verify-audit-password
+    accessPolicy: authn
+  - method: POST
+    path: /adm/route-registry/import
+    accessPolicy: authn
+  - method: GET
+    path: /adm/route-registry/inspect
+    accessPolicy: authn
+  - method: GET
+    path: /adm/route-registry/authn-whitelist
+    accessPolicy: authn
+  - method: POST
+    path: /adm/route-registry/authn-whitelist/disable
+    accessPolicy: authn
+  - method: POST
+    path: /adm/route-registry/authn-whitelist/enable
+    accessPolicy: authn
+authnWhitelist:
+  - method: GET
+    path: /adm/app/directory
+    reason: 应用目录（桌面图标）：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/dashboard/config
+    reason: 首页统计与仪表盘配置查询：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/dashboard/config/list
+    reason: 首页统计与仪表盘配置查询：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/dashboard/effective
+    reason: 首页统计与仪表盘配置查询：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/dashboard/endpoints
+    reason: 首页统计与仪表盘配置查询：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/dashboard/widget-type
+    reason: 首页统计与仪表盘配置查询：登录用户可见；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/count
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/list
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/list-ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/page
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/page-ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search/ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search/list
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search/list-ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search/page
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true
+  - method: GET
+    path: /adm/option/search/page-ex
+    reason: 字典与下拉选项：登录用户可读取；目标态应显式声明 authn
+    source: auto
+    enabled: true

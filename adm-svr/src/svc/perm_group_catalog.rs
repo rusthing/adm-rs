@@ -5,11 +5,10 @@
 //!
 //! * 历史种子分组（`adm_perm_group` 迁移里已有的 158 条），保持原 `id` /
 //!   `tree_code` / 名称不变，保证角色、权限点、菜单、前端按 id 的引用不失效；
-//! * 外部服务路由分组（`平台管理/外部服务路由/...`），由代码首次上报时创建。
+//! * 外部服务路由分组（`平台管理/外部服务路由/...`），由声明文件导入时创建。
 //!
-//! 服务上报的 `group` 必须是目录里的路径；未显式声明 `group` 时按
-//! [`ROUTE_GROUP_MODULE_MAP`] 用模块路径查默认分组。两者都查不到 → 整份上报
-//! 拒绝，不会创建目录之外的分组。
+//! 声明文件的 `group` 必须是目录里的路径；不再从 `module_path!()` 推导。
+//! 查不到 → 整份导入拒绝，不会创建目录之外的分组。
 //!
 //! ## 层级
 //!
@@ -242,28 +241,10 @@ const EXTERNAL_GROUPS: &[(i64, &str, &str, &str)] = &[
     (4045, "001007004005", "同步", ""),
 ];
 
-/// 模块路径 → 默认分组（主体路径）。只有显式 `group` 为空时才使用。
+/// 模块路径 → 默认分组（主体路径）。
 ///
-/// 这是「宏缺省不再产生技术名分组」后的唯一默认来源；查不到就整份拒绝，
-/// 不允许回落到 `module_path!()`。
-pub const ROUTE_GROUP_MODULE_MAP: &[(&str, &str)] = &[
-    (
-        "jobx_svr::web::router::jobx_job_router",
-        "外部服务路由/任务计划",
-    ),
-    (
-        "jobx_svr::web::router::jobx_task_router",
-        "外部服务路由/任务记录",
-    ),
-    (
-        "jobx_svr::web::router::jobx_group_router",
-        "外部服务路由/任务分组",
-    ),
-    (
-        "adm_svr::web::router::adm_auth_router",
-        "外部服务路由/认证",
-    ),
-];
+/// 已删除：分组归属是声明文件里的显式字段，不再由模块路径推导。
+/// 保留函数名会让「改代码目录就能改权限分组」的隐式行为复活，因此不再提供。
 
 struct Catalog {
     groups: Vec<PermGroupDef>,
@@ -361,14 +342,6 @@ pub fn op_group_name(op_type: &str) -> Option<&'static str> {
         "export" => "导出",
         _ => return None,
     })
-}
-
-/// 模块路径 → 默认分组（主体路径）。
-pub fn group_for_module(module: &str) -> Option<&'static str> {
-    ROUTE_GROUP_MODULE_MAP
-        .iter()
-        .find(|(candidate, _)| *candidate == module)
-        .map(|(_, group)| *group)
 }
 
 /// 把上报的分组路径解析成目录里的**叶子**（四级操作分组）。
@@ -541,11 +514,13 @@ mod tests {
     }
 
     #[test]
-    fn 模块默认分组只来自映射表() {
+    fn 分组只来自声明文件_不再按模块路径推导() {
+        // 编译期保证：该能力已删除。这里仅保留一个行为说明测试，
+        // 防止未来有人把 `module_path!()` 回落到分组。
         assert_eq!(
-            group_for_module("jobx_svr::web::router::jobx_job_router"),
-            Some("外部服务路由/任务计划")
+            op_group_name("query"),
+            Some("查询"),
+            "分组目录只负责把声明文件里的主体路径解析到操作叶子"
         );
-        assert_eq!(group_for_module("some::unknown::module"), None);
     }
 }

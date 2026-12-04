@@ -18,6 +18,14 @@ use robotech::web::ROUTER_SLICE;
 #[distributed_slice(ROUTER_SLICE)]
 static BUILD_USER_PASSWORD_ROUTER_FN: fn() -> Router = build_user_password_router;
 
+const _: () = {
+    const SPECS: &[robotech::web::RouteSpec] = &[
+        robotech::web::RouteSpec { method: "POST", template: "/adm/user/{id}/reset-password" },
+    ];
+    #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
+    static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;
+};
+
 fn build_user_password_router() -> Router {
     Router::new()
         .route("/adm/user/{id}/reset-password", post(reset_password))

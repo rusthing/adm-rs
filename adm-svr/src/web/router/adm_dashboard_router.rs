@@ -18,6 +18,21 @@ use robotech::web::ROUTER_SLICE;
 #[distributed_slice(ROUTER_SLICE)]
 static BUILD_DASHBOARD_ROUTER_FN: fn() -> Router = build_dashboard_router;
 
+const _: () = {
+    const SPECS: &[robotech::web::RouteSpec] = &[
+        robotech::web::RouteSpec { method: "GET", template: "/adm/dashboard/effective" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/dashboard/config/list" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/dashboard/config" },
+        robotech::web::RouteSpec { method: "PUT", template: "/adm/dashboard/config" },
+        robotech::web::RouteSpec { method: "DELETE", template: "/adm/dashboard/config" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/dashboard/widget-type" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/dashboard/endpoints" },
+        robotech::web::RouteSpec { method: "GET", template: "/adm/widget-data/{endpoint}" },
+    ];
+    #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
+    static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;
+};
+
 fn build_dashboard_router() -> Router {
     Router::new()
         .route("/adm/dashboard/effective", get(effective))

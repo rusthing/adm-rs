@@ -9,8 +9,6 @@ use robotech::macros::router;
 /// `verify-audit-password` 在处理器内自行校验身份（`X-User-Id` 或令牌），所以这棵
 /// 路由树不挂统一鉴权中间件。
 #[router(
-    subject = "认证",
-    group = "外部服务路由/认证",
     routes [
     ("/adm/auth/login", post(login)),
     ("/adm/auth/logout", post(logout)),

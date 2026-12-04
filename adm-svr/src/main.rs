@@ -59,11 +59,11 @@ async fn setup(
     setup_adm_perm_registry(changed).await?;
     // 启动时写一次快照，保证新启动的网关能读到；写失败只告警，不影响启动。
     adm_svr::utils::publish_authz_snapshot("启动");
-    // adm 自身的路由上报：复用同一套宏元数据与对账逻辑，走内部函数而不是
-    // HTTP 自我调用；异步执行且失败只留错误日志，不影响启动。
-    if changed.is_none() {
-        adm_svr::svc::AdmRouteRegistrySvc::setup_self_report();
-    }
+    // 声明文件是访问策略/分组/白名单的唯一来源；启动时按配置目录导入。
+    // 失败只记错误日志，不影响启动；网关快照仍按库里已有事实生成。
+    adm_svr::svc::AdmRouteRegistrySvc::setup_startup_import(
+        app_config.auth.route_policy_dir.clone(),
+    );
     setup_web_server(app_config.web.clone(), port, old_pid, changed).await?;
 
     Ok(())

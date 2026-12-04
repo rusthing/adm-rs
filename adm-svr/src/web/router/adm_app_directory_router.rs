@@ -16,6 +16,14 @@ use robotech::web::ROUTER_SLICE;
 #[distributed_slice(ROUTER_SLICE)]
 static BUILD_APP_DIRECTORY_ROUTER_FN: fn() -> Router = build_app_directory_router;
 
+const _: () = {
+    const SPECS: &[robotech::web::RouteSpec] = &[
+        robotech::web::RouteSpec { method: "GET", template: "/adm/app/directory" },
+    ];
+    #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
+    static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;
+};
+
 fn build_app_directory_router() -> Router {
     Router::new()
         .route("/adm/app/directory", get(directory))

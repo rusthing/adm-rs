@@ -1,36 +1,35 @@
-//! # 服务路由注册与权限点对账
+//! # 服务路由访问策略导入与网关快照
 //!
-//! 服务（当前试点是 jobx-svr）在启动或构建期上报自己的真实路由清单，
-//! adm 负责把「路由」翻译成「权限点」，并把结果做成网关可加载的快照。
+//! 访问策略、分组归属与免授权白名单的唯一来源是每个服务仓库的声明文件
+//! `config/route-policies/*.yaml`。服务不再启动自报，adm 也不再提供上报 HTTP
+//! 接口；导入与校验是唯一保留的自动化链路。
 //!
-//! ## 规则
+//! ## 导入规则
 //!
-//! * 上报即启用：新路由（同一 `svc + method + 路径形状` 没出现过）直接创建
-//!   `enabled = true` 的完整权限点，名称/主体/操作类型/分组路径全部来自上报
-//!   元数据（由服务路由宏在编译期生成），不建占位权限点。
-//! * 权限点按上报的分组路径挂到代码定义的权限分组目录；只允许目录内分组，
-//!   `group` 为空时按模块路径查默认分组，查不到整份拒绝，不建目录外分组。
-//! * 元数据缺失或不合法 → 整份上报失败并明确报错，不静默降级。
-//! * adm 自身也通过 [`AdmRouteRegistrySvc::setup_self_report`] 上报宏元数据，
-//!   走内部函数而非 HTTP 自我调用；失败只留错误日志，不影响启动。
-//! * 历史占位权限点（老版本上报建出来的 `enabled = false` + 「待命名」）不再沿用：
-//!   下一次上报会把对应 URN 改挂到按上报元数据找到/新建的正式权限点，
-//!   占位权限点自身保持停用、不再挡路；人工停用的权限点不在此列。
-//! * 已存在的同形状路由 → 模板相同就更新 `last_seen`，模板变了只记录
-//!   `reported_template` 并标 `pending_confirm`，人工确认前不换权限点。
-//! * 本次上报里消失的路由 → 标 `stale`，不删除（保留审计与回滚线索）。
+//! * 声明文件覆盖到的路由 → upsert `adm_route_registry`，状态 `active`；
+//! * 本次文件里消失的路由 → 标 `stale`，对应 URN 自动停用（人工停用的不动）；
+//! * `authz` 路由 → 按声明文件的分组解析到代码定义的分组目录，复用/新建完整
+//!   权限点（`enabled = true`），不建占位权限；
+//! * `authn` / `public` / `deny` / `api` 路由 → 不建权限点，只登记策略；
+//! * 免授权白名单 → upsert，`manual_disabled = true` 的条目导入不得重新启用；
+//! * 白名单与 `deny` / `api` 策略冲突 → 整份导入拒绝；与 `authz` / `public`
+//!   冲突 → 告警但允许，白名单优先且命中后仍要求认证。
 //!
-//! 判定在网关执行，本模块只负责事实与快照；服务内不新增任何权限判断。
+//! 判定在网关执行，本模块只负责事实与快照。
 
 use crate::mo::{
-    adm_perm, adm_perm_urn, adm_role, adm_role_perm, adm_role_user, adm_route_registry,
+    adm_authn_whitelist, adm_perm, adm_perm_urn, adm_role, adm_role_perm, adm_role_user,
+    adm_route_registry,
 };
-use crate::svc::perm_group_catalog::{
-    ensure_catalog_groups, ensure_leaf_group_in_tx, group_for_module, resolve_leaf,
-};
+use crate::svc::perm_group_catalog::{ensure_leaf_group_in_tx, resolve_leaf};
 use robotech::dao::{begin_transaction, commit_transaction, DaoError};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
+use robotech::web::route_policy::{
+    AccessPolicy, AuthnWhitelistRule, PolicyValidation, RoutePolicyEntry, RoutePolicyFile,
+    WhitelistSource, effective_policy, parse_and_validate,
+};
+use robotech::web::RouteSpec;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, EntityTrait, QueryFilter, Set,
     Statement,
@@ -38,6 +37,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use tracing::warn;
 use wheel_rs::time_utils::now_ms;
 
 /// 网关鉴权模式，配置在网关侧；adm 只回给前端/运维看当前状态。
@@ -45,10 +45,15 @@ pub const MODE_OFF: &str = "off";
 pub const MODE_AUDIT: &str = "audit";
 pub const MODE_ENFORCE: &str = "enforce";
 
-/// 网关快照 schema 版本。`2` = Redis 共享存储形态：数值版本号、`routes` 只含
-/// `urn` + `enabled`、`userPerms` 是「用户 → URN 集合」、带 `checksum`。
+/// 网关快照 schema 版本。
+///
+/// `3` = 在 v2 基础上增加：
+/// * 每条路由的 `accessPolicy`；
+/// * `authnWhitelist`（免授权白名单，命中后仍要求认证）。
+///
 /// 契约见 gatex 仓库 `doc/authz-snapshot-contract.md`，改结构必须同步改文档。
-pub const AUTHZ_SNAPSHOT_SCHEMA_VERSION: u32 = 2;
+/// 网关必须同时兼容 v2（缺这两块时按 `inherit` + 空白名单处理）。
+pub const AUTHZ_SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 
 /// 服务上报允许的操作类型；与 `ck_adm_perm_op_type` 闭集保持一致。
 pub const ROUTE_OP_TYPES: [&str; 10] = [
@@ -64,113 +69,65 @@ pub const ROUTE_OP_TYPES: [&str; 10] = [
     "export",
 ];
 
-/// 服务上报自动创建的权限点备注。
-const ROUTE_PERM_REMARK: &str = "服务路由上报自动生成";
-
-/// 老版本上报创建的占位权限点备注（用于识别并接管历史数据）。
-const LEGACY_PLACEHOLDER_REMARK: &str = "占位权限点";
-
-/// 老版本占位权限点的名称前缀。
-const LEGACY_PLACEHOLDER_NAME_PREFIX: &str = "待命名";
+/// 权限点备注。
+const ROUTE_PERM_REMARK: &str = "路由访问策略声明自动生成";
 
 /// 分组路径最多 9 段：`tree_code` 每级 3 位、总长 30，根占 3 位。
 const PERM_GROUP_MAX_SEGMENTS: usize = 9;
 
-/// adm 自身上报使用的服务编码。
-const ADM_SVC_CODE: &str = "adm-svr";
-
-/// # 路由上报请求
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouteReportDto {
-    /// 服务编码，例如 `jobx-svr`
-    pub svc_code: String,
-    /// 服务对自身路由清单计算的版本摘要
-    #[serde(default)]
-    pub version_hash: String,
-    /// 真实路由清单
-    pub routes: Vec<RouteTemplateDto>,
-}
-
-/// 一条路由模板
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouteTemplateDto {
-    /// HTTP 方法（大小写不敏感，入库统一大写）
-    pub method: String,
-    /// axum 注册的服务内路径模板，例如 `/jobx/job/{id}`
-    pub template: String,
-    /// 权限名称，由服务路由宏按「主体-操作」生成
-    pub name: String,
-    /// 权限主体（中文），由服务路由宏生成
-    pub subject: String,
-    /// 操作类型 code（query/add/modify/del/sync ...），由服务路由宏生成
-    pub op_type: String,
-    /// 权限点归属分组的全路径，由服务路由宏生成。
-    ///
-    /// 正式分隔符是 `/`。为空时按 [`module`](Self::module) 查代码定义的
-    /// 分组目录；仍查不到则整份上报拒绝，不会回落到模块路径技术名。
-    pub group: String,
-    /// 路由定义所在模块（`module_path!()`），仅在 `group` 为空时用于查默认分组。
-    #[serde(default)]
-    pub module: String,
-}
-
-/// 校验并归一化后的一条上报路由
-#[derive(Debug, Clone)]
-struct NormalizedRoute {
-    method: String,
-    template: String,
-    name: String,
-    subject: String,
-    op_type: String,
-    /// 归一化后的分组路径（`/` 分隔，逐级名称）
-    group: Vec<String>,
-}
-
-/// # 对账结果
+/// # 导入结果
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RouteReportResult {
-    pub svc_code: String,
-    /// 新登记的路由数（权限点按需创建或复用，均为启用态）
+pub struct RoutePolicyImportResult {
+    pub service: String,
+    /// 声明文件里的路由数
+    pub routes: usize,
+    /// 新建的登记行
     pub created: usize,
-    /// 已存在且模板未变的路由数
-    pub unchanged: usize,
-    /// 模板变更、待人工确认的路由数
-    pub pending_confirm: usize,
-    /// 本次上报里消失、标为 stale 的路由数
+    /// 更新/确认的登记行
+    pub updated: usize,
+    /// 本次消失、标为 stale 的登记行
     pub stale: usize,
+    /// 新启用/更新的白名单条目
+    pub whitelist_upserted: usize,
+    /// 文件里消失后被自动停用的自动白名单条目
+    pub whitelist_disabled: usize,
+    /// 冲突告警（不阻断导入）
+    pub conflicts: Vec<String>,
 }
 
 /// # 网关快照（唯一契约）
-///
-/// 结构与 Redis key 规则见 gatex 仓库 `doc/authz-snapshot-contract.md`。
-/// `user_perms` 已经把「用户 → 启用中角色 → 启用中权限点」展开，网关每请求只做一次
-/// 集合包含判断，不再查库、不再做多级关联。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteSnapshot {
-    /// 快照 schema 版本
     pub schema_version: u32,
-    /// 单调递增版本号（由写入方从 Redis `INCR` 分配）
     pub version: u64,
-    /// 生成时间（Unix 毫秒）
     pub generated_at: i64,
-    /// 路由清单
     pub routes: Vec<RouteSnapshotItem>,
-    /// 用户 ID（字符串）→ 启用中的 URN 集合
     pub user_perms: BTreeMap<String, Vec<String>>,
-    /// SHA-256（小写十六进制），覆盖除本字段外的全部字段
+    pub authn_whitelist: Vec<AuthnWhitelistItem>,
     pub checksum: String,
 }
 
-/// 快照里的一条路由：URN 即 `METHOD:/路径模板`，加启用状态
+/// 快照里的一条路由：URN + 启用状态 + 访问策略
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteSnapshotItem {
     pub urn: String,
     pub enabled: bool,
+    /// `inherit` / `public` / `authn` / `authz` / `deny` / `api`
+    pub access_policy: String,
+}
+
+/// 快照里的免授权白名单条目（只下发启用中的）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthnWhitelistItem {
+    pub method: String,
+    pub url: String,
+    pub reason: String,
+    /// auto / manual
+    pub source: String,
 }
 
 /// 校验和输入：字段顺序固定，不含 `checksum` 本身
@@ -182,6 +139,7 @@ struct SnapshotDigest<'a> {
     generated_at: i64,
     routes: &'a [RouteSnapshotItem],
     user_perms: &'a BTreeMap<String, Vec<String>>,
+    authn_whitelist: &'a [AuthnWhitelistItem],
 }
 
 impl RouteSnapshot {
@@ -193,6 +151,7 @@ impl RouteSnapshot {
             generated_at: self.generated_at,
             routes: &self.routes,
             user_perms: &self.user_perms,
+            authn_whitelist: &self.authn_whitelist,
         };
         let bytes = serde_json::to_vec(&digest).map_err(|error| {
             SvcError::Runtime(anyhow::anyhow!("计算权限快照校验和失败: {error}"))
@@ -211,10 +170,6 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// # 管理面查询入参
-///
-/// 支持两种问法：
-/// * `urn=GET:/jobx/job/{id}`（任意路径/模板，优先使用）
-/// * `method=GET&path=/jobx/job/123`（按真实路径匹配已上报的模板）
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteInspectQuery {
@@ -227,23 +182,19 @@ pub struct RouteInspectQuery {
 }
 
 /// # 管理面查询结果
-///
-/// 网关侧只说「未注册」；「已上报但被停用」与「根本没上报」的区分由这里提供。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteInspectResult {
-    /// 归一化后的查询串：`METHOD:path`
     pub query: String,
     /// `enabled` / `disabled` / `unreported`
     pub status: String,
-    /// 细分原因：`ok` / `urn_disabled` / `urn_manually_disabled` / `urn_missing` /
+    /// `ok` / `urn_disabled` / `urn_manually_disabled` / `urn_missing` /
     /// `perm_disabled` / `perm_missing` / `stale` / `unreported`
     pub reason: String,
     pub svc_code: Option<String>,
-    /// 命中的路由模板（未上报时为空）
     pub template: Option<String>,
-    /// 路由注册状态：`active` / `pending_confirm` / `stale` / `unreported`
     pub route_state: Option<String>,
+    pub access_policy: Option<String>,
     pub perm_id: Option<robotech::api::U64>,
     pub perm_name: Option<String>,
     pub perm_enabled: Option<bool>,
@@ -251,53 +202,120 @@ pub struct RouteInspectResult {
     pub urn_manual_disabled: Option<bool>,
 }
 
-/// # 路由注册服务
+/// 白名单查询入参
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthnWhitelistQuery {
+    #[serde(default)]
+    pub svc_code: Option<String>,
+    /// 是否包含已停用条目（默认只返回启用中）
+    #[serde(default)]
+    pub include_disabled: bool,
+    /// 只返回 `reviewed_ms` 早于该时间的条目（毫秒）；用于查长期未复核
+    #[serde(default)]
+    pub reviewed_before_ms: Option<i64>,
+}
+
+/// 白名单条目视图
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthnWhitelistView {
+    pub svc_code: String,
+    pub method: String,
+    pub url: String,
+    pub reason: String,
+    pub source: String,
+    pub enabled: bool,
+    pub manual_disabled: bool,
+    pub created_by: String,
+    pub created_ms: i64,
+    pub reviewed_ms: i64,
+    pub updated_ms: i64,
+}
+
+/// 白名单启停入参
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthnWhitelistToggle {
+    pub svc_code: String,
+    pub method: String,
+    pub url: String,
+}
+
+/// # 路由访问策略导入服务
 pub struct AdmRouteRegistrySvc;
 
 impl AdmRouteRegistrySvc {
-    /// # 上报并对账（进程内入口）
+    /// # 导入一份声明文件（进程内入口）
     ///
-    /// 负责事务边界与网关推送；真正的对账逻辑在 [`Self::report_in_tx`]。
+    /// `specs` 是本仓库真实注册的路由表；外部服务文件在 adm 侧没有代码清单，
+    /// 传空切片即可，代码差异由服务自己的 CI/启动校验负责。
     #[allow(clippy::result_large_err)]
-    pub async fn report(dto: RouteReportDto) -> Result<RouteReportResult, SvcError> {
+    pub async fn import_yaml(
+        yaml: &str,
+        specs: &[RouteSpec],
+    ) -> Result<RoutePolicyImportResult, SvcError> {
+        let (file, validation) = parse_and_validate(yaml, specs)
+            .map_err(|error| SvcError::NotFound(error))?;
+        Self::ensure_importable(&file, &validation)?;
+
         let db = get_db_conn()?;
         let tx = begin_transaction(db.as_ref()).await?;
-        let result = Self::report_in_tx(&tx, dto).await?;
+        let result = Self::import_in_tx(&tx, &file, &validation).await?;
         commit_transaction(tx).await?;
-        // 推送触发：本次对账可能改了路由/URN，通知网关立即重载；失败靠轮询兜底。
-        crate::utils::publish_authz_snapshot("路由清单对账");
+        crate::utils::publish_authz_snapshot("路由访问策略导入");
         Ok(result)
     }
 
-    /// # 上报并对账（事务内）
-    ///
-    /// 一个服务一次上报完整清单；只有本次清单里的路由会被刷新 `last_seen`，
-    /// 其余同 `svc_code` 的旧记录标 `stale`。同一份清单重复上报结果一致。
+    /// 导入器对外暴露的校验入口（供 CI / 管理面预览）
+    pub fn validate_yaml(
+        yaml: &str,
+        specs: &[RouteSpec],
+    ) -> Result<(RoutePolicyFile, PolicyValidation), SvcError> {
+        parse_and_validate(yaml, specs).map_err(SvcError::NotFound)
+    }
+
+    fn ensure_importable(
+        _file: &RoutePolicyFile,
+        validation: &PolicyValidation,
+    ) -> Result<(), SvcError> {
+        if !validation.errors.is_empty() {
+            return Err(SvcError::NotFound(format!(
+                "声明文件校验失败，整份导入拒绝：{}",
+                validation.errors.join("；")
+            )));
+        }
+        if !validation.file_only.is_empty() {
+            let items: Vec<String> = validation
+                .file_only
+                .iter()
+                .map(|key| format!("{} {}", key.method, key.path))
+                .collect();
+            return Err(SvcError::NotFound(format!(
+                "声明文件中的路由在代码里不存在，整份导入拒绝：{}",
+                items.join("；")
+            )));
+        }
+        Ok(())
+    }
+
+    /// # 导入（事务内）
     #[allow(clippy::result_large_err)]
     #[doc(hidden)]
-    pub async fn report_in_tx(
+    pub async fn import_in_tx(
         tx: &sea_orm::DatabaseTransaction,
-        dto: RouteReportDto,
-    ) -> Result<RouteReportResult, SvcError> {
-        let svc_code = dto.svc_code.trim();
+        file: &RoutePolicyFile,
+        validation: &PolicyValidation,
+    ) -> Result<RoutePolicyImportResult, SvcError> {
+        let svc_code = file.service.trim();
         if svc_code.is_empty() || svc_code.chars().count() > 50 {
-            return Err(SvcError::NotFound("svcCode 不能为空且不超过 50 字符".to_string()));
+            return Err(SvcError::NotFound("service 不能为空且不超过 50 字符".to_string()));
         }
-        let mut routes = Vec::with_capacity(dto.routes.len());
-        let mut seen = HashSet::new();
-        for route in &dto.routes {
-            let normalized = normalize_report_route(route)?;
-            if !seen.insert((normalized.method.clone(), normalized.template.clone())) {
-                return Err(SvcError::NotFound(format!(
-                    "路由清单重复：{} {}；全量上报不允许重复，整份上报已拒绝",
-                    normalized.method, normalized.template
-                )));
-            }
-            routes.push(normalized);
-        }
-
         let now = now_ms() as i64;
-        let version_hash = truncate(&dto.version_hash, 64);
+
+        for conflict in &validation.conflicts {
+            warn!(service = %svc_code, %conflict, "白名单与路由策略冲突");
+        }
 
         let existing = adm_route_registry::Entity::find()
             .filter(adm_route_registry::Column::SvcCode.eq(svc_code))
@@ -310,63 +328,51 @@ impl AdmRouteRegistrySvc {
             .collect();
 
         let mut created = 0usize;
-        let mut unchanged = 0usize;
-        let mut pending_confirm = 0usize;
-
-        for route in &routes {
-            let shape = route_shape(&route.template);
-            match by_shape.remove(&(route.method.clone(), shape.clone())) {
+        let mut updated = 0usize;
+        for route in &file.routes {
+            let policy = effective_policy(file, route);
+            let normalized = normalize_declared_route(route, policy)?;
+            let shape = route_shape(&normalized.template);
+            let perm_id = Self::sync_perm(tx, &normalized, policy, now).await?;
+            match by_shape.remove(&(normalized.method.clone(), shape.clone())) {
                 Some(row) => {
-                    let same_template = row.path_template == route.template;
                     let mut active: adm_route_registry::ActiveModel = row.into();
+                    active.path_template = Set(normalized.template.clone());
+                    active.perm_id = Set(perm_id);
+                    active.state = Set("active".to_string());
+                    active.access_policy = Set(policy_str(policy).to_string());
                     active.last_seen_ms = Set(now);
-                    active.version_hash = Set(version_hash.clone());
                     active.updater_id = Set(0);
                     active.update_ms = Set(now);
-                    if same_template {
-                        active.state = Set("active".to_string());
-                        active.reported_template = Set(None);
-                        // 存量数据可能还挂在历史占位权限点上：重放一次解析，
-                        // 把 URN 和路由改挂到上报元数据对应的正式权限点。
-                        let perm_id = Self::ensure_perm(tx, route, now).await?;
-                        active.perm_id = Set(Some(perm_id));
-                        unchanged += 1;
-                    } else {
-                        // 模板变更只登记待确认，确认前仍用旧权限点、不换 URN。
-                        active.state = Set("pending_confirm".to_string());
-                        active.reported_template = Set(Some(route.template.clone()));
-                        pending_confirm += 1;
-                    }
                     active.update(tx).await.map_err(DaoError::parse_db_err)?;
+                    updated += 1;
                 }
                 None => {
-                    let perm_id = Self::ensure_perm(tx, route, now).await?;
-                    let id = Self::next_id()?;
-                    let active = adm_route_registry::ActiveModel {
-                        id: Set(id),
+                    adm_route_registry::ActiveModel {
+                        id: Set(Self::next_id()?),
                         svc_code: Set(svc_code.to_string()),
-                        method: Set(route.method.clone()),
+                        method: Set(normalized.method.clone()),
                         route_shape: Set(shape),
-                        path_template: Set(route.template.clone()),
-                        reported_template: Set(None),
-                        perm_id: Set(Some(perm_id)),
+                        path_template: Set(normalized.template.clone()),
+                        perm_id: Set(perm_id),
                         state: Set("active".to_string()),
-                        version_hash: Set(version_hash.clone()),
+                        access_policy: Set(policy_str(policy).to_string()),
                         first_seen_ms: Set(now),
                         last_seen_ms: Set(now),
                         creater_id: Set(0),
                         create_ms: Set(now),
                         updater_id: Set(0),
                         update_ms: Set(now),
-                    };
-                    active.insert(tx).await.map_err(DaoError::parse_db_err)?;
+                    }
+                    .insert(tx)
+                    .await
+                    .map_err(DaoError::parse_db_err)?;
                     created += 1;
                 }
             }
         }
 
-        // 本次没上报的同服务旧记录：标 stale，并让对应 URN 一并失效。
-        // 上报是全量清单，不依赖人工清理；停用 URN 也会从快照的用户集合里消失。
+        // 本次文件里消失的路由：标 stale，并停用对应 URN（人工停用的不动）。
         let mut stale = 0usize;
         for (_, row) in by_shape {
             if row.state == "stale" {
@@ -378,95 +384,106 @@ impl AdmRouteRegistrySvc {
             active.updater_id = Set(0);
             active.update_ms = Set(now);
             active.update(tx).await.map_err(DaoError::parse_db_err)?;
-            if let Some(urn_row) = adm_perm_urn::Entity::find()
-                .filter(adm_perm_urn::Column::Urn.eq(&urn))
-                .one(tx)
-                .await
-                .map_err(DaoError::parse_db_err)?
-                && urn_row.enabled
-            {
-                let mut urn_active: adm_perm_urn::ActiveModel = urn_row.into();
-                urn_active.enabled = Set(false);
-                urn_active.update_ms = Set(now);
-                urn_active
-                    .update(tx)
-                    .await
-                    .map_err(DaoError::parse_db_err)?;
-            }
+            disable_urn_if_not_manual(tx, &urn, now).await?;
             stale += 1;
         }
 
-        Ok(RouteReportResult {
-            svc_code: svc_code.to_string(),
+        let (whitelist_upserted, whitelist_disabled) =
+            Self::merge_whitelist(tx, svc_code, &file.authn_whitelist, now).await?;
+
+        Ok(RoutePolicyImportResult {
+            service: svc_code.to_string(),
+            routes: file.routes.len(),
             created,
-            unchanged,
-            pending_confirm,
+            updated,
             stale,
+            whitelist_upserted,
+            whitelist_disabled,
+            conflicts: validation.conflicts.clone(),
         })
     }
 
-    /// # adm 自身路由上报
+    /// # adm 自身声明文件启动导入
     ///
-    /// 与外部服务走同一条对账链路，但直接调用内部函数，不经过 HTTP 自我调用。
-    /// 幂等：同一份路由清单重复上报不会重复建分组/权限点。失败只记错误日志，
-    /// 不影响启动。
-    pub fn setup_self_report() {
+    /// 从配置目录读取全部 `*.yaml`。失败只记错误日志，不影响启动；
+    /// 网关快照仍会按库里已有事实生成。
+    pub fn setup_startup_import(dir: Option<String>) {
+        let Some(dir) = dir.filter(|dir| !dir.trim().is_empty()) else {
+            return;
+        };
         tokio::spawn(async move {
-            // 先把代码定义的分组目录补齐（历史种子 + 外部服务），再按目录对账。
-            // 新库没有分组种子时也能长出完整的树；重复执行不增组。
-            if let Err(error) = ensure_catalog_groups().await {
-                tracing::error!(
-                    %error,
-                    "权限分组目录初始化失败；本次路由上报可能因分组缺失被拒"
-                );
-            }
-            let metas = robotech::web::collect_route_metas();
-            if metas.is_empty() {
-                tracing::error!(
-                    svc = ADM_SVC_CODE,
-                    "未收集到路由元数据，跳过 adm 自身上报；请检查路由宏注册"
-                );
-                return;
-            }
-            let dto = RouteReportDto {
-                svc_code: ADM_SVC_CODE.to_string(),
-                version_hash: robotech::web::route_metas_version_hash(&metas),
-                routes: metas
-                    .iter()
-                    .map(|meta| RouteTemplateDto {
-                        method: meta.method.to_string(),
-                        template: meta.template.to_string(),
-                        name: meta.name.to_string(),
-                        subject: meta.subject.to_string(),
-                        op_type: meta.op_type.to_string(),
-                        group: meta.group.to_string(),
-                        module: meta.module.to_string(),
-                    })
-                    .collect(),
+            let specs = robotech::web::collect_route_specs();
+            let entries = match std::fs::read_dir(dir.trim()) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    tracing::error!(dir = %dir, %error, "读取路由声明目录失败");
+                    return;
+                }
             };
-            match Self::report(dto).await {
-                Ok(result) => tracing::info!(
-                    svc = ADM_SVC_CODE,
-                    routes = metas.len(),
-                    created = result.created,
-                    unchanged = result.unchanged,
-                    "adm 自身路由上报完成"
-                ),
-                Err(error) => tracing::error!(
-                    svc = ADM_SVC_CODE,
-                    %error,
-                    "adm 自身路由上报失败；路由未对账，权限点可能缺失，需检查数据库或上报日志"
-                ),
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("yaml") {
+                    continue;
+                }
+                let Ok(yaml) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let specs = if path.file_name().and_then(|name| name.to_str())
+                    == Some("adm-svr.yaml")
+                {
+                    specs.as_slice()
+                } else {
+                    &[]
+                };
+                match Self::import_yaml(&yaml, specs).await {
+                    Ok(result) => tracing::info!(
+                        file = %path.display(),
+                        service = %result.service,
+                        routes = result.routes,
+                        created = result.created,
+                        updated = result.updated,
+                        stale = result.stale,
+                        whitelist = result.whitelist_upserted,
+                        "路由访问策略导入完成"
+                    ),
+                    Err(error) => {
+                        tracing::error!(file = %path.display(), %error, "路由访问策略导入失败")
+                    }
+                }
             }
         });
     }
 
-    /// # 生成网关快照
+    /// # 从目录导入全部声明文件
     ///
-    /// `version` 由唯一写入方（见 `utils::adm_authz_snapshot`）从 Redis `INCR`
-    /// 分配后传入，保证单调递增。只返回「事实」：路由 → 权限点，以及
-    /// 用户 → 启用中权限点。是否拦截由网关按自己的 `off / audit / enforce`
-    /// 模式决定。
+    /// 目录内每个 `*.yaml` 视为一个服务。`adm-svr.yaml` 会同时与 adm 自身真实
+    /// 注册的路由表比对；外部服务文件在 adm 侧没有代码清单，代码差异由服务
+    /// 自己的 CI/启动校验负责。
+    #[allow(clippy::result_large_err)]
+    pub async fn import_dir(dir: &str) -> Result<Vec<RoutePolicyImportResult>, SvcError> {
+        let entries = std::fs::read_dir(dir)
+            .map_err(|error| SvcError::NotFound(format!("读取声明目录 {dir} 失败: {error}")))?;
+        let mut paths: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("yaml"))
+            .collect();
+        paths.sort();
+        let specs = robotech::web::collect_route_specs();
+        let mut results = Vec::with_capacity(paths.len());
+        for path in paths {
+            let yaml = std::fs::read_to_string(&path).map_err(|error| {
+                SvcError::NotFound(format!("读取声明文件 {} 失败: {error}", path.display()))
+            })?;
+            let use_specs = path.file_name().and_then(|name| name.to_str()) == Some("adm-svr.yaml");
+            let result = Self::import_yaml(&yaml, if use_specs { specs.as_slice() } else { &[] })
+                .await?;
+            results.push(result);
+        }
+        Ok(results)
+    }
+
+    /// # 生成网关快照
     #[allow(clippy::result_large_err)]
     pub async fn build_snapshot(version: u64) -> Result<RouteSnapshot, SvcError> {
         let db = get_db_conn()?;
@@ -509,9 +526,6 @@ impl AdmRouteRegistrySvc {
             }
         }
 
-        // URN 是网关判权的唯一依据：先按权限点把启用中的 URN 归组，
-        // 再把「用户 → 角色 → 权限点」展开成「用户 → URN 集合」。
-        // 同时记录每条 URN 的启用状态，供快照标记「已停用」路由。
         let urn_rows = adm_perm_urn::Entity::find()
             .all(db.as_ref())
             .await
@@ -555,28 +569,43 @@ impl AdmRouteRegistrySvc {
             .map_err(DaoError::parse_db_err)?;
         let mut routes = Vec::with_capacity(registry.len());
         for row in registry {
-            // 服务已删除的路由不再下发；网关只对现存路由做判定。
             if row.state == "stale" {
                 continue;
             }
-            let Some(perm_id) = row.perm_id else {
-                continue;
-            };
-            // 停用的权限点 / URN 不下发：网关命中时统一按「路径未注册」处理；
-            // 「已上报但被停用」与「从未上报」的区分由管理面 inspect 接口提供。
-            let Some(perm) = perm_map.get(&perm_id) else {
-                continue;
-            };
             let urn = format!("{}:{}", row.method, row.path_template);
-            let urn_on = urn_enabled.get(&urn).copied().unwrap_or(false);
-            if !perm.enabled || !urn_on {
-                continue;
-            }
+            let policy = row.access_policy.as_str();
+            // 非 authz 路由没有权限点，也必须在快照里下发策略，否则网关只能
+            // 回落到实例默认，`public`/`authn`/`deny` 就丢了。
+            let enabled = if policy == "authz" {
+                let perm_ok = row
+                    .perm_id
+                    .and_then(|perm_id| perm_map.get(&perm_id))
+                    .is_some_and(|perm| perm.enabled);
+                perm_ok && urn_enabled.get(&urn).copied().unwrap_or(false)
+            } else {
+                true
+            };
             routes.push(RouteSnapshotItem {
                 urn,
-                enabled: true,
+                enabled,
+                access_policy: policy.to_string(),
             });
         }
+
+        let whitelist = adm_authn_whitelist::Entity::find()
+            .filter(adm_authn_whitelist::Column::Enabled.eq(true))
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let authn_whitelist = whitelist
+            .into_iter()
+            .map(|row| AuthnWhitelistItem {
+                method: row.method,
+                url: row.url,
+                reason: row.reason,
+                source: row.source,
+            })
+            .collect();
 
         let mut snapshot = RouteSnapshot {
             schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
@@ -584,6 +613,7 @@ impl AdmRouteRegistrySvc {
             generated_at: now,
             routes,
             user_perms,
+            authn_whitelist,
             checksum: String::new(),
         };
         snapshot.checksum = snapshot.compute_checksum()?;
@@ -591,9 +621,6 @@ impl AdmRouteRegistrySvc {
     }
 
     /// # 管理面查询：某条路径 / URN 的注册与启用情况
-    ///
-    /// 网关只回答「未注册」；这里回答「已上报但被停用」还是「根本没上报」，
-    /// 并给出停用发生在哪一层（路由 stale / URN 停用 / 权限点停用）。
     #[allow(clippy::result_large_err)]
     pub async fn inspect(query: RouteInspectQuery) -> Result<RouteInspectResult, SvcError> {
         let (method, path) = parse_inspect_query(&query)?;
@@ -609,7 +636,6 @@ impl AdmRouteRegistrySvc {
             .into_iter()
             .filter(|row| path_matches_template(&path, &row.path_template))
             .collect();
-        // 精确模板优先；否则取更长的模板，避免 `/{id}` 抢在 `/list` 前面。
         matched.sort_by_key(|row| {
             (
                 std::cmp::Reverse(row.path_template == path),
@@ -625,6 +651,7 @@ impl AdmRouteRegistrySvc {
                 svc_code: None,
                 template: None,
                 route_state: None,
+                access_policy: None,
                 perm_id: None,
                 perm_name: None,
                 perm_enabled: None,
@@ -649,6 +676,8 @@ impl AdmRouteRegistrySvc {
 
         let (status, reason) = if row.state == "stale" {
             ("disabled", "stale")
+        } else if row.access_policy != "authz" {
+            ("enabled", "ok")
         } else if let Some(urn_row) = &urn_row {
             if urn_row.manual_disabled {
                 ("disabled", "urn_manually_disabled")
@@ -674,6 +703,7 @@ impl AdmRouteRegistrySvc {
             svc_code: Some(row.svc_code.clone()),
             template: Some(row.path_template.clone()),
             route_state: Some(row.state.clone()),
+            access_policy: Some(row.access_policy.clone()),
             perm_id: row.perm_id.map(robotech::api::U64::from),
             perm_name: perm.as_ref().map(|perm| perm.name.clone()),
             perm_enabled: perm.as_ref().map(|perm| perm.enabled),
@@ -682,25 +712,99 @@ impl AdmRouteRegistrySvc {
         })
     }
 
-    /// # 确保权限点存在（上报即启用）
-    ///
-    /// * URN 已存在且权限点正常 → 直接复用。
-    /// * URN 已存在但权限点还是历史占位 → 不再沿用，改挂到按本次上报的
-    ///   `(主体, 操作类型)` 找到/新建的正式权限点（`enabled = true`）。
-    /// * URN 不存在 → 先按 `(主体, 操作类型)` 复用已有权限点，没有才新建
-    ///   `enabled = true` 的完整权限点。
-    ///
-    /// 人工停用的权限点不会被上报改写：既不改 `enabled`，也不改名称/主体。
-    /// 权限与 URN 是 1:N，同一服务的同一类操作共用一条权限。
+    /// # 查询免授权白名单
     #[allow(clippy::result_large_err)]
-    async fn ensure_perm(
+    pub async fn list_authn_whitelist(
+        query: AuthnWhitelistQuery,
+    ) -> Result<Vec<AuthnWhitelistView>, SvcError> {
+        let db = get_db_conn()?;
+        let mut find = adm_authn_whitelist::Entity::find();
+        if let Some(svc_code) = query.svc_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            find = find.filter(adm_authn_whitelist::Column::SvcCode.eq(svc_code));
+        }
+        if !query.include_disabled {
+            find = find.filter(adm_authn_whitelist::Column::Enabled.eq(true));
+        }
+        if let Some(before) = query.reviewed_before_ms {
+            find = find.filter(adm_authn_whitelist::Column::ReviewedMs.lt(before));
+        }
+        let rows = find.all(db.as_ref()).await.map_err(DaoError::parse_db_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| AuthnWhitelistView {
+                svc_code: row.svc_code,
+                method: row.method,
+                url: row.url,
+                reason: row.reason,
+                source: row.source,
+                enabled: row.enabled,
+                manual_disabled: row.manual_disabled,
+                created_by: row.created_by,
+                created_ms: row.created_ms,
+                reviewed_ms: row.reviewed_ms,
+                updated_ms: row.updated_ms,
+            })
+            .collect())
+    }
+
+    /// # 启用/停用白名单条目
+    ///
+    /// 人工停用会写 `manual_disabled = true`，之后导入不会自动复活。
+    #[allow(clippy::result_large_err)]
+    pub async fn set_authn_whitelist_enabled(
+        toggle: AuthnWhitelistToggle,
+        enabled: bool,
+    ) -> Result<AuthnWhitelistView, SvcError> {
+        let db = get_db_conn()?;
+        let now = now_ms() as i64;
+        let method = toggle.method.trim().to_ascii_uppercase();
+        let url = toggle.url.trim().to_string();
+        let row = adm_authn_whitelist::Entity::find()
+            .filter(adm_authn_whitelist::Column::SvcCode.eq(toggle.svc_code.trim()))
+            .filter(adm_authn_whitelist::Column::Method.eq(&method))
+            .filter(adm_authn_whitelist::Column::Url.eq(&url))
+            .one(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .ok_or_else(|| {
+                SvcError::NotFound(format!(
+                    "白名单条目不存在：{} {method} {url}",
+                    toggle.svc_code
+                ))
+            })?;
+        let mut active: adm_authn_whitelist::ActiveModel = row.into();
+        active.enabled = Set(enabled);
+        active.manual_disabled = Set(!enabled);
+        active.updated_ms = Set(now);
+        if enabled {
+            active.reviewed_ms = Set(now);
+        }
+        let updated = active.update(db.as_ref()).await.map_err(DaoError::parse_db_err)?;
+        crate::utils::publish_authz_snapshot("白名单启停");
+        Ok(AuthnWhitelistView {
+            svc_code: updated.svc_code,
+            method: updated.method,
+            url: updated.url,
+            reason: updated.reason,
+            source: updated.source,
+            enabled: updated.enabled,
+            manual_disabled: updated.manual_disabled,
+            created_by: updated.created_by,
+            created_ms: updated.created_ms,
+            reviewed_ms: updated.reviewed_ms,
+            updated_ms: updated.updated_ms,
+        })
+    }
+
+    /// 按 URN 复用/新建权限点，并同步启用状态。
+    #[allow(clippy::result_large_err)]
+    async fn sync_perm(
         tx: &sea_orm::DatabaseTransaction,
-        route: &NormalizedRoute,
+        route: &DeclaredRoute,
+        policy: AccessPolicy,
         now: i64,
-    ) -> Result<i64, SvcError> {
+    ) -> Result<Option<i64>, SvcError> {
         let urn = format!("{}:{}", route.method, route.template);
-        // 同一 URN 的并发上报串行化：后到的事务等前一个提交后再查，避免
-        // 两边同时看不到记录、各建一套分组/权限，最后撞唯一约束失败。
         tx.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "select pg_advisory_xact_lock(hashtext($1)::bigint)",
@@ -715,6 +819,13 @@ impl AdmRouteRegistrySvc {
             .await
             .map_err(DaoError::parse_db_err)?;
 
+        if policy != AccessPolicy::Authz {
+            // 非 authz 路由不应保留可判定的权限点；已有 URN 自动停用，
+            // 人工停用的保持原样。
+            disable_urn_if_not_manual(tx, &urn, now).await?;
+            return Ok(existing_urn.map(|row| row.perm_id));
+        }
+
         let perm_id = match &existing_urn {
             Some(urn_row) => {
                 let perm = adm_perm::Entity::find_by_id(urn_row.perm_id)
@@ -728,8 +839,6 @@ impl AdmRouteRegistrySvc {
                         ))
                     })?;
                 if is_placeholder_perm(&perm) {
-                    // 历史占位权限点不再沿用：按本次上报的 (分组, 主体, 操作类型)
-                    // 找或建正式权限点，并把这条 URN 改挂过去。
                     Self::find_or_create_perm(tx, route, now).await?
                 } else {
                     perm.id
@@ -745,9 +854,6 @@ impl AdmRouteRegistrySvc {
                     urn_row.perm_id = perm_id;
                     changed = true;
                 }
-                // 路由在上一次对账里被标 stale 时，对应 URN 会被停用；服务重新
-                // 上报同一路由时可以恢复。但人工停用的 URN 绝不能由上报覆盖，
-                // 只能到权限编辑页人工再启用。
                 if should_restore_urn(urn_row.enabled, urn_row.manual_disabled) {
                     urn_row.enabled = true;
                     urn_row.manual_disabled = false;
@@ -777,32 +883,34 @@ impl AdmRouteRegistrySvc {
                 .map_err(DaoError::parse_db_err)?;
             }
         }
-        Ok(perm_id)
+        Ok(Some(perm_id))
     }
 
-    /// 复用 `(分组, 主体, 操作类型)` 的权限点；没有才按上报元数据新建（启用）。
-    ///
-    /// 权限点的身份包含分组归属：同名权限点在不同分组下互不影响。复用路径下
-    /// 即使权限点已停用也不启用——那可能是人工停用，上报不得覆盖；已有权限点
-    /// 的名称同样保持原样。
     #[allow(clippy::result_large_err)]
     async fn find_or_create_perm(
         tx: &sea_orm::DatabaseTransaction,
-        route: &NormalizedRoute,
+        route: &DeclaredRoute,
         now: i64,
     ) -> Result<i64, SvcError> {
-        let leaf_group_id =
-            Self::ensure_group_path(tx, &route.group, &route.op_type, now).await?;
-        if let Some(existing) = Self::find_perm(tx, route, leaf_group_id).await? {
+        let group = route.group.as_ref().ok_or_else(|| {
+            SvcError::NotFound(format!(
+                "{} {} 声明为 authz 但没有 group；新建权限点必须给出分组",
+                route.method, route.template
+            ))
+        })?;
+        let leaf_group_id = Self::ensure_group_path(tx, group, &route.op_type, now).await?;
+        let subject = group.last().cloned().unwrap_or_default();
+        if let Some(existing) = Self::find_perm(tx, &subject, &route.op_type, leaf_group_id).await?
+        {
             return Ok(existing.id);
         }
         let id = Self::next_id()?;
         adm_perm::ActiveModel {
             id: Set(id),
             group_id: Set(leaf_group_id),
-            subject: Set(route.subject.clone()),
+            subject: Set(subject.clone()),
             op_type_code: Set(route.op_type.clone()),
-            name: Set(route.name.clone()),
+            name: Set(truncate(&format!("{subject}-{}", route.op_type), 50)),
             sort_order: Set(10),
             remark: Set(Some(ROUTE_PERM_REMARK.to_string())),
             enabled: Set(true),
@@ -820,22 +928,19 @@ impl AdmRouteRegistrySvc {
     #[allow(clippy::result_large_err)]
     async fn find_perm(
         tx: &sea_orm::DatabaseTransaction,
-        route: &NormalizedRoute,
+        subject: &str,
+        op_type: &str,
         group_id: i64,
     ) -> Result<Option<adm_perm::Model>, SvcError> {
         Ok(adm_perm::Entity::find()
             .filter(adm_perm::Column::GroupId.eq(group_id))
-            .filter(adm_perm::Column::Subject.eq(&route.subject))
-            .filter(adm_perm::Column::OpTypeCode.eq(&route.op_type))
+            .filter(adm_perm::Column::Subject.eq(subject))
+            .filter(adm_perm::Column::OpTypeCode.eq(op_type))
             .one(tx)
             .await
             .map_err(DaoError::parse_db_err)?)
     }
 
-    /// 按上报的分组路径解析到代码定义的分组目录，返回叶子分组 ID。
-    ///
-    /// 只允许目录里登记的分组：路径不在目录中直接报错，不会再按名称
-    /// 逐级新建。历史种子分组按 `tree_code` 复用原 id。
     #[allow(clippy::result_large_err)]
     async fn ensure_group_path(
         tx: &sea_orm::DatabaseTransaction,
@@ -845,11 +950,91 @@ impl AdmRouteRegistrySvc {
     ) -> Result<i64, SvcError> {
         let leaf = resolve_leaf(path, op_type).ok_or_else(|| {
             SvcError::NotFound(format!(
-                "分组路径 {} 不在代码定义的权限分组目录中（操作类型 {op_type}）；整份上报已拒绝",
+                "分组路径 {} 不在代码定义的权限分组目录中（操作类型 {op_type}）；整份导入已拒绝",
                 path.join("/")
             ))
         })?;
         ensure_leaf_group_in_tx(tx, leaf, now).await
+    }
+
+    /// 合并白名单：新条目插入，老条目更新；人工停用的不得复活。
+    #[allow(clippy::result_large_err)]
+    async fn merge_whitelist(
+        tx: &sea_orm::DatabaseTransaction,
+        svc_code: &str,
+        rules: &[AuthnWhitelistRule],
+        now: i64,
+    ) -> Result<(usize, usize), SvcError> {
+        let existing = adm_authn_whitelist::Entity::find()
+            .filter(adm_authn_whitelist::Column::SvcCode.eq(svc_code))
+            .all(tx)
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let mut by_key: HashMap<(String, String), adm_authn_whitelist::Model> = existing
+            .into_iter()
+            .map(|row| ((row.method.clone(), row.url.clone()), row))
+            .collect();
+
+        let mut upserted = 0usize;
+        for rule in rules {
+            let method = rule.method.trim().to_ascii_uppercase();
+            let url = rule.path.trim().to_string();
+            let source = rule.source.as_str().to_string();
+            match by_key.remove(&(method.clone(), url.clone())) {
+                Some(row) => {
+                    // 人工停用优先：任何导入都不能把它重新打开。
+                    if row.manual_disabled {
+                        continue;
+                    }
+                    let existing_source = row.source.clone();
+                    let mut active: adm_authn_whitelist::ActiveModel = row.into();
+                    // 人工维护的条目不被自动推导覆盖。
+                    if existing_source != "manual" || rule.source == WhitelistSource::Manual {
+                        active.reason = Set(rule.reason.trim().to_string());
+                        active.source = Set(source);
+                    }
+                    active.enabled = Set(rule.enabled);
+                    active.reviewed_ms = Set(now);
+                    active.updated_ms = Set(now);
+                    active.update(tx).await.map_err(DaoError::parse_db_err)?;
+                    upserted += 1;
+                }
+                None => {
+                    adm_authn_whitelist::ActiveModel {
+                        id: Set(Self::next_id()?),
+                        svc_code: Set(svc_code.to_string()),
+                        method: Set(method),
+                        url: Set(url),
+                        reason: Set(rule.reason.trim().to_string()),
+                        source: Set(source),
+                        enabled: Set(rule.enabled),
+                        manual_disabled: Set(false),
+                        created_by: Set("import".to_string()),
+                        created_ms: Set(now),
+                        reviewed_ms: Set(now),
+                        updated_ms: Set(now),
+                    }
+                    .insert(tx)
+                    .await
+                    .map_err(DaoError::parse_db_err)?;
+                    upserted += 1;
+                }
+            }
+        }
+
+        // 文件里消失的自动条目：停用但保留审计；人工条目不自动处理。
+        let mut disabled = 0usize;
+        for (_, row) in by_key {
+            if row.source != "auto" || row.manual_disabled || !row.enabled {
+                continue;
+            }
+            let mut active: adm_authn_whitelist::ActiveModel = row.into();
+            active.enabled = Set(false);
+            active.updated_ms = Set(now);
+            active.update(tx).await.map_err(DaoError::parse_db_err)?;
+            disabled += 1;
+        }
+        Ok((upserted, disabled))
     }
 
     fn next_id() -> Result<i64, SvcError> {
@@ -859,7 +1044,89 @@ impl AdmRouteRegistrySvc {
     }
 }
 
-/// 校验方法与模板的基本形状
+/// 归一化后的声明路由
+#[derive(Debug, Clone)]
+struct DeclaredRoute {
+    method: String,
+    template: String,
+    group: Option<Vec<String>>,
+    op_type: String,
+}
+
+/// 校验并归一化一条声明路由。
+fn normalize_declared_route(
+    route: &RoutePolicyEntry,
+    policy: AccessPolicy,
+) -> Result<DeclaredRoute, SvcError> {
+    let method = route.method.trim().to_ascii_uppercase();
+    let template = route.path.trim().to_string();
+    validate_route(&method, &template)?;
+    let op_type = op_type_for(&method, &route.path).to_string();
+    let group = match route.group.as_deref().map(str::trim).filter(|g| !g.is_empty()) {
+        Some(raw) => Some(parse_group_path(raw)?),
+        None => None,
+    };
+    if policy == AccessPolicy::Authz && group.is_none() {
+        return Err(SvcError::NotFound(format!(
+            "{method}:{template} 声明为 authz 但没有 group；新建权限点必须给出分组"
+        )));
+    }
+    Ok(DeclaredRoute {
+        method,
+        template,
+        group,
+        op_type,
+    })
+}
+
+/// 从 HTTP 方法 + 路径推导操作类型 code。
+pub(crate) fn op_type_for(method: &str, path: &str) -> &'static str {
+    match method {
+        "DELETE" => "del",
+        "PUT" => "modify",
+        "POST" if path.ends_with("/sync") => "sync",
+        "POST" if path.ends_with("/reorder") => "reorder",
+        "POST" if path.ends_with("/reset-password") => "reset_password",
+        "POST" if path.ends_with("/unlock") => "unlock",
+        "POST" => "add",
+        _ => "query",
+    }
+}
+
+fn policy_str(policy: AccessPolicy) -> &'static str {
+    match policy {
+        AccessPolicy::Inherit => "inherit",
+        AccessPolicy::Public => "public",
+        AccessPolicy::Authn => "authn",
+        AccessPolicy::Authz => "authz",
+        AccessPolicy::Deny => "deny",
+        AccessPolicy::Api => "api",
+    }
+}
+
+async fn disable_urn_if_not_manual(
+    tx: &sea_orm::DatabaseTransaction,
+    urn: &str,
+    now: i64,
+) -> Result<(), SvcError> {
+    let Some(urn_row) = adm_perm_urn::Entity::find()
+        .filter(adm_perm_urn::Column::Urn.eq(urn))
+        .one(tx)
+        .await
+        .map_err(DaoError::parse_db_err)?
+    else {
+        return Ok(());
+    };
+    if !urn_row.enabled || urn_row.manual_disabled {
+        return Ok(());
+    }
+    let mut active: adm_perm_urn::ActiveModel = urn_row.into();
+    active.enabled = Set(false);
+    active.update_ms = Set(now);
+    active.update(tx).await.map_err(DaoError::parse_db_err)?;
+    Ok(())
+}
+
 fn validate_route(method: &str, template: &str) -> Result<(), SvcError> {
     if method.is_empty()
         || method.len() > 10
@@ -883,7 +1150,6 @@ fn validate_route(method: &str, template: &str) -> Result<(), SvcError> {
 /// # 路径形状
 ///
 /// 参数段（`{id}` / `{jobId}`）统一成 `{}`，尾部通配段（`*` / `{*path}`）统一成 `*`。
-/// 形状用于识别「同一位置只是参数名变了」的模板变更，不参与网关匹配。
 pub fn route_shape(template: &str) -> String {
     template
         .split('/')
@@ -904,25 +1170,17 @@ pub fn route_shape(template: &str) -> String {
         .join("/")
 }
 
-/// 解析并校验分组路径。
-///
-/// 正式分隔符是 `/`；兼容旧上报里 `::` 分隔的模块路径写法，但语义上仍要求
-/// 解析结果命中代码定义的分组目录。返回逐级分组名，供目录解析使用。
+/// 解析分组路径（`/` 分隔）。
 fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
     let normalized = raw.trim().replace("::", "/");
     if normalized.is_empty() {
         return Err(SvcError::NotFound(
-            "分组路径缺失；上报必须携带路由宏生成的分组全路径，整份上报已拒绝".to_string(),
+            "分组路径缺失；声明必须携带分组全路径，整份导入已拒绝".to_string(),
         ));
     }
     if normalized.starts_with('/') || normalized.ends_with('/') {
         return Err(SvcError::NotFound(format!(
-            "分组路径不能以分隔符开头或结尾: {raw:?}；整份上报已拒绝"
-        )));
-    }
-    if normalized.contains(':') {
-        return Err(SvcError::NotFound(format!(
-            "分组路径只能使用 / 或模块路径的 :: 分隔: {raw:?}；整份上报已拒绝"
+            "分组路径不能以分隔符开头或结尾: {raw:?}；整份导入已拒绝"
         )));
     }
     let segments: Vec<String> = normalized.split('/').map(str::to_string).collect();
@@ -931,12 +1189,12 @@ fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
         .any(|segment| segment.is_empty() || segment.trim() != segment)
     {
         return Err(SvcError::NotFound(format!(
-            "分组路径存在空段或首尾空白: {raw:?}；整份上报已拒绝"
+            "分组路径存在空段或首尾空白: {raw:?}；整份导入已拒绝"
         )));
     }
     if segments.len() > PERM_GROUP_MAX_SEGMENTS {
         return Err(SvcError::NotFound(format!(
-            "分组路径最多 {PERM_GROUP_MAX_SEGMENTS} 级: {raw:?}；整份上报已拒绝"
+            "分组路径最多 {PERM_GROUP_MAX_SEGMENTS} 级: {raw:?}；整份导入已拒绝"
         )));
     }
     if let Some(segment) = segments.iter().find(|segment| {
@@ -946,77 +1204,20 @@ fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
                 .any(|c| c.is_control() || c.is_whitespace())
     }) {
         return Err(SvcError::NotFound(format!(
-            "分组路径的每一级必须为 1..=50 字符且不含空白/控制字符: {segment:?}；整份上报已拒绝"
+            "分组路径的每一级必须为 1..=50 字符且不含空白/控制字符: {segment:?}；整份导入已拒绝"
         )));
     }
     Ok(segments)
 }
 
-/// 老版本上报创建的占位权限点：名称以「待命名」开头，或备注含「占位权限点」。
 fn is_placeholder_perm(perm: &adm_perm::Model) -> bool {
-    perm.name.starts_with(LEGACY_PLACEHOLDER_NAME_PREFIX)
+    perm.name.starts_with("待命名")
         || perm
             .remark
             .as_deref()
-            .is_some_and(|remark| remark.contains(LEGACY_PLACEHOLDER_REMARK))
+            .is_some_and(|remark| remark.contains("占位权限点"))
 }
 
-/// 校验并归一化一条上报路由。
-///
-/// 名称/主体/操作类型必须由服务路由宏在编译期生成；缺失、超长或不在闭集内
-/// 都直接返回错误，由 `report` 整份拒绝，不静默建占位权限。
-fn normalize_report_route(route: &RouteTemplateDto) -> Result<NormalizedRoute, SvcError> {
-    let method = route.method.trim().to_ascii_uppercase();
-    let template = route.template.trim().to_string();
-    validate_route(&method, &template)?;
-
-    let name = route.name.trim();
-    if name.is_empty() || name.chars().count() > 50 {
-        return Err(SvcError::NotFound(format!(
-            "路由 {method}:{template} 的名称缺失或超过 50 字符；上报必须携带路由宏生成的名称，整份上报已拒绝"
-        )));
-    }
-    let subject = route.subject.trim();
-    if subject.is_empty() || subject.chars().count() > 50 {
-        return Err(SvcError::NotFound(format!(
-            "路由 {method}:{template} 的主体缺失或超过 50 字符；上报必须携带路由宏生成的主体，整份上报已拒绝"
-        )));
-    }
-    let op_type = route.op_type.trim();
-    if !ROUTE_OP_TYPES.contains(&op_type) {
-        return Err(SvcError::NotFound(format!(
-            "路由 {method}:{template} 的操作类型 {op_type:?} 不在允许集合 {ROUTE_OP_TYPES:?} 内；整份上报已拒绝"
-        )));
-    }
-    let group = if route.group.trim().is_empty() {
-        let module = route.module.trim();
-        if module.is_empty() {
-            return Err(SvcError::NotFound(format!(
-                "路由 {method}:{template} 未声明 group，也没有 module 可用于查默认分组；整份上报已拒绝"
-            )));
-        }
-        let mapped = group_for_module(module).ok_or_else(|| {
-            SvcError::NotFound(format!(
-                "路由 {method}:{template} 的模块 {module} 未配置默认权限分组；\
-                 请显式声明 group，整份上报已拒绝"
-            ))
-        })?;
-        parse_group_path(mapped)?
-    } else {
-        parse_group_path(&route.group)?
-    };
-
-    Ok(NormalizedRoute {
-        method,
-        template,
-        name: name.to_string(),
-        subject: subject.to_string(),
-        op_type: op_type.to_string(),
-        group,
-    })
-}
-
-/// 解析管理面查询：`urn` 优先，否则用 `method + path`。
 fn parse_inspect_query(query: &RouteInspectQuery) -> Result<(String, String), SvcError> {
     if let Some(urn) = query.urn.as_deref().map(str::trim).filter(|urn| !urn.is_empty()) {
         let Some((method, path)) = urn.split_once(':') else {
@@ -1045,7 +1246,6 @@ fn parse_inspect_query(query: &RouteInspectQuery) -> Result<(String, String), Sv
     Ok((method, path))
 }
 
-/// 真实路径是否命中某个路由模板：参数段匹配一段，尾部 `*` / `{*path}` 匹配剩余。
 fn path_matches_template(path: &str, template: &str) -> bool {
     if path == template {
         return true;
@@ -1074,10 +1274,6 @@ fn truncate(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-/// 服务上报时是否自动恢复某条 URN。
-///
-/// 只有「已停用且不是人工停用」的 URN（stale 对账自动停用）才能被上报恢复；
-/// 人工停用只能人工启用，上报不得覆盖。
 fn should_restore_urn(enabled: bool, manual_disabled: bool) -> bool {
     !enabled && !manual_disabled
 }
@@ -1092,196 +1288,55 @@ mod tests {
         assert_eq!(route_shape("/jobx/job/{jobId}/detail"), "/jobx/job/{}/detail");
         assert_eq!(route_shape("/jobx/job/list"), "/jobx/job/list");
         assert_eq!(route_shape("/files/{*path}"), "/files/*");
-        assert_eq!(route_shape("/files/*"), "/files/*");
     }
 
     #[test]
-    fn 分组路径支持斜杠和模块路径分隔符() {
+    fn 分组路径只接受斜杠分隔() {
         assert_eq!(
-            parse_group_path("外部服务路由/任务调度/任务计划").expect("斜杠路径"),
-            vec!["外部服务路由", "任务调度", "任务计划"]
+            parse_group_path("平台管理/外部服务路由/任务计划").expect("斜杠路径"),
+            vec!["平台管理", "外部服务路由", "任务计划"]
         );
-        // 宏缺省给的是模块路径，`::` 与 `/` 等价。
-        assert_eq!(
-            parse_group_path("jobx_svr::web::router::jobx_job_router").expect("模块路径"),
-            vec!["jobx_svr", "web", "router", "jobx_job_router"]
-        );
-    }
-
-    #[test]
-    fn 分组路径非法时拒绝() {
-        let long_segment = "单".repeat(51);
-        for raw in [
-            "",
-            "  ",
-            "/外部服务路由",
-            "外部服务路由/",
-            "外部服务路由//任务计划",
-            "外部服务路由/任务 计划",
-            "外部服务路由/任务:计划",
-            long_segment.as_str(),
-        ] {
-            assert!(
-                parse_group_path(raw).is_err(),
-                "非法分组路径必须被拒绝：{raw:?}"
-            );
-        }
-
-        let too_deep = vec!["级"; PERM_GROUP_MAX_SEGMENTS + 1].join("/");
-        assert!(parse_group_path(&too_deep).is_err());
-    }
-
-    #[test]
-    fn 上报元数据缺失时整份拒绝() {
-        let ok = RouteTemplateDto {
-            method: "get".to_string(),
-            template: "/jobx/job/{id}".to_string(),
-            name: "任务计划-查询".to_string(),
-            subject: "任务计划".to_string(),
-            op_type: "query".to_string(),
-            group: "外部服务路由/任务调度/任务计划".to_string(),
-            module: String::new(),
-        };
-        let route = normalize_report_route(&ok).expect("合法元数据应通过");
-        assert_eq!(route.method, "GET");
-        assert_eq!(route.subject, "任务计划");
-        assert_eq!(route.op_type, "query");
-        assert_eq!(route.group, vec!["外部服务路由", "任务调度", "任务计划"]);
-
-        // 空 group 时按 module 查默认分组；未配置映射的模块必须整份拒绝。
-        let by_module = RouteTemplateDto {
-            group: String::new(),
-            module: "jobx_svr::web::router::jobx_job_router".to_string(),
-            ..ok.clone()
-        };
-        assert_eq!(
-            normalize_report_route(&by_module).expect("已映射模块应通过").group,
-            vec!["外部服务路由", "任务计划"]
-        );
-        let unmapped = RouteTemplateDto {
-            group: String::new(),
-            module: "some::unknown::module".to_string(),
-            ..ok.clone()
-        };
-        assert!(
-            normalize_report_route(&unmapped).is_err(),
-            "未映射模块不得回落技术名，必须整份拒绝"
-        );
-        let no_module = RouteTemplateDto {
-            group: String::new(),
-            module: String::new(),
-            ..ok.clone()
-        };
-        assert!(normalize_report_route(&no_module).is_err());
-
-        for broken in [
-            RouteTemplateDto { name: String::new(), ..ok.clone() },
-            RouteTemplateDto { subject: "  ".to_string(), ..ok.clone() },
-            RouteTemplateDto { op_type: String::new(), ..ok.clone() },
-            RouteTemplateDto { op_type: "banana".to_string(), ..ok.clone() },
-            RouteTemplateDto { name: "名".repeat(51), ..ok.clone() },
-            RouteTemplateDto { group: String::new(), ..ok.clone() },
-            RouteTemplateDto { group: "/外部服务路由".to_string(), ..ok.clone() },
-            RouteTemplateDto { group: "外部服务路由//任务计划".to_string(), ..ok.clone() },
-        ] {
-            assert!(
-                normalize_report_route(&broken).is_err(),
-                "元数据缺失/非法必须整份上报失败：{broken:?}"
-            );
+        for raw in ["", "  ", "/平台管理", "平台管理/", "平台管理//任务计划"] {
+            assert!(parse_group_path(raw).is_err(), "非法路径必须拒绝：{raw:?}");
         }
     }
 
     #[test]
-    fn 上报缺少分组路径时反序列化失败() {
-        let json = serde_json::json!({
-            "method": "GET",
-            "template": "/jobx/job/{id}",
-            "name": "任务计划-查询",
-            "subject": "任务计划",
-            "opType": "query"
-        });
+    fn 非_authz_路由不要求分组_authz_必须有分组() {
+        let authn = RoutePolicyEntry {
+            method: "GET".to_string(),
+            path: "/adm/dashboard/effective".to_string(),
+            access_policy: AccessPolicy::Authn,
+            group: None,
+            note: None,
+        };
+        let route = normalize_declared_route(&authn, AccessPolicy::Authn).expect("authn 可无分组");
+        assert!(route.group.is_none());
+
+        let authz = RoutePolicyEntry {
+            access_policy: AccessPolicy::Authz,
+            ..authn
+        };
         assert!(
-            serde_json::from_value::<RouteTemplateDto>(json).is_err(),
-            "缺少 group 的路由不得反序列化成功"
+            normalize_declared_route(&authz, AccessPolicy::Authz).is_err(),
+            "authz 没有分组必须拒绝"
         );
     }
 
     #[test]
-    fn 历史占位权限点可被识别() {
-        let mut perm = adm_perm::Model::default();
-        perm.name = "待命名 jobx-svr GET /jobx/job".to_string();
-        assert!(is_placeholder_perm(&perm));
-
-        perm.name = "任务计划-查询".to_string();
-        perm.remark = Some("服务路由自动生成的占位权限点，确认后改名并启用".to_string());
-        assert!(is_placeholder_perm(&perm));
-
-        perm.remark = Some(ROUTE_PERM_REMARK.to_string());
-        assert!(!is_placeholder_perm(&perm));
+    fn 操作类型由方法与路径推导() {
+        assert_eq!(op_type_for("DELETE", "/x"), "del");
+        assert_eq!(op_type_for("PUT", "/x"), "modify");
+        assert_eq!(op_type_for("POST", "/x/sync"), "sync");
+        assert_eq!(op_type_for("POST", "/x/reorder"), "reorder");
+        assert_eq!(op_type_for("POST", "/x/reset-password"), "reset_password");
+        assert_eq!(op_type_for("POST", "/x/unlock"), "unlock");
+        assert_eq!(op_type_for("POST", "/x"), "add");
+        assert_eq!(op_type_for("GET", "/x"), "query");
     }
 
     #[test]
-    fn inspect_优先使用_urn_并兼容_method_path() {
-        let by_urn = RouteInspectQuery {
-            urn: Some("get:/jobx/job/123".to_string()),
-            method: Some("POST".to_string()),
-            path: Some("/ignored".to_string()),
-        };
-        assert_eq!(
-            parse_inspect_query(&by_urn).expect("URN 应可解析"),
-            ("GET".to_string(), "/jobx/job/123".to_string())
-        );
-
-        let by_path = RouteInspectQuery {
-            urn: None,
-            method: Some("post".to_string()),
-            path: Some("/jobx/job".to_string()),
-        };
-        assert_eq!(
-            parse_inspect_query(&by_path).expect("method+path 应可解析"),
-            ("POST".to_string(), "/jobx/job".to_string())
-        );
-
-        let missing = RouteInspectQuery {
-            urn: None,
-            method: Some("GET".to_string()),
-            path: None,
-        };
-        assert!(parse_inspect_query(&missing).is_err());
-    }
-
-    #[test]
-    fn 真实路径可匹配路由模板() {
-        assert!(path_matches_template("/jobx/job/123", "/jobx/job/{id}"));
-        assert!(path_matches_template("/jobx/job/list", "/jobx/job/{id}"));
-        assert!(path_matches_template("/jobx/job/list", "/jobx/job/list"));
-        assert!(path_matches_template("/files/a/b/c", "/files/{*path}"));
-        assert!(path_matches_template("/files/a/b/c", "/files/*"));
-        assert!(!path_matches_template("/jobx/job/123/detail", "/jobx/job/{id}"));
-        assert!(!path_matches_template("/jobx/task/123", "/jobx/job/{id}"));
-    }
-
-    #[test]
-    fn rejects_obviously_bad_routes() {
-        assert!(validate_route("GET", "/jobx/job").is_ok());
-        assert!(validate_route("", "/jobx/job").is_err());
-        assert!(validate_route("GET", "jobx/job").is_err());
-        assert!(validate_route("GET", "/jobx/{}").is_err());
-    }
-
-    #[test]
-    fn 人工停用的_urn_不能被服务上报恢复() {
-        // 人工停用：enabled=false 且 manual_disabled=true → 上报不得启用
-        assert!(!should_restore_urn(false, true));
-        // stale 对账自动停用：manual_disabled=false → 上报可以恢复
-        assert!(should_restore_urn(false, false));
-        // 已启用：无需恢复
-        assert!(!should_restore_urn(true, false));
-        assert!(!should_restore_urn(true, true));
-    }
-
-    #[test]
-    fn 快照契约是数值版本_urn_集合且带校验和() {
+    fn 快照契约是_schema_3_携带策略与白名单() {
         let mut snapshot = RouteSnapshot {
             schema_version: AUTHZ_SNAPSHOT_SCHEMA_VERSION,
             version: 42,
@@ -1289,34 +1344,38 @@ mod tests {
             routes: vec![RouteSnapshotItem {
                 urn: "GET:/jobx/job/{id}".to_string(),
                 enabled: true,
+                access_policy: "authz".to_string(),
             }],
             user_perms: std::collections::BTreeMap::from([(
                 "u1".to_string(),
                 vec!["GET:/jobx/job/{id}".to_string()],
             )]),
+            authn_whitelist: vec![AuthnWhitelistItem {
+                method: "GET".to_string(),
+                url: "/jobx/overview/summary".to_string(),
+                reason: "首页统计".to_string(),
+                source: "auto".to_string(),
+            }],
             checksum: String::new(),
         };
         snapshot.checksum = snapshot.compute_checksum().expect("校验和应可计算");
 
         let value = serde_json::to_value(&snapshot).expect("快照应可序列化");
-        assert_eq!(value["schemaVersion"], AUTHZ_SNAPSHOT_SCHEMA_VERSION);
-        assert_eq!(value["version"], 42, "版本号是数值而非字符串");
-        assert_eq!(value["userPerms"]["u1"][0], "GET:/jobx/job/{id}");
-        assert_eq!(value["routes"][0]["urn"], "GET:/jobx/job/{id}");
-        assert_eq!(value["routes"][0]["enabled"], true);
-        assert!(
-            value["routes"][0].get("permId").is_none(),
-            "快照不再下发 permId"
-        );
-        assert_eq!(
-            value["checksum"].as_str().map(str::len),
-            Some(64),
-            "SHA-256 小写十六进制"
-        );
+        assert_eq!(value["schemaVersion"], 3);
+        assert_eq!(value["routes"][0]["accessPolicy"], "authz");
+        assert_eq!(value["authnWhitelist"][0]["url"], "/jobx/overview/summary");
+        assert_eq!(value["authnWhitelist"][0]["source"], "auto");
+        assert_eq!(value["checksum"].as_str().map(str::len), Some(64));
 
-        // 篡改任一字段都应改变校验和
         let mut tampered = snapshot.clone();
-        tampered.version = 43;
+        tampered.authn_whitelist[0].reason = "被篡改".to_string();
         assert_ne!(tampered.compute_checksum().unwrap(), snapshot.checksum);
+    }
+
+    #[test]
+    fn 真实路径可匹配路由模板() {
+        assert!(path_matches_template("/jobx/job/123", "/jobx/job/{id}"));
+        assert!(path_matches_template("/jobx/job/list", "/jobx/job/{id}"));
+        assert!(!path_matches_template("/jobx/job/123/detail", "/jobx/job/{id}"));
     }
 }

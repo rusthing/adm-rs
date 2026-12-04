@@ -279,7 +279,7 @@ fn collect_routes() -> (BTreeSet<Route>, BTreeSet<Route>) {
 
     // 免用户鉴权的路由：
     // * 认证自助接口；
-    // * 服务路由注册/对账（服务启动上报、网关加载快照，均无用户会话）。
+    // * 声明文件导入与白名单管理（内网管理面，由网关 authn 保护）。
     let auth: BTreeSet<Route> = all
         .iter()
         .filter(|(_, path)| {
@@ -559,7 +559,10 @@ fn every_route_has_exact_permission_point() {
         ("POST", "/adm/auth/verify-audit-password"),
         ("POST", "/adm/auth/verify-password"),
         ("GET", "/adm/route-registry/inspect"),
-        ("POST", "/adm/route-registry/report"),
+        ("GET", "/adm/route-registry/authn-whitelist"),
+        ("POST", "/adm/route-registry/import"),
+        ("POST", "/adm/route-registry/authn-whitelist/disable"),
+        ("POST", "/adm/route-registry/authn-whitelist/enable"),
     ]
     .into_iter()
     .map(|(method, path)| (method.to_string(), path.to_string()))
