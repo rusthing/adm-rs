@@ -1,6 +1,7 @@
 //! # 应用 DTO
 //!
-//! 菜单树的归属单位，全局配置：后台、前台、移动端各一棵菜单树，与领域无关
+//! 菜单树的归属单位，同时也是**应用目录**本身：叫什么、属于哪一端、点开去哪个地址。
+//! `code` 是跨服务契约的一部分（uiam 按 code 匹配本地渲染器），其余字段都是展示层。
 //!
 //! 校验标签：`@len` / `@range` 是结构约束，`@check is_xxx` 调
 //! `wheel_rs::regex_utils` 的谓词做语义校验（能带校验位），`@unit` 只是单位说明。
@@ -11,6 +12,7 @@ use robotech::macros::crud_dto;
 pub struct AdmAppDto {
     /// 应用编码
     /// 全局唯一（AK），前端用它区分路由与请求来源
+    /// 内置面板（settings / api / about / life 等）靠它匹配本地渲染器，改了就找不到组件
     /// @len 1..=50
     /// @check is_code
     pub code: String,
@@ -18,12 +20,28 @@ pub struct AdmAppDto {
     /// 全局唯一（AK）
     /// @len 1..=50
     pub name: String,
+    /// 端类型
+    /// 1-web（默认，浏览器与 uiam 桌面壳）、2-移动端、3-平板端、4-桌面客户端
+    /// 一个应用只归属一端，消费方按端拉目录
+    /// @range 1..=4
+    #[db_default]
+    pub client_type: i16,
+    /// 入口地址
+    /// 站内路径（以 / 开头，如 /syn-web/）或完整 http(s) 地址
+    /// 内置面板（由前端按 code 渲染的窗口）留空
+    /// @len 0..=200
+    pub home_url: Option<String>,
+    /// 图标
+    /// 图片地址（http(s) 或 / 开头的站内路径）；为空时前端用名称首字兜底
+    /// @len 0..=200
+    pub icon: Option<String>,
     /// 排序值
     /// 全局排序，越小越靠前；由服务端自动分配，前端不可提交
     /// @range 0..=9999
     #[fill_by_svc]
     pub sort_order: i32,
     /// 备注
+    /// 应用目录里作为一句话简介展示
     /// @len 0..=50
     pub remark: Option<String>,
     /// 是否启用

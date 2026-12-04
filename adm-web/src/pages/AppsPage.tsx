@@ -1,6 +1,25 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { Badge } from "@/components/ui/primitives";
 import type { AdmAppVo, FormValues } from "@/lib/types";
+
+/**
+ * 端类型（`adm_app.client_type`）。
+ *
+ * 与 `adm-api/src/dic/client_type.rs` 一一对应，**值是权威口径**：后端按这个值
+ * 过滤应用目录，uiam 各端按它分组渲染桌面。加枚举值要两边一起改。
+ */
+const CLIENT_TYPE: Record<number, { label: string; tone: "info" | "warn" | "violet" | "success" }> = {
+  1: { label: "Web", tone: "info" },
+  2: { label: "移动端", tone: "success" },
+  3: { label: "平板端", tone: "violet" },
+  4: { label: "桌面客户端", tone: "warn" },
+};
+
+const CLIENT_TYPE_OPTIONS = Object.entries(CLIENT_TYPE).map(([value, item]) => ({
+  value,
+  label: `${value} · ${item.label}`,
+}));
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -11,36 +30,106 @@ function optionalText(value: FormValues[string]): string | null {
 /**
  * 应用是全局功能配置，与领域无关：
  * 领域只用于划分用户/组织的数据域，不参与应用、菜单、角色、权限的归属与隔离。
+ *
+ * 除了「菜单树归属」，这里还是**应用目录**本身：uiam 桌面壳启动时按端类型拉
+ * `GET /adm/app/directory`，用 `code` 匹配本地渲染器、用 `homeUrl` 兜底打开。
+ * 所以 `code` 不是随手起的标识——内置面板（settings / api / about / life）
+ * 改了就找不到对应窗口。
  */
 export function AppsPage() {
   const columns: CrudColumn<AdmAppVo>[] = [
     { key: "name", label: "应用", render: (row) => <span className="font-medium text-ink">{row.name}</span> },
     { key: "code", label: "编码", render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
+    {
+      key: "clientType",
+      label: "端类型",
+      className: "whitespace-nowrap",
+      render: (row) => {
+        const type = CLIENT_TYPE[row.clientType] ?? { label: `类型 ${row.clientType}`, tone: "info" as const };
+        return <Badge tone={type.tone}>{type.label}</Badge>;
+      },
+    },
+    {
+      key: "homeUrl",
+      label: "入口地址",
+      truncate: true,
+      truncateClassName: "max-w-[240px] max-[1400px]:max-w-[130px]",
+      render: (row) =>
+        row.homeUrl ? (
+          <code className="font-mono text-[11.5px] text-ink-soft">{row.homeUrl}</code>
+        ) : (
+          <span className="text-ink-soft/60">前端内置</span>
+        ),
+    },
     { key: "enabled", label: "启用", toggle: {} },
   ];
 
   const fields: CrudField[] = [
-    { name: "code", label: "应用编码", required: true, placeholder: "全局唯一，如 adm-console" },
+    { name: "code", label: "应用编码", required: true, placeholder: "全局唯一，如 syn（内置面板靠它匹配渲染器）" },
     { name: "name", label: "名称", required: true, placeholder: "全局唯一" },
-    { name: "remark", label: "备注", type: "textarea" },
+    {
+      name: "clientType",
+      label: "端类型",
+      type: "select",
+      required: true,
+      fixedOptions: true,
+      defaultValue: "1",
+      options: CLIENT_TYPE_OPTIONS,
+      hint: "消费方按端拉取目录：移动端 App 只看到「移动端」的应用。",
+    },
+    {
+      name: "homeUrl",
+      label: "入口地址",
+      type: "text",
+      placeholder: "/syn-web/ 或 https://example.com/app",
+      validate: (value) => {
+        const url = String(value ?? "").trim();
+        if (!url) return null;
+        // 与后端 DTO 的 @len / 语义一致：站内路径以 / 开头，或者完整 http(s)
+        if (url.length > 200) return "入口地址不超过 200 个字符";
+        if (url.startsWith("/")) return null;
+        return /^https?:\/\//i.test(url) ? null : "填站内路径（以 / 开头）或完整 http(s) 地址";
+      },
+      hint: "内置面板（系统设置 / 接口速查等）留空，由前端按编码渲染。",
+    },
+    {
+      name: "icon",
+      label: "图标",
+      placeholder: "/icons/syn.svg 或 https://…/icon.png",
+      validate: (value) => {
+        const url = String(value ?? "").trim();
+        if (!url) return null;
+        if (url.length > 200) return "图标地址不超过 200 个字符";
+        if (url.startsWith("/")) return null;
+        return /^https?:\/\//i.test(url) ? null : "填站内路径（以 / 开头）或完整 http(s) 地址";
+      },
+      hint: "留空时桌面用应用名首字兜底。",
+    },
+    { name: "remark", label: "备注", type: "textarea", hint: "应用目录里作为一句话简介展示。" },
   ];
 
   const toForm = (row: AdmAppVo): FormValues => ({
     code: row.code,
     name: row.name,
+    clientType: String(row.clientType ?? 1),
+    homeUrl: row.homeUrl ?? "",
+    icon: row.icon ?? "",
     remark: row.remark ?? "",
   });
 
   const toPayload = (values: FormValues) => ({
     code: String(values.code ?? "").trim(),
     name: String(values.name ?? "").trim(),
+    clientType: Number(values.clientType ?? 1),
+    homeUrl: optionalText(values.homeUrl),
+    icon: optionalText(values.icon),
     remark: optionalText(values.remark),
   });
 
   return (
     <CrudPage<AdmAppVo>
       title="应用管理"
-      subtitle="应用是菜单和页面的入口，每个应用有一棵独立的菜单树。"
+      subtitle="应用既是菜单树的归属单位，也是 uiam 桌面的应用目录：端类型决定谁看得见，入口地址决定点开去哪。"
       prefix="/adm/app"
       columns={columns}
       fields={fields}
@@ -48,8 +137,11 @@ export function AppsPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索应用名 / 编码"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
-      emptyDescription="种子只带一个「平台管理」应用（adm）。新建应用后，再到「菜单管理」给它建菜单树。"
+      filters={[
+        { type: "select", name: "client_type", label: "端类型", options: CLIENT_TYPE_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
+        { type: "boolean", name: "enabled", label: "启用" },
+      ]}
+      emptyDescription="种子带 14 个应用（平台管理 + 各控制台 + 内置面板）。新建应用后，再到「菜单管理」给它建菜单树。"
       toForm={toForm}
       toPayload={toPayload}
     />

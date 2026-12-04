@@ -13,6 +13,9 @@ pub struct Model {
     pub code: String,
     #[sea_orm(unique)]
     pub name: String,
+    pub client_type: i16,
+    pub home_url: Option<String>,
+    pub icon: Option<String>,
     pub sort_order: i32,
     pub remark: Option<String>,
     pub enabled: bool,

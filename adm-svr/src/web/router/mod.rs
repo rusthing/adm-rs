@@ -1,3 +1,4 @@
+mod adm_app_directory_router;
 mod adm_app_router;
 mod adm_auth_router;
 mod adm_dashboard_router;

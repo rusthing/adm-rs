@@ -9860,6 +9860,54 @@ false 时该 URN 不参与鉴权</a:Comment>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
+<o:EntityAttribute Id="o9001">
+<a:ObjectID>3BADBBA5-8876-4E46-831B-F6AD6DD7AFE5</a:ObjectID>
+<a:Name>端类型</a:Name>
+<a:Code>client_type</a:Code>
+<a:CreationDate>1793550000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793550000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>端类型
+1-web（默认）、2-移动端、3-平板端、4-桌面客户端；同一应用只归属一端，
+uiam 按端拉取应用目录，移动端 App 只消费自己那一端
+@range 1..=4</a:Comment>
+<a:DefaultValue>1</a:DefaultValue>
+<a:DataType>SI</a:DataType>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9002">
+<a:ObjectID>D263CA51-F40A-4CDA-ADE7-80EB1CE0ED50</a:ObjectID>
+<a:Name>入口地址</a:Name>
+<a:Code>home_url</a:Code>
+<a:CreationDate>1793550000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793550000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>入口地址
+站内路径（以 / 开头，如 /syn-web/）或完整 http(s) 地址；内置面板可为空，
+由前端按 code 匹配本地渲染器
+@len 0..=200</a:Comment>
+<a:DataType>VA200</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9003">
+<a:ObjectID>2BE76410-3B4A-4977-98AC-B4AC0E29BEBC</a:ObjectID>
+<a:Name>图标</a:Name>
+<a:Code>icon</a:Code>
+<a:CreationDate>1793550000</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793550000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>图标
+图片地址（http(s) 或 / 开头的站内路径）；为空时前端用名称首字兜底
+@len 0..=200</a:Comment>
+<a:DataType>VA200</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
 <o:EntityAttribute Id="o359">
 <a:ObjectID>D3566317-4515-4114-A456-C0DCA8C98550</a:ObjectID>
 <a:Name>排序值</a:Name>

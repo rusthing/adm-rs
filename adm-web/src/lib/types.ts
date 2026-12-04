@@ -241,6 +241,12 @@ export interface AdmAppVo extends AuditFields {
   id: string;
   code: string;
   name: string;
+  /** 端类型：1-web、2-移动端、3-平板端、4-桌面客户端（`adm-api/src/dic/client_type.rs`） */
+  clientType: number;
+  /** 入口地址；内置面板为 null，由前端按 code 匹配渲染器 */
+  homeUrl?: string;
+  /** 图标地址；为空时桌面用名称首字兜底 */
+  icon?: string;
   sortOrder: number;
   remark?: string;
   enabled: boolean;

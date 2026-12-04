@@ -331,6 +331,7 @@ insert into tmp_adm_perm_map (old_perm_id, old_urn, new_perm_id) values
   (383, 'GET:/adm/app/search/{id}', 58),
   (384, 'GET:/adm/app/{id}', 58),
   (608, 'GET:/adm/app/count', 58),
+  (637, 'GET:/adm/app/directory', 58),
   (385, 'POST:/adm/app', 59),
   (387, 'POST:/adm/app/save', 59),
   (389, 'POST:/adm/app/upsert', 59),

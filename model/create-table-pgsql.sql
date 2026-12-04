@@ -11,6 +11,9 @@ create table adm_app (
    id                   INT8                 not null,
    code                 VARCHAR(50)          not null,
    name                 VARCHAR(50)          not null,
+   client_type          INT2                 not null default 1,
+   home_url             VARCHAR(200)         null,
+   icon                 VARCHAR(200)         null,
    sort_order           INT4                 not null,
    remark               VARCHAR(50)          null,
    enabled              BOOL                 not null default true,
@@ -41,6 +44,23 @@ comment on column adm_app.name is
 '名称
 全局唯一（AK）
 @len 1..=50';
+
+comment on column adm_app.client_type is
+'端类型
+1-web（默认）、2-移动端、3-平板端、4-桌面客户端；同一应用只归属一端，
+uiam 按端拉取应用目录，移动端 App 只消费自己那一端
+@range 1..=4';
+
+comment on column adm_app.home_url is
+'入口地址
+站内路径（以 / 开头，如 /syn-web/）或完整 http(s) 地址；内置面板可为空，
+由前端按 code 匹配本地渲染器
+@len 0..=200';
+
+comment on column adm_app.icon is
+'图标
+图片地址（http(s) 或 / 开头的站内路径）；为空时前端用名称首字兜底
+@len 0..=200';
 
 comment on column adm_app.sort_order is
 '排序值

@@ -1,5 +1,5 @@
 -- 迁移后校验：只读；任一项不符合会 RAISE EXCEPTION
--- 期望：perm=124, perm_urn=649, role_perm=349, menu_perm=0
+-- 期望：perm=124, perm_urn=650, role_perm=349, menu_perm=0
 do $do$
 declare
   v_perm int;
@@ -13,7 +13,7 @@ begin
   select count(*) into v_menu from adm_menu_perm;
 
   if v_perm <> 124 then raise exception 'adm_perm 期望 124，实际 %', v_perm; end if;
-  if v_urn <> 649 then raise exception 'adm_perm_urn 期望 649，实际 %', v_urn; end if;
+  if v_urn <> 650 then raise exception 'adm_perm_urn 期望 650，实际 %', v_urn; end if;
   if v_role <> 349 then raise exception 'adm_role_perm 期望 349，实际 %', v_role; end if;
   if v_menu <> 0 then raise exception 'adm_menu_perm 期望 0，实际 %', v_menu; end if;
 
@@ -82,7 +82,7 @@ begin
     raise exception '缺少 idx_adm_perm_urn_perm';
   end if;
 
-  raise notice 'verify ok: perm=124, urn=649, role_perm=349';
+  raise notice 'verify ok: perm=124, urn=650, role_perm=349';
 end $do$;
 
 -- 报告项（不参与断言）
