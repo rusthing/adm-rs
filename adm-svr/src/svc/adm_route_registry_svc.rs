@@ -349,7 +349,6 @@ impl AdmRouteRegistrySvc {
                     active.perm_id = Set(perm_id);
                     active.state = Set("active".to_string());
                     active.access_policy = Set(policy_str(policy).to_string());
-                    active.version_hash = Set(String::new());
                     active.last_seen_ms = Set(now);
                     active.updater_id = Set(0);
                     active.update_ms = Set(now);
@@ -366,7 +365,6 @@ impl AdmRouteRegistrySvc {
                         perm_id: Set(perm_id),
                         state: Set("active".to_string()),
                         access_policy: Set(policy_str(policy).to_string()),
-                        version_hash: Set(String::new()),
                         first_seen_ms: Set(now),
                         last_seen_ms: Set(now),
                         creater_id: Set(0),

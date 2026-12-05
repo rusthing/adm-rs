@@ -23,8 +23,6 @@ pub struct Model {
     pub state: String,
     /// 路由级访问策略：inherit/public/authn/authz/deny/api
     pub access_policy: String,
-    /// 旧上报版本摘要列，保留用于回滚；声明文件导入统一写空串。
-    pub version_hash: String,
     pub first_seen_ms: i64,
     pub last_seen_ms: i64,
     pub creater_id: i64,
