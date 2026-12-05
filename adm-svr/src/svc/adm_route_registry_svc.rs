@@ -1197,14 +1197,14 @@ fn parse_group_path(raw: &str) -> Result<Vec<String>, SvcError> {
             "分组路径最多 {PERM_GROUP_MAX_SEGMENTS} 级: {raw:?}；整份导入已拒绝"
         )));
     }
-    if let Some(segment) = segments.iter().find(|segment| {
-        segment.chars().count() > 50
-            || segment
-                .chars()
-                .any(|c| c.is_control() || c.is_whitespace())
-    }) {
+    // 段内允许普通空格：内置分组目录本就有 `widget 数据`，校验必须与目录一致；
+    // 空段、段首尾空白、控制字符仍然拒绝。
+    if let Some(segment) = segments
+        .iter()
+        .find(|segment| segment.chars().count() > 50 || segment.chars().any(char::is_control))
+    {
         return Err(SvcError::NotFound(format!(
-            "分组路径的每一级必须为 1..=50 字符且不含空白/控制字符: {segment:?}；整份导入已拒绝"
+            "分组路径的每一级必须为 1..=50 字符且不含控制字符: {segment:?}；整份导入已拒绝"
         )));
     }
     Ok(segments)
@@ -1297,6 +1297,22 @@ mod tests {
             vec!["平台管理", "外部服务路由", "任务计划"]
         );
         for raw in ["", "  ", "/平台管理", "平台管理/", "平台管理//任务计划"] {
+            assert!(parse_group_path(raw).is_err(), "非法路径必须拒绝：{raw:?}");
+        }
+    }
+
+    #[test]
+    fn 分组路径允许段内空格但仍拒绝空段与控制字符() {
+        assert_eq!(
+            parse_group_path("平台管理/系统配置/widget 数据").expect("目录中已存在含空格分组"),
+            vec!["平台管理", "系统配置", "widget 数据"]
+        );
+        for raw in [
+            "平台管理//widget 数据",
+            "平台管理/系统配置/ widget 数据",
+            "平台管理/系统配置/widget 数据 ",
+            "平台管理/系统配置/\u{7}widget 数据",
+        ] {
             assert!(parse_group_path(raw).is_err(), "非法路径必须拒绝：{raw:?}");
         }
     }
