@@ -99,6 +99,8 @@ struct AppRow {
     so: i32,
     #[serde(default = "d_true")]
     en: bool,
+    /// 本应用权限分组树的根（3 位一级分组）。仅数据文件使用，不写库。
+    g: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -403,11 +405,30 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
         }
     }
 
+    // 一应用一棵树：应用通过 `g` 绑定 3 位一级分组，根分组全局唯一且必须被应用引用。
     let mut app_codes: HashSet<String> = HashSet::new();
+    let mut app_roots: HashSet<String> = HashSet::new();
     for dataset in datasets {
         for app in &dataset.apps {
             if !app_codes.insert(app.c.clone()) {
                 errors.push(format!("应用编码重复：{}", app.c));
+            }
+            if app.g.len() != 3 || !app.g.chars().all(|c| c.is_ascii_digit()) {
+                errors.push(format!("应用根分组必须是 3 位数字：{} → {}", app.c, app.g));
+                continue;
+            }
+            if !group_codes.contains(&app.g) {
+                errors.push(format!("应用根分组不存在：{} → {}", app.c, app.g));
+            }
+            if !app_roots.insert(app.g.clone()) {
+                errors.push(format!("多个应用引用了同一个根分组：{}", app.g));
+            }
+        }
+    }
+    for dataset in datasets {
+        for group in &dataset.groups {
+            if group.t.len() == 3 && !app_roots.contains(&group.t) {
+                errors.push(format!("一级分组没有绑定应用：{} {}", group.t, group.n));
             }
         }
     }
@@ -1253,6 +1274,15 @@ async fn sync_apps(
     Ok(())
 }
 
+/// 旧菜单被新菜单复用 code/name 时，改成带 id 的唯一值，避免撞唯一约束。
+fn tombstone_value(value: &str, id: i64) -> String {
+    let suffix = format!("~{id}");
+    let keep = 50usize.saturating_sub(suffix.chars().count());
+    let mut out: String = value.chars().take(keep).collect();
+    out.push_str(&suffix);
+    out
+}
+
 async fn sync_menus(
     tx: &DatabaseTransaction,
     state: &mut DbState,
@@ -1263,9 +1293,80 @@ async fn sync_menus(
     diff: &mut Diff,
 ) -> Result<()> {
     let mut app_id_by_code: HashMap<String, i64> = HashMap::new();
+    let mut app_code_by_id: HashMap<i64, String> = HashMap::new();
     for app in apps {
         if let Some(db) = state.apps.get(&app.c) {
             app_id_by_code.insert(app.c.clone(), db.id);
+            app_code_by_id.insert(db.id, app.c.clone());
+        }
+    }
+
+    let declared: HashSet<(i64, String)> = menus
+        .iter()
+        .filter_map(|menu| app_id_by_code.get(&menu.a).map(|id| (*id, menu.t.clone())))
+        .collect();
+    let mut declared_fields: HashMap<i64, Vec<(&str, &str)>> = HashMap::new();
+    for menu in menus {
+        if let Some(app_id) = app_id_by_code.get(&menu.a).copied() {
+            declared_fields
+                .entry(app_id)
+                .or_default()
+                .push((menu.c.as_str(), menu.n.as_str()));
+        }
+    }
+
+    // 菜单改编码 / 扁平化时，旧节点只会停用、不会物理删除；如果它仍占用新节点
+    // 要用的 (app_id, code) 或 (app_id, name) 唯一键，直接插入/更新会撞约束。
+    // 先把这些未声明的旧行改成带 id 的墓碑值，释放唯一键。
+    let old_names: HashMap<i64, String> = state
+        .menus
+        .values()
+        .map(|menu| (menu.id, menu.name.clone()))
+        .collect();
+    let conflicts: Vec<DbMenu> = state
+        .menus
+        .values()
+        .filter(|db| !declared.contains(&(db.app_id, db.tree_code.clone())))
+        .filter(|db| {
+            declared_fields.get(&db.app_id).is_some_and(|rows| {
+                rows.iter()
+                    .any(|(code, name)| *code == db.code || *name == db.name)
+            })
+        })
+        .cloned()
+        .collect();
+    for current in conflicts {
+        let new_code = tombstone_value(&current.code, current.id);
+        let new_name = tombstone_value(&current.name, current.id);
+        let app_code = app_code_by_id
+            .get(&current.app_id)
+            .cloned()
+            .unwrap_or_default();
+        push_change(
+            diff,
+            "菜单",
+            format!("{}/{}", app_code, current.tree_code),
+            vec!["code", "name"],
+        );
+        if apply {
+            exec(
+                tx,
+                "update adm_menu set code=$1, name=$2, updater_id=0, update_ms=$3 where id=$4",
+                vec![
+                    new_code.clone().into(),
+                    new_name.clone().into(),
+                    now.into(),
+                    current.id.into(),
+                ],
+            )
+            .await?;
+        }
+        if let Some(row) = state
+            .menus
+            .get_mut(&(current.app_id, current.tree_code.clone()))
+        {
+            row.code = new_code;
+            row.name = new_name;
         }
     }
 
@@ -1370,10 +1471,6 @@ async fn sync_menus(
 
     // 只处理“声明过菜单”的应用；没写菜单文件的应用不碰库里已有菜单
     let apps_with_menu: HashSet<String> = menus.iter().map(|menu| menu.a.clone()).collect();
-    let declared: HashSet<(i64, String)> = menus
-        .iter()
-        .filter_map(|menu| app_id_by_code.get(&menu.a).map(|id| (*id, menu.t.clone())))
-        .collect();
     let to_disable: Vec<DbMenu> = state
         .menus
         .values()
@@ -1387,7 +1484,11 @@ async fn sync_menus(
         .cloned()
         .collect();
     for menu in to_disable {
-        diff.deleted.push(format!("菜单 app={} {} {}", menu.app_id, menu.tree_code, menu.name));
+        let name = old_names
+            .get(&menu.id)
+            .cloned()
+            .unwrap_or_else(|| menu.name.clone());
+        diff.deleted.push(format!("菜单 app={} {} {}", menu.app_id, menu.tree_code, name));
         if apply {
             exec(
                 tx,
