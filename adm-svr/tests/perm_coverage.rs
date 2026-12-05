@@ -467,9 +467,9 @@ fn perms() -> Vec<Perm> {
     .collect()
 }
 
-/// 650 条 URN：迁移里的旧 URN → 新权限映射。
+/// 650 条 URN：迁移里的旧 URN → 新权限映射，加上增量迁移幂等补的那一条。
 fn perm_urns() -> Vec<PermUrn> {
-    parse_values_block(
+    let mut urns: Vec<PermUrn> = parse_values_block(
         &restructure_sql(),
         "insert into tmp_adm_perm_map (old_perm_id, old_urn, new_perm_id) values",
     )
@@ -478,7 +478,19 @@ fn perm_urns() -> Vec<PermUrn> {
         perm_id: v[2].parse().expect("新权限 id"),
         urn: unquote(&v[1]),
     })
-    .collect()
+    .collect();
+    // 该 URN 原被追加进已上线的结构改造迁移，后拆到独立幂等迁移；
+    // 这里合并统计，保持「接口 ↔ URN」仍按最终库状态严格双向相等。
+    let add_missing = read_migration("20261204150000_add-missing-app-directory-urn.sql");
+    assert!(
+        add_missing.contains("'GET:/adm/app/directory'") && add_missing.contains("where not exists"),
+        "增量迁移必须幂等补 GET:/adm/app/directory"
+    );
+    urns.push(PermUrn {
+        perm_id: 58,
+        urn: "GET:/adm/app/directory".to_string(),
+    });
+    urns
 }
 
 /// 349 条角色绑定。
