@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/primitives";
-import { CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 
 /**
  * Portal 宿主：vite-plugin-scope-utilities 把 Tailwind 工具类收进了
@@ -27,74 +28,110 @@ export function overlayPortalTarget(): HTMLElement {
 /* ------------------------------- Toast ------------------------------- */
 
 type ToastTone = "success" | "error" | "info";
-interface ToastItem {
+
+/** 一条提示：`title` 是结论，`description` 是补充（对象名、ID、原因），可省略 */
+export interface ToastContent {
+  tone?: ToastTone;
+  title: string;
+  description?: ReactNode;
+}
+
+interface ToastItem extends ToastContent {
   id: number;
   tone: ToastTone;
-  message: string;
 }
 
 interface ToastContextValue {
-  push: (message: string, tone?: ToastTone) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
+  push: (toast: ToastContent) => void;
+  /** `success("已保存", "订单同步 · #1234")`：第一参是结论，第二参是补充说明 */
+  success: (title: string, description?: ReactNode) => void;
+  error: (title: string, description?: ReactNode) => void;
+  info: (title: string, description?: ReactNode) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 let toastSeq = 0;
 
+/**
+ * 全局提示：右下角堆叠，最多同时 4 条，错误停得久一些。
+ *
+ * 通过 Portal 挂到 `.adm-federated` 作用域下，而不是留在 Provider 的位置：
+ * 提示必须盖在弹窗 / 抽屉之上（z-[80]），且联邦窗口里也能拿到同一套令牌。
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
 
-  const push = useCallback((message: string, tone: ToastTone = "info") => {
+  const dismiss = useCallback((id: number) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const push = useCallback((toast: ToastContent) => {
     toastSeq += 1;
     const id = toastSeq;
-    setItems((prev) => [...prev, { id, tone, message }]);
-    window.setTimeout(() => {
-      setItems((prev) => prev.filter((item) => item.id !== id));
-    }, 3600);
-  }, []);
+    const tone = toast.tone ?? "info";
+    setItems((prev) => [...prev.slice(-3), { ...toast, id, tone }]);
+    window.setTimeout(() => dismiss(id), tone === "error" ? 6_000 : 3_600);
+  }, [dismiss]);
 
   const value = useMemo<ToastContextValue>(
     () => ({
       push,
-      success: (message) => push(message, "success"),
-      error: (message) => push(message, "error"),
-      info: (message) => push(message, "info"),
+      success: (title, description) => push({ tone: "success", title, description }),
+      error: (title, description) => push({ tone: "error", title, description }),
+      info: (title, description) => push({ tone: "info", title, description }),
     }),
     [push],
   );
 
   const icons = {
     success: <CheckCircle2 size={16} className="text-success" />,
-    error: <XCircle size={16} className="text-danger" />,
+    error: <AlertTriangle size={16} className="text-danger" />,
     info: <Info size={16} className="text-info" />,
   };
 
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex flex-col items-center gap-2 px-4">
-        {items.map((item) => (
+      {typeof document !== "undefined" &&
+        createPortal(
           <div
-            key={item.id}
-            className="animate-rise pointer-events-auto flex w-full max-w-[440px] items-start gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-float"
+            aria-live="polite"
+            aria-relevant="additions"
+            className="pointer-events-none fixed bottom-5 right-4 z-[80] flex w-[calc(100vw-2rem)] max-w-[340px] flex-col gap-2 sm:right-5"
           >
-            {icons[item.tone]}
-            <span role="status" className="flex-1 text-[12.5px] leading-relaxed text-ink-soft">
-              {item.message}
-            </span>
-            <button
-              type="button"
-              className="text-muted hover:text-ink"
-              onClick={() => setItems((prev) => prev.filter((entry) => entry.id !== item.id))}
-              aria-label="关闭提示"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
+            {items.map((item) => (
+              <div
+                key={item.id}
+                role={item.tone === "error" ? "alert" : "status"}
+                className={cn(
+                  "animate-rise pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-surface px-3 py-2.5 shadow-float",
+                  item.tone === "success" && "border-success/25",
+                  item.tone === "error" && "border-danger/25",
+                  item.tone === "info" && "border-line",
+                )}
+              >
+                <span className="mt-[1px]">{icons[item.tone]}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-medium leading-5 text-ink">{item.title}</p>
+                  {item.description && (
+                    <p className="mt-0.5 break-words text-[11.5px] leading-snug text-muted">
+                      {item.description}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭提示"
+                  onClick={() => dismiss(item.id)}
+                  className="-mr-1.5 -mt-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>,
+          overlayPortalTarget(),
+        )}
     </ToastContext.Provider>
   );
 }
@@ -115,6 +152,31 @@ export function useToast(): ToastContextValue {
 let overlayCount = 0;
 let savedBodyOverflow = "";
 
+/**
+ * 弹层打开时锁住 body 滚动，与 Modal / Drawer 共用同一个引用计数：
+ * 命令面板叠在抽屉上时，只锁一次、最后一个关闭时才恢复。
+ */
+export function useBodyScrollLock(locked: boolean): void {
+  useEffect(() => {
+    if (!locked) return;
+    if (overlayCount === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    overlayCount += 1;
+    return () => {
+      overlayCount = Math.max(0, overlayCount - 1);
+      if (overlayCount === 0) document.body.style.overflow = savedBodyOverflow;
+    };
+  }, [locked]);
+}
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/** 当前打开的弹层栈；Tab 只由最上层圈定，避免抽屉 + 确认框叠加时互相抢焦点 */
+const overlayStack: HTMLElement[] = [];
+
 function useOverlay(open: boolean, onClose: () => void): RefObject<HTMLDivElement | null> {
   const dialogRef = useRef<HTMLDivElement>(null);
   // 调用方常常传内联箭头；若把 onClose 放进依赖，表单每敲一个字都会重跑
@@ -131,14 +193,46 @@ function useOverlay(open: boolean, onClose: () => void): RefObject<HTMLDivElemen
     overlayCount += 1;
 
     const previousFocus = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
+    const node = dialogRef.current;
+    if (node) overlayStack.push(node);
+    // 优先落到第一个可输入控件（弹窗本身 tabIndex=-1 只做兜底）
+    // 控件自己带了 autoFocus 时（React 已在挂载时聚焦）不再抢焦点
+    const firstFocusable = node?.querySelector<HTMLElement>(FOCUSABLE);
+    if (!node?.contains(document.activeElement)) (firstFocusable ?? node)?.focus();
 
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      // Tab 圈在弹层内：键盘用户不会跑到遮罩背后的页面上
+      if (event.key !== "Tab" || !node || overlayStack[overlayStack.length - 1] !== node) return;
+      const items = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (item) => item.offsetParent !== null || item === document.activeElement,
+      );
+      if (items.length === 0) {
+        event.preventDefault();
+        node.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !node.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && !node.contains(document.activeElement)) {
+        event.preventDefault();
+        last.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      const index = node ? overlayStack.lastIndexOf(node) : -1;
+      if (index >= 0) overlayStack.splice(index, 1);
       overlayCount = Math.max(0, overlayCount - 1);
       if (overlayCount === 0) document.body.style.overflow = savedBodyOverflow;
       previousFocus?.focus();
@@ -268,8 +362,10 @@ function useMovablePanel(open: boolean, panelRef: RefObject<HTMLDivElement | nul
 interface OverlayProps {
   open: boolean;
   onClose: () => void;
-  title: string;
-  description?: string;
+  title: ReactNode;
+  /** 标题右侧的状态徽标（如「启用中」） */
+  badge?: ReactNode;
+  description?: string | ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   width?: string;
@@ -281,6 +377,7 @@ function DialogFrame({
   open,
   onClose,
   title,
+  badge,
   description,
   children,
   footer,
@@ -316,9 +413,12 @@ function DialogFrame({
         className="flex cursor-move select-none items-start justify-between gap-3 border-b border-line px-4 py-3"
       >
         <div className="min-w-0">
-          <h2 id={titleId} className="text-[14px] font-semibold text-ink">
-            {title}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id={titleId} className="text-[14px] font-semibold text-ink">
+              {title}
+            </h2>
+            {badge}
+          </div>
           {description && <p className="mt-0.5 text-[11.5px] text-muted">{description}</p>}
         </div>
         <button type="button" className="cursor-pointer text-muted hover:text-ink" onClick={onClose} aria-label="关闭">

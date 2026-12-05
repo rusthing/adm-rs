@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 
-export interface OptionButtonsOption<T extends string = string> {
+export interface OptionButtonsOption<T extends string | number = string> {
   value: T;
   label: string;
   disabled?: boolean;
@@ -14,7 +14,7 @@ export interface OptionButtonsOption<T extends string = string> {
  * 选中项强调色描边 + 浅强调底，未选中为中性描边；容器 `radiogroup`，每项 `radio`。
  * 窄屏 `flex-wrap` 换行，按钮高度不低于 32px。
  */
-export function OptionButtons<T extends string = string>({
+export function OptionButtons<T extends string | number = string>({
   options,
   value,
   onChange,
@@ -74,7 +74,7 @@ export function OptionButtons<T extends string = string>({
         const optionDisabled = disabled || option.disabled;
         return (
           <button
-            key={option.value}
+            key={String(option.value)}
             type="button"
             role="radio"
             aria-checked={active}

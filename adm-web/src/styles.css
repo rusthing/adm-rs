@@ -219,6 +219,67 @@
   .animate-fade {
     animation: fade 0.2s ease-out both;
   }
+
+  /*
+   * 表格首列固定：横向滚动时身份列（名称 / 编码）始终可见。
+   * 背景必须是不透明的，否则滚动内容会透出来；hover 时同步换成 hover 色。
+   */
+  .col-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: 1px 0 0 var(--color-line);
+  }
+
+  thead .col-sticky {
+    z-index: 2;
+    background: color-mix(in srgb, var(--color-sunken) 60%, var(--color-surface));
+  }
+
+  tr:hover > .col-sticky {
+    background: color-mix(in srgb, var(--color-sunken) 50%, var(--color-surface));
+  }
+
+  /*
+   * 表格末列固定：操作列贴右边；`.col-sticky-right-offset` 给「倒数第二列」用，
+   * right 偏移由内联 style 给出，排在操作列左侧。阴影朝左，暗示它们浮在内容之上。
+   */
+  .col-sticky-right {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: -1px 0 0 var(--color-line);
+  }
+
+  .col-sticky-right-offset {
+    position: sticky;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: -1px 0 0 var(--color-line);
+  }
+
+  thead .col-sticky-right,
+  thead .col-sticky-right-offset {
+    z-index: 2;
+    background: color-mix(in srgb, var(--color-sunken) 60%, var(--color-surface));
+  }
+
+  tr:hover > .col-sticky-right,
+  tr:hover > .col-sticky-right-offset {
+    background: color-mix(in srgb, var(--color-sunken) 50%, var(--color-surface));
+  }
+
+  /* 实时状态点：current扩散一圈，给「运行中 / 实时」这类指示灯用 */
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: currentColor;
+    animation: live 2.4s ease-out infinite;
+  }
 }
 
 @keyframes rise {
@@ -229,6 +290,18 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes live {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
   }
 }
 

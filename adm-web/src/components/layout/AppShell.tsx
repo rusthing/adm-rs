@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { buildNavSections, findNavTrail, groupNodeIds, sectionNodes } from "@/components/layout/nav";
+import { CommandPalette } from "@/components/layout/CommandPalette";
 import type { NavNode, NavSection } from "@/components/layout/nav";
 import { useAppOptions } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   ShieldCheck,
   UserCircle,
   X,
@@ -365,8 +367,21 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [tooltip, setTooltip] = useState<{ label: string; group: string; top: number } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  // ⌘K / Ctrl+K 打开命令面板；输入框里按下时也打开，和常见后台一致。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // 应用名只用于分组标题；接口失败也能继续按 appId 分组（回退成短 ID），不阻断侧栏。
   const appsQuery = useAppOptions(Boolean(authz?.menus?.length));
@@ -633,6 +648,27 @@ export function AppShell() {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="打开命令面板"
+            title="命令面板 ⌘K"
+            className="hidden h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[11.5px] text-muted transition-colors hover:border-line-strong hover:text-ink md:flex"
+          >
+            <Search size={14} />
+            <span>搜索页面、执行动作</span>
+            <kbd className="rounded border border-line bg-sunken px-1.5 py-0.5 font-mono text-[10px] text-muted">
+              ⌘K
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="打开命令面板"
+            className="inline-flex size-9 items-center justify-center rounded-md border border-line text-muted hover:text-ink md:hidden"
+          >
+            <Search size={16} />
+          </button>
           {authzLoading && (
             <span className="flex items-center gap-1.5 text-[11px] text-muted">
               <LoaderCircle size={13} className="animate-spin" /> 权限加载
@@ -691,6 +727,8 @@ export function AppShell() {
           <span>账号 · 角色 · 菜单 · 权限</span>
         </footer>
       </div>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} brand="adm-web" />
     </div>
   );
 }

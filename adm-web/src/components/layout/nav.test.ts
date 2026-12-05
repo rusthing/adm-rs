@@ -174,6 +174,11 @@ describe("groupNodeIds", () => {
 describe("图标白名单", () => {
   it("ICON_NAMES 有序且可用于校验，iconOf 对未知名回落", () => {
     expect(ICON_NAMES).toContain("users");
+    // jobx 菜单数据用到的图标必须已在白名单里，否则种子数据回落成默认图标
+    for (const name of ["calendar-clock", "folder-open", "activity", "boxes"]) {
+      expect(ICON_NAMES).toContain(name);
+      expect(iconOf(name)).not.toBe(iconOf(undefined));
+    }
     expect([...ICON_NAMES]).toEqual([...ICON_NAMES].sort());
     expect(iconOf("users")).toBe(iconOf("users"));
     expect(iconOf("no-such-icon")).toBe(iconOf(undefined));
