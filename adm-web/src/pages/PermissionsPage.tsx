@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ClipboardPaste, Plus, X } from "lucide-react";
 import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
-import { Switch } from "@/components/ui/primitives";
+import { Button, Input, Switch, Textarea } from "@/components/ui/primitives";
 import { treeGroupQuery } from "@/components/crud/scope";
 import type { AdmPermVo, FormValues } from "@/lib/types";
 import { usePermGroupOptions } from "@/lib/queries";
@@ -15,32 +16,156 @@ function optionalText(value: FormValues[string]): string | null {
   return text ? text : null;
 }
 
-/** 从 URN 文本域解析出去重后的 URN 列表。 */
-function urnListOf(value: FormValues[string]): string[] {
-  return Array.from(
-    new Set(
-      String(value ?? "")
-        .split(/\r?\n/)
-        .map((urn) => urn.trim())
-        .filter(Boolean),
-    ),
-  );
+/** URN 在表单里的一行；与提交 DTO `urns` 的元素同构。 */
+interface UrnRow {
+  urn: string;
+  enabled: boolean;
 }
 
-/** 解析逐 URN 开关状态；坏数据按空表处理，未出现的新 URN 默认启用。 */
-function urnTogglesOf(value: FormValues[string]): Record<string, boolean> {
-  if (typeof value !== "string" || !value.trim()) return {};
+const URN_MAX_LEN = 100;
+/** 与后端 `normalize_urns` 同口径：方法限四种，路径以 / 开头且不含空白。 */
+const URN_SHAPE = /^(GET|POST|PUT|DELETE):\/\S*$/;
+
+/** 解析行列表；坏数据按空表处理，缺 enabled 的行按启用。 */
+function parseUrnRows(value: FormValues[string]): UrnRow[] {
+  if (typeof value !== "string" || !value.trim()) return [];
   try {
     const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>)
-        .filter(([, enabled]) => typeof enabled === "boolean")
-        .map(([urn, enabled]) => [urn, Boolean(enabled)]),
-    );
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const { urn, enabled } = item as Record<string, unknown>;
+      return typeof urn === "string" ? [{ urn, enabled: enabled !== false }] : [];
+    });
   } catch {
-    return {};
+    return [];
   }
+}
+
+function serializeUrnRows(rows: UrnRow[]): string {
+  return JSON.stringify(rows.map(({ urn, enabled }) => ({ urn, enabled })));
+}
+
+/** 提交给后端的形态：trim 并去掉空白行，与 `normalize_urns` 跳过空行一致。 */
+function urnPayloadOf(value: FormValues[string]): UrnRow[] {
+  return parseUrnRows(value)
+    .map((row) => ({ urn: row.urn.trim(), enabled: row.enabled }))
+    .filter((row) => row.urn);
+}
+
+/**
+ * URN 行编辑器：一行一条，URN 与启用开关在同一行。
+ *
+ * 不再拆成「文本域 + 开关列表」：那样开关状态按 URN 字符串存在旁路里，文本域里
+ * 改掉一行 URN，旧的停用状态就成了孤儿，新字符串按默认启用提交，人工停用被静默覆盖。
+ * 行列表里 URN 与开关是同一个对象，改文字不会丢状态。
+ *
+ * 「批量粘贴」保留文本域唯一的用处：从路由声明或网关日志一次贴多条。按行拆开、
+ * trim、去重；已有的 URN 保留原启用状态，新来的默认启用。
+ */
+function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const rows = parseUrnRows(value);
+  // 空表也显示一条空行：新建权限不必先点「添加」
+  const shown: UrnRow[] = rows.length > 0 ? rows : [{ urn: "", enabled: true }];
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+
+  const commit = (next: UrnRow[]) => onChange(serializeUrnRows(next));
+  const patchRow = (index: number, patch: Partial<UrnRow>) =>
+    commit(shown.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  const addPasted = () => {
+    const seen = new Set(shown.map((row) => row.urn.trim()));
+    const next = shown.filter((row) => row.urn.trim());
+    for (const line of text.split(/\r?\n/)) {
+      const urn = line.trim();
+      if (!urn || seen.has(urn)) continue;
+      seen.add(urn);
+      next.push({ urn, enabled: true });
+    }
+    commit(next);
+    setText("");
+    setPasting(false);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="space-y-2 rounded-md border border-line bg-surface px-3 py-2">
+        {shown.map((row, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <Input
+              className="flex-1 font-mono"
+              value={row.urn}
+              placeholder="GET:/adm/user/page"
+              spellCheck={false}
+              onChange={(event) => patchRow(index, { urn: event.target.value })}
+            />
+            <Switch
+              checked={row.enabled}
+              onChange={(next) => patchRow(index, { enabled: next })}
+              label={row.enabled ? "启用" : "停用"}
+            />
+            <Button
+              variant="ghost"
+              size="md"
+              aria-label="删除这条 URN"
+              title="删除"
+              onClick={() => commit(shown.filter((_, i) => i !== index))}
+            >
+              <X size={14} />
+            </Button>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        {rows.length > 0 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => commit([...rows, { urn: "", enabled: true }])}
+          >
+            <Plus size={14} /> 添加一条
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={() => setPasting((open) => !open)}>
+          <ClipboardPaste size={14} /> 批量粘贴
+        </Button>
+        {rows.length > 0 && (
+          <span className="ml-auto text-[12px] text-ink-soft">
+            共 {rows.length} 条，启用 {rows.filter((row) => row.enabled).length} 条
+          </span>
+        )}
+      </div>
+      {pasting && (
+        <div className="space-y-2 rounded-md border border-line bg-sunken px-3 py-2">
+          <Textarea
+            rows={4}
+            className="font-mono"
+            value={text}
+            placeholder={"一行一个，如：\nGET:/adm/user/page\nGET:/adm/user/{id}"}
+            spellCheck={false}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <div className="flex items-center gap-2">
+            <Button variant="primary" size="sm" onClick={addPasted} disabled={!text.trim()}>
+              加入列表
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setPasting(false);
+                setText("");
+              }}
+            >
+              取消
+            </Button>
+            <span className="text-[12px] text-ink-soft">已在列表里的 URN 会跳过，保留原有启用状态。</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PermissionsPage() {
@@ -177,86 +302,51 @@ export function PermissionsPage() {
       hint: "必填；取值受 op_type 字典限制。分组的第四层同样是类型，两者应保持一致。",
     },
     {
-      name: "urns",
+      name: "urnRows",
       label: "URN",
-      type: "textarea",
+      span: 2,
       required: true,
-      placeholder: "一行一个，如：\nGET:/adm/user/page\nGET:/adm/user/{id}",
-      hint: "一条权限可以挂多条 URN，URN 全局唯一；表单提交时按 URN 合并，不再提交的会删除。",
-    },
-    {
-      name: "urnToggles",
-      label: "URN 启用状态",
-      hint: "逐条控制是否为该 URN 授权。人工停用的 URN 只能在这里重新启用，服务上报路由不会自动恢复；停用后网关按未注册拒绝，可在管理面查询停用状态。",
-      render: (value, onChange, values) => {
-        const urns = urnListOf(values.urns);
-        const toggles = urnTogglesOf(value);
-        if (urns.length === 0) {
-          return (
-            <p className="text-[12px] text-ink-soft">
-              先在上方填写 URN 列表，再逐条设置启用状态。
-            </p>
-          );
+      hint: "一行一条，URN 全局唯一；右侧开关控制是否为该 URN 授权。人工停用的 URN 只能在这里重新启用，服务上报路由不会自动恢复，停用后网关按未注册拒绝。保存时按 URN 合并，列表里没有的会删除。",
+      render: (value, onChange) => <UrnRowEditor value={String(value ?? "")} onChange={onChange} />,
+      validate: (value) => {
+        const rows = urnPayloadOf(value);
+        if (rows.length === 0) return "请至少填写一条 URN";
+        const seen = new Set<string>();
+        for (const { urn } of rows) {
+          if ([...urn].length > URN_MAX_LEN) return `URN 长度不能超过 ${URN_MAX_LEN}：${urn}`;
+          if (!URN_SHAPE.test(urn)) {
+            return `URN 必须是 METHOD:路径 形态（方法限 GET/POST/PUT/DELETE，路径以 / 开头且不含空白）：${urn}`;
+          }
+          if (seen.has(urn)) return `URN 重复：${urn}`;
+          seen.add(urn);
         }
-        return (
-          <div className="space-y-2 rounded-md border border-line bg-surface px-3 py-2">
-            {urns.map((urn) => {
-              const enabled = toggles[urn] !== false;
-              return (
-                <div key={urn} className="flex items-center justify-between gap-3">
-                  <code
-                    className="truncate font-mono text-[11.5px] text-accent-strong"
-                    title={urn}
-                  >
-                    {urn}
-                  </code>
-                  <Switch
-                    checked={enabled}
-                    onChange={(next) =>
-                      onChange(JSON.stringify({ ...toggles, [urn]: next }))
-                    }
-                    label={enabled ? "启用" : "停用"}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        );
+        return null;
       },
     },
     { name: "remark", label: "备注", type: "textarea" },
   ];
 
-  const toForm = (row: AdmPermVo): FormValues => {
-    const toggleEntries =
+  const toForm = (row: AdmPermVo): FormValues => ({
+    groupId: row.groupId,
+    name: row.name,
+    subject: row.subject,
+    opTypeCode: row.opTypeCode,
+    urnRows: serializeUrnRows(
       row.urnItems?.length > 0
-        ? row.urnItems.map((item) => [item.urn, item.enabled] as const)
-        : row.urns.map((urn) => [urn, true] as const);
-    return {
-      groupId: row.groupId,
-      name: row.name,
-      subject: row.subject,
-      opTypeCode: row.opTypeCode,
-      urns: row.urns.join("\n"),
-      urnToggles: JSON.stringify(Object.fromEntries(toggleEntries)),
-      remark: row.remark ?? "",
-    };
-  };
+        ? row.urnItems.map((item) => ({ urn: item.urn, enabled: item.enabled }))
+        : row.urns.map((urn) => ({ urn, enabled: true })),
+    ),
+    remark: row.remark ?? "",
+  });
 
-  const toPayload = (values: FormValues) => {
-    const toggles = urnTogglesOf(values.urnToggles);
-    return {
-      groupId: values.groupId,
-      name: String(values.name ?? "").trim(),
-      subject: String(values.subject ?? "").trim(),
-      opTypeCode: String(values.opTypeCode ?? "").trim(),
-      urns: urnListOf(values.urns).map((urn) => ({
-        urn,
-        enabled: toggles[urn] !== false,
-      })),
-      remark: optionalText(values.remark),
-    };
-  };
+  const toPayload = (values: FormValues) => ({
+    groupId: values.groupId,
+    name: String(values.name ?? "").trim(),
+    subject: String(values.subject ?? "").trim(),
+    opTypeCode: String(values.opTypeCode ?? "").trim(),
+    urns: urnPayloadOf(values.urnRows),
+    remark: optionalText(values.remark),
+  });
 
   return (
     <CrudPage<AdmPermVo>
