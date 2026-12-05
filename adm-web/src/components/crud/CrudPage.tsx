@@ -59,7 +59,9 @@ import {
   applyFieldChange,
   defaultsOf,
   fieldKey,
+  optionLabel,
   resolveFieldOptions,
+  selectableOptions,
   validateForm,
   visibleFieldsOf,
 } from "./fields";
@@ -105,11 +107,13 @@ const TREE_SORT_COLUMN_WIDTH = 150;
 /** 右固定列投向左边的阴影，分隔可滚动区与固定区。 */
 const PIN_RIGHT_SHADOW = "shadow-[-8px_0_10px_-8px_#00000040]";
 
-/** 顶部 tab 的一个选项（领域 / 应用）。`value` 为具体 id；「全部」由组件固定渲染，不在 options 里。 */
+/**
+ * 顶部 tab 的一个选项（领域 / 应用）。`value` 为具体 id；「全部」由组件固定渲染，不在 options 里。
+ * 只传启用项：停用主体在维护页以外一律不展示，tab 不再提供「停用仍可见」的形态。
+ */
 export interface CrudTabOption {
   value: string;
   label: string;
-  disabled?: boolean;
 }
 
 /**
@@ -1138,15 +1142,12 @@ export function CrudPage<T extends { id: string }>({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                disabled={option.disabled}
                 onClick={() => tabs.onSelect(option.value)}
-                title={option.disabled ? `${option.label}（已停用）` : option.label}
                 className={cn(
-                  "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+                  "-mb-px inline-flex items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
                   active
                     ? "border-accent text-accent-strong"
                     : "border-transparent text-muted hover:text-ink",
-                  option.disabled && "cursor-not-allowed opacity-50",
                 )}
               >
                 {option.label}
@@ -1520,18 +1521,20 @@ export function CrudPage<T extends { id: string }>({
             const value = editing?.values[field.name];
             const options = resolveFieldOptions(field, editing?.values ?? {}, editing?.mode ?? "create");
             const current = String(value ?? "");
-            // 已保存但已停用 / 不在当前候选里的值必须留在下拉中，否则 Select 会静默丢值。
+            // 停用主体不在下拉里出现，唯一例外是它正是这条记录已保存的值（见 selectableOptions）。
+            const shownOptions = selectableOptions(options, current);
+            // 已保存但已删除 / 不在当前候选里的值也必须留在下拉中，否则 Select 会静默丢值。
             const staleOption =
-              current && !options.some((option) => option.value === current) ? current : null;
+              current && !shownOptions.some((option) => option.value === current) ? current : null;
             // 规范：固定枚举 0–1 个不渲染控件，2–5 个用按钮组，≥6 仍用下拉。
             const useOptionButtons =
               field.type === "select" &&
               field.fixedOptions &&
               !staleOption &&
-              options.length >= 2 &&
-              options.length <= 5;
+              shownOptions.length >= 2 &&
+              shownOptions.length <= 5;
             const staticOption =
-              field.type === "select" && field.fixedOptions && !staleOption && options.length <= 1;
+              field.type === "select" && field.fixedOptions && !staleOption && shownOptions.length <= 1;
             return (
               <div key={fieldKey(field, index)} className={field.span === 2 || field.type === "textarea" ? "col-span-2" : ""}>
                 <Field
@@ -1566,7 +1569,7 @@ export function CrudPage<T extends { id: string }>({
                       value={current}
                       onChange={(next) => setFieldValue(field.name, next)}
                       disabled={field.disabled}
-                      options={options}
+                      options={shownOptions}
                     />
                   ) : field.type === "select" ? (
                     <Select
@@ -1580,9 +1583,9 @@ export function CrudPage<T extends { id: string }>({
                       {staleOption && (
                         <option value={staleOption}>{staleOption}（当前值，已不在可选列表）</option>
                       )}
-                      {options.map((option) => (
+                      {shownOptions.map((option) => (
                         <option key={option.value} value={option.value}>
-                          {option.label}
+                          {optionLabel(option)}
                         </option>
                       ))}
                     </Select>

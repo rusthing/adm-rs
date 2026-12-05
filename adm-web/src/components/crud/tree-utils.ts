@@ -68,6 +68,32 @@ export function buildTree<T extends TreeNode>(
 }
 
 /**
+ * 停用主体只在其维护页可见；树形实体还要连坐：祖先停用，子孙再启用也不展示。
+ *
+ * 返回「自身启用且所有存在的祖先都启用」的条目。中间层缺失（被删或未加载）不算停用，
+ * 否则一整棵子树会因为父节点没加载而消失。
+ *
+ * `scopeOf` 与 [`buildTree`] 同义：菜单 treeCode 只在应用内唯一，判断祖先时必须按应用隔离；
+ * 分组 / 组织树全局唯一，不传即可。
+ */
+export function activeTree<T extends { enabled: boolean; treeCode: string }>(
+  items: T[],
+  scopeOf?: (item: T) => string | null | undefined,
+): T[] {
+  const keyOf = (item: T, code: string) => `${scopeOf?.(item) ?? ""}\u0000${code}`;
+  const disabledCodes = new Set(
+    items.filter((item) => !item.enabled).map((item) => keyOf(item, item.treeCode)),
+  );
+  return items.filter((item) => {
+    if (!item.enabled) return false;
+    for (let length = item.treeCode.length - 3; length >= 3; length -= 3) {
+      if (disabledCodes.has(keyOf(item, item.treeCode.slice(0, length)))) return false;
+    }
+    return true;
+  });
+}
+
+/**
  * 深度优先收集树里所有节点 id。
  *
  * 授权抽屉的「全选本组 / 清空本组」按可见分组批量勾选，而分组渲染的是树，

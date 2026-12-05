@@ -2,7 +2,12 @@ import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import type { AdmPersonVo, FormValues } from "@/lib/types";
-import { usePersonCodeTypeOptions, usePersonTypeOptions } from "@/lib/queries";
+import {
+  useAllPersonCodeTypeOptions,
+  useAllPersonTypeOptions,
+  usePersonCodeTypeOptions,
+  usePersonTypeOptions,
+} from "@/lib/queries";
 import { joinTags, shortId, splitTags } from "@/lib/utils";
 import { Badge } from "@/components/ui/primitives";
 
@@ -29,20 +34,24 @@ function maskIdCard(value: string | undefined): string {
  * 账号在「用户管理」里建，通过 user.person_id 回指。编码取决于所选的编码类型（工号 / 学号）。
  */
 export function PersonsPage() {
+  // 表单下拉只列启用类型；列表的「编码 / 人员类型」列用全量翻名称，
+  // 类型停用后已有人员行仍要能显示出类型名，而不是一串短 ID。
+  const allCodeTypesQuery = useAllPersonCodeTypeOptions();
+  const allPersonTypesQuery = useAllPersonTypeOptions();
   const codeTypesQuery = usePersonCodeTypeOptions();
   const personTypesQuery = usePersonTypeOptions();
 
   const codeTypeName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const type of codeTypesQuery.data ?? []) map.set(type.id, type.name);
+    for (const type of allCodeTypesQuery.data ?? []) map.set(type.id, type.name);
     return map;
-  }, [codeTypesQuery.data]);
+  }, [allCodeTypesQuery.data]);
 
   const personTypeName = useMemo(() => {
     const map = new Map<number, string>();
-    for (const type of personTypesQuery.data ?? []) map.set(type.value, type.name);
+    for (const type of allPersonTypesQuery.data ?? []) map.set(type.value, type.name);
     return map;
-  }, [personTypesQuery.data]);
+  }, [allPersonTypesQuery.data]);
 
   const columns: CrudColumn<AdmPersonVo>[] = [
     {
@@ -144,9 +153,10 @@ export function PersonsPage() {
       name: "personType",
       label: "人员类型",
       type: "select",
-      options: (personTypesQuery.data ?? []).map((type) => ({
+      options: (allPersonTypesQuery.data ?? []).map((type) => ({
         value: String(type.value),
         label: type.name,
+        disabled: !type.enabled,
       })),
       hint: personTypesQuery.data?.length
         ? "来自「人员类型」字典，可留空表示未分类。"
@@ -162,7 +172,11 @@ export function PersonsPage() {
       name: "codeTypeId",
       label: "编码类型",
       type: "select",
-      options: (codeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+      options: (allCodeTypesQuery.data ?? []).map((type) => ({
+        value: type.id,
+        label: type.name,
+        disabled: !type.enabled,
+      })),
       hint: codeTypesQuery.data?.length
         ? "决定下面的编码是工号还是学号；同一类型下编码唯一。"
         : "还没有编码类型，可先到「人员编码类型」建一个。",

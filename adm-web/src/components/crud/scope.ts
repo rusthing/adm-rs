@@ -13,8 +13,6 @@ export interface CrudScopeOption {
   label: string;
   /** 树形编码；有值时按层级缩进，平级分组（应用）不传。 */
   treeCode?: string;
-  /** 停用项仍可见，但会打上标记，选中后由页面自行解释。 */
-  disabled?: boolean;
 }
 
 export interface CrudScopeDef {
@@ -42,7 +40,11 @@ export interface CrudScopeDef {
   queryFor?: (value: string) => PageQuery;
 }
 
-/** 分组栏是否需要渲染：默认只在有两个及以上选项时出现。 */
+/**
+ * 分组栏是否需要渲染：默认只在有两个及以上选项时出现。
+ *
+ * 选项只含启用项（由 `useXxxOptions` 保证）：停用主体在维护页以外一律不展示。
+ */
 export function scopePanelVisible(scope?: CrudScopeDef): boolean {
   if (!scope) return false;
   const hideWhenSingle = scope.hideWhenSingle ?? true;

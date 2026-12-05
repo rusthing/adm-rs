@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyFieldChange,
-  defaultsOf,
-  fieldKey,
-  resolveFieldOptions,
-  validateForm,
-  visibleFieldsOf,
-  type CrudField,
-} from "@/components/crud/fields";
+import { applyFieldChange, defaultsOf, fieldKey, resolveFieldOptions, validateForm, visibleFieldsOf, type CrudField, optionLabel, selectableOptions } from "@/components/crud/fields";
 
 const fields: CrudField[] = [
   {
@@ -104,5 +96,27 @@ describe("CrudPage 表单 schema 纯逻辑", () => {
     expect(validateForm(fields, "edit", { name: "张三", mobile: "13800138000" })).toBeNull();
     // createOnly 字段在编辑态不参与必填校验
     expect(validateForm(fields, "edit", { name: "张三", mobile: "" })).toBeNull();
+  });
+});
+
+describe("selectableOptions / optionLabel", () => {
+  const options = [
+    { value: "a", label: "启用项" },
+    { value: "b", label: "停用项", disabled: true },
+  ];
+
+  it("新建表单：停用项不进入下拉", () => {
+    expect(selectableOptions(options, "").map((option) => option.value)).toEqual(["a"]);
+  });
+
+  it("停用项不是当前值时不展示，即使表单选了别的值", () => {
+    expect(selectableOptions(options, "a").map((option) => option.value)).toEqual(["a"]);
+  });
+
+  it("停用项正是已保存的当前值时保留，避免 select 静默丢值", () => {
+    const shown = selectableOptions(options, "b");
+    expect(shown.map((option) => option.value)).toEqual(["a", "b"]);
+    expect(optionLabel(shown[1])).toBe("停用项（已停用）");
+    expect(optionLabel(shown[0])).toBe("启用项");
   });
 });

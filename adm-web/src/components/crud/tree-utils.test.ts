@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, flattenTreeIds } from "@/components/crud/tree-utils";
+import { activeTree, buildTree, flattenTreeIds } from "@/components/crud/tree-utils";
 
 interface Row {
   id: string;
@@ -83,5 +83,52 @@ describe("flattenTreeIds", () => {
 
   it("空树返回空数组", () => {
     expect(flattenTreeIds([])).toEqual([]);
+  });
+});
+
+describe("activeTree", () => {
+  it("自身停用的节点不展示", () => {
+    const result = activeTree([
+      row({ id: "a", treeCode: "001" }),
+      row({ id: "b", treeCode: "002", enabled: false }),
+    ]);
+    expect(result.map((item) => item.id)).toEqual(["a"]);
+  });
+
+  it("祖先停用则子孙连坐，即使子孙自身启用", () => {
+    const result = activeTree([
+      row({ id: "root", treeCode: "001", enabled: false }),
+      row({ id: "child", treeCode: "001001" }),
+      row({ id: "leaf", treeCode: "001001001", enabled: false }),
+      row({ id: "other", treeCode: "002" }),
+      row({ id: "other-child", treeCode: "002001" }),
+    ]);
+    expect(result.map((item) => item.id)).toEqual(["other", "other-child"]);
+  });
+
+  it("祖先按 treeCode 整层对齐，0010 这类脏编码不算 001 的子孙", () => {
+    const result = activeTree([
+      row({ id: "root", treeCode: "001", enabled: false }),
+      row({ id: "dirty", treeCode: "0010" }),
+    ]);
+    expect(result.map((item) => item.id)).toEqual(["dirty"]);
+  });
+
+  it("菜单 treeCode 只在应用内唯一：别的应用的停用节点不影响本应用", () => {
+    const scopeOf = (item: Row) => item.appId;
+    const result = activeTree(
+      [
+        row({ id: "a-root", treeCode: "001", enabled: false, appId: "app-a" }),
+        row({ id: "b-root", treeCode: "001", appId: "app-b" }),
+        row({ id: "b-child", treeCode: "001001", appId: "app-b" }),
+      ],
+      scopeOf,
+    );
+    expect(result.map((item) => item.id)).toEqual(["b-root", "b-child"]);
+  });
+
+  it("中间层缺失不算停用，子孙照常展示", () => {
+    const result = activeTree([row({ id: "leaf", treeCode: "001001001" })]);
+    expect(result.map((item) => item.id)).toEqual(["leaf"]);
   });
 });

@@ -86,7 +86,8 @@ export function RoleGroupsPage() {
       createLabel="新建分组"
       emptyDescription="还没有分组。先建根分组，再用行内「添加子级」逐级补齐。"
       rowActions={(row, { openCreate, canCreate }) =>
-        canCreate ? (
+        // 停用分组下的子分组在别处一律不可见，新建出来就是孤儿，所以停用行不给「添加子级」。
+        canCreate && row.enabled ? (
           <Button
             size="sm"
             variant="ghost"

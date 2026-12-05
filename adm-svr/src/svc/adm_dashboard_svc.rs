@@ -13,7 +13,7 @@
 
 use crate::dto::AdmDashboardSaveDto;
 use crate::mo::{
-    adm_dashboard, adm_dashboard_widget, adm_menu, adm_perm, adm_perm_urn, adm_role,
+    adm_app, adm_dashboard, adm_dashboard_widget, adm_menu, adm_perm, adm_perm_urn, adm_role,
     adm_role_app_scope, adm_role_menu, adm_role_org_scope, adm_role_perm, adm_role_realm_scope,
     adm_role_user, adm_user, adm_widget_endpoint, adm_widget_type,
 };
@@ -140,19 +140,66 @@ impl AdmDashboardSvc {
             .into_iter()
             .map(|link| link.app_id)
             .collect();
-        let mut query = adm_menu::Entity::find()
-            .filter(adm_menu::Column::Id.is_in(menu_ids))
-            .filter(adm_menu::Column::Enabled.eq(true))
-            .filter(adm_menu::Column::Visible.eq(true));
-        if !app_ids.is_empty() {
-            query = query.filter(adm_menu::Column::AppId.is_in(app_ids));
+        // 停用应用在维护页以外一律不展示：它的菜单再启用也不下发。可见范围与「应用启用」取交集。
+        let enabled_app_ids: Vec<i64> = adm_app::Entity::find()
+            .filter(adm_app::Column::Enabled.eq(true))
+            .all(db)
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .into_iter()
+            .map(|app| app.id)
+            .collect();
+        let visible_app_ids: Vec<i64> = if app_ids.is_empty() {
+            enabled_app_ids
+        } else {
+            app_ids
+                .into_iter()
+                .filter(|app_id| enabled_app_ids.contains(app_id))
+                .collect()
+        };
+        if visible_app_ids.is_empty() {
+            return Ok(Vec::new());
         }
-        query
+        let menus = adm_menu::Entity::find()
+            .filter(adm_menu::Column::Id.is_in(menu_ids))
+            .filter(adm_menu::Column::AppId.is_in(visible_app_ids))
+            .filter(adm_menu::Column::Enabled.eq(true))
+            .filter(adm_menu::Column::Visible.eq(true))
             .order_by_asc(adm_menu::Column::TreeCode)
             .all(db)
             .await
-            .map_err(DaoError::parse_db_err)
-            .map_err(Into::into)
+            .map_err(DaoError::parse_db_err)?;
+        Self::prune_under_hidden_ancestors(menus, db).await
+    }
+
+    /// # 剔除「祖先菜单已停用 / 隐藏」的菜单
+    ///
+    /// 父目录停用后，子菜单在侧栏里挂不到任何位置，下发它没有意义；停用主体也只应
+    /// 在其维护页可见。祖先按 `(app_id, tree_code)` 判定，每层 3 位、整层对齐；
+    /// 祖先不在结果里是因为角色没授权（中间层缺失是常态），**不算**停用，不能连坐。
+    async fn prune_under_hidden_ancestors(
+        menus: Vec<adm_menu::Model>,
+        db: &sea_orm::DatabaseConnection,
+    ) -> Result<Vec<adm_menu::Model>, SvcError> {
+        if menus.is_empty() {
+            return Ok(menus);
+        }
+        let hidden: std::collections::HashSet<(i64, String)> = adm_menu::Entity::find()
+            .filter(
+                sea_orm::Condition::any()
+                    .add(adm_menu::Column::Enabled.eq(false))
+                    .add(adm_menu::Column::Visible.eq(false)),
+            )
+            .all(db)
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .into_iter()
+            .map(|menu| (menu.app_id, menu.tree_code))
+            .collect();
+        Ok(menus
+            .into_iter()
+            .filter(|menu| !hidden_ancestor(&hidden, menu.app_id, &menu.tree_code))
+            .collect())
     }
 
     async fn load_perms(
@@ -949,9 +996,40 @@ pub fn widget_type_of(endpoint: &str) -> &'static str {
     }
 }
 
+/// `tree_code` 是否存在某个整层祖先命中 `hidden`（每层 3 位；根自身不算祖先）。
+fn hidden_ancestor(hidden: &HashSet<(i64, String)>, app_id: i64, tree_code: &str) -> bool {
+    if tree_code.len() <= 3 {
+        return false;
+    }
+    (3..tree_code.len())
+        .step_by(3)
+        .any(|length| hidden.contains(&(app_id, tree_code[..length].to_string())))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::AdmDashboardSvc;
+    use super::{AdmDashboardSvc, hidden_ancestor};
+    use std::collections::HashSet;
+
+    /// 父菜单停用 / 隐藏后子菜单连坐；没授权造成的中间层缺失不算停用
+    #[test]
+    fn hidden_ancestor_follows_tree_levels() {
+        let hidden: HashSet<(i64, String)> = [(1, "001".to_string()), (2, "001001".to_string())]
+            .into_iter()
+            .collect();
+        // 自身停用由查询过滤，这里只看祖先：根节点没有祖先
+        assert!(!hidden_ancestor(&hidden, 1, "001"));
+        // 001 下的子孙全部命中
+        assert!(hidden_ancestor(&hidden, 1, "001001"));
+        assert!(hidden_ancestor(&hidden, 1, "001001002"));
+        // 别的应用的停用菜单不影响本应用
+        assert!(!hidden_ancestor(&hidden, 3, "001001"));
+        // 整层对齐：0010 不算 001 的子孙
+        assert!(!hidden_ancestor(&hidden, 2, "0010"));
+        // 中间层 001 不在 hidden 里（只是没授权），001001 停用时 001001002 才连坐，001002 不受影响
+        assert!(hidden_ancestor(&hidden, 2, "001001002"));
+        assert!(!hidden_ancestor(&hidden, 2, "001002"));
+    }
 
     fn urns(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| item.to_string()).collect()

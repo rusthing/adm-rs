@@ -161,7 +161,6 @@ function UserRolesDrawer({
           renderItem={(role) => (
             <span className="flex flex-wrap items-baseline gap-x-2">
               {role.name}
-              {!role.enabled && <Badge tone="warn">停用</Badge>}
               <code className="font-mono text-[10.5px] text-muted">{role.sortOrder}</code>
             </span>
           )}
@@ -444,7 +443,6 @@ function AddUsersModal({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate font-medium text-ink">{user.name}</span>
-                      {!user.enabled && <Badge tone="warn">停用</Badge>}
                     </span>
                     <span className="block truncate text-[11px] text-muted">
                       {user.nickName?.trim() || "--"}
@@ -531,7 +529,6 @@ export function UsersPage() {
       value: org.id,
       label: org.name,
       treeCode: org.treeCode,
-      disabled: !org.enabled,
     })),
     loading: orgsQuery.isLoading || (showRealmTabs && realmOrgBindings.isLoading),
     emptyText: activeRealm ? "该领域还没有绑定组织。" : "还没有组织，请先到「组织管理」创建。",
@@ -610,14 +607,6 @@ export function UsersPage() {
           {person.mobile || "--"}
           <span className="block truncate text-[10px] text-muted">{person.email || ""}</span>
         </span>
-      ),
-    },
-    {
-      key: "enabled",
-      label: "状态",
-      className: "w-[64px]",
-      render: (person) => (
-        <Badge tone={person.enabled ? "success" : "warn"}>{person.enabled ? "启用" : "停用"}</Badge>
       ),
     },
   ];
@@ -780,7 +769,6 @@ export function UsersPage() {
                   id: org.id,
                   label: org.name,
                   treeCode: org.treeCode,
-                  disabled: !org.enabled,
                 }))
               : undefined
           }
@@ -1018,7 +1006,8 @@ export function UsersPage() {
       <AddUsersModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        users={pickerUsersQuery.data ?? []}
+        // 候选只给启用账号：停用账号不该再被加进领域或组织。
+        users={(pickerUsersQuery.data ?? []).filter((user) => user.enabled)}
         persons={personById}
         realms={realms}
         activeRealm={activeRealm}

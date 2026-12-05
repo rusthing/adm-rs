@@ -7,7 +7,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { Button, Input, Switch, Textarea } from "@/components/ui/primitives";
 import { treeGroupQuery } from "@/components/crud/scope";
 import type { AdmPermVo, FormValues } from "@/lib/types";
-import { usePermGroupOptions } from "@/lib/queries";
+import { useAllPermGroupOptions, usePermGroupOptions } from "@/lib/queries";
 import { PERM_SUBJECTS, subjectTreeCode } from "@/lib/perm-subject";
 
 function optionalText(value: FormValues[string]): string | null {
@@ -169,7 +169,14 @@ function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: str
 }
 
 export function PermissionsPage() {
+  // 左侧分组栏只列启用分组；表单下拉与主体校验要用全量——编辑一条挂在停用分组下的权限时，
+  // 当前分组要作为「已停用」的当前值保留，否则 Select 会静默丢值。
   const groupsQuery = usePermGroupOptions();
+  const allGroupsQuery = useAllPermGroupOptions();
+  const activeGroupIds = useMemo(
+    () => new Set((groupsQuery.data ?? []).map((group) => group.id)),
+    [groupsQuery.data],
+  );
   const opTypesQuery = useQuery({
     queryKey: ["opType", "options"],
     queryFn: () => opTypeApi.list({ _orderBy: "sort_order:asc" }),
@@ -178,19 +185,19 @@ export function PermissionsPage() {
 
   const groupById = useMemo(() => {
     const map = new Map<string, { name: string; treeCode: string }>();
-    for (const group of groupsQuery.data ?? []) {
+    for (const group of allGroupsQuery.data ?? []) {
       map.set(group.id, { name: group.name, treeCode: group.treeCode });
     }
     return map;
-  }, [groupsQuery.data]);
+  }, [allGroupsQuery.data]);
 
   const groupByTree = useMemo(() => {
     const map = new Map<string, { name: string; treeCode: string }>();
-    for (const group of groupsQuery.data ?? []) {
+    for (const group of allGroupsQuery.data ?? []) {
       map.set(group.treeCode, { name: group.name, treeCode: group.treeCode });
     }
     return map;
-  }, [groupsQuery.data]);
+  }, [allGroupsQuery.data]);
 
   const opTypeName = useMemo(() => {
     const map = new Map<string, string>();
@@ -262,13 +269,14 @@ export function PermissionsPage() {
       label: "权限分组",
       type: "select",
       required: true,
-      options: (groupsQuery.data ?? []).map((group) => ({
+      options: (allGroupsQuery.data ?? []).map((group) => ({
         value: group.id,
         label: `${"　".repeat(Math.max(0, group.treeCode.length / 3 - 1))}${group.name}`,
+        disabled: !activeGroupIds.has(group.id),
       })),
       hint: groupsQuery.data?.length
         ? "按「菜单一级 / 主体 / 类型」四层选择，末层才挂权限；权限名在同一分组内唯一。"
-        : "还没有权限分组，请先到「权限分组」创建。",
+        : "还没有启用的权限分组，请先到「权限分组」创建或启用。",
     },
     { name: "name", label: "名称", required: true, placeholder: "只写动作，如「按编号删除」，1-50 字" },
     {
@@ -367,7 +375,6 @@ export function PermissionsPage() {
           value: group.id,
           label: group.name,
           treeCode: group.treeCode,
-          disabled: !group.enabled,
         })),
         queryFor: groupQueryFor,
         loading: groupsQuery.isLoading,
@@ -386,7 +393,7 @@ export function PermissionsPage() {
         },
         { type: "boolean", name: "enabled", label: "启用" },
       ]}
-      emptyDescription="这个分组下还没有权限。先到「权限分组」建好分组，再按访问路径逐个添加。"
+      emptyDescription="这个分组下还没有权限。先到「权限分组」建好并启用分组，再按访问路径逐个添加。"
       toForm={toForm}
       toPayload={toPayload}
     />

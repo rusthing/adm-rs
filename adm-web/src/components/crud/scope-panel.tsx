@@ -136,7 +136,6 @@ export function ScopePanel({
                       <CornerDownRight size={12} className="shrink-0 text-muted" aria-hidden />
                     )}
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    {option.disabled && <Badge tone="warn">停用</Badge>}
                   </button>
                 </div>
               );

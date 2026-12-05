@@ -6,13 +6,14 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
-import { Badge, Button, Checkbox, Input, Select } from "@/components/ui/primitives";
+import { Button, Checkbox, Input, Select } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { orgApi, realmOrgApi } from "@/lib/api";
 import type { AdmOrgVo, AdmRealmOrgVo, AdmRealmVo, FormValues, PageQuery } from "@/lib/types";
 import {
   optionKeys,
+  useAllOrgTypeOptions,
   useOrgOptions,
   useOrgTypeOptions,
   useRealmOptions,
@@ -279,7 +280,6 @@ function AddOrgsModal({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate font-medium text-ink">{org.name}</span>
-                    {!org.enabled && <Badge tone="warn">停用</Badge>}
                   </span>
                   <span className="block truncate text-[11px] text-muted">
                     {org.fullName || org.code || "--"}
@@ -312,6 +312,8 @@ export function OrgsPage() {
   const queryClient = useQueryClient();
   const orgsQuery = useOrgOptions();
   const orgs = orgsQuery.data ?? [];
+  // 名称映射用全量（停用类型也要能翻出名字）；表单下拉用启用项，停用的只作为当前值保留。
+  const allOrgTypesQuery = useAllOrgTypeOptions();
   const orgTypesQuery = useOrgTypeOptions();
   const realmsQuery = useRealmOptions();
   const realms = realmsQuery.data ?? [];
@@ -350,9 +352,9 @@ export function OrgsPage() {
 
   const orgTypeName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const type of orgTypesQuery.data ?? []) map.set(type.id, type.name);
+    for (const type of allOrgTypesQuery.data ?? []) map.set(type.id, type.name);
     return map;
-  }, [orgTypesQuery.data]);
+  }, [allOrgTypesQuery.data]);
 
   /**
    * 上级组织下拉：只在新建时出现，所以不存在「选到自己」的问题；缩进按 treeCode 深度。
@@ -399,12 +401,6 @@ export function OrgsPage() {
           {org.orgTypeId ? orgTypeName.get(org.orgTypeId) ?? shortId(org.orgTypeId) : "未分类"}
         </span>
       ),
-    },
-    {
-      key: "enabled",
-      label: "状态",
-      className: "w-[64px]",
-      render: (org) => <Badge tone={org.enabled ? "success" : "warn"}>{org.enabled ? "启用" : "停用"}</Badge>,
     },
   ];
 
@@ -453,12 +449,6 @@ export function OrgsPage() {
       label: "排序",
       className: "w-[64px]",
       render: (realm) => <span className="font-mono text-[11px] text-muted">{realm.sortOrder}</span>,
-    },
-    {
-      key: "enabled",
-      label: "状态",
-      className: "w-[64px]",
-      render: (realm) => <Badge tone={realm.enabled ? "success" : "warn"}>{realm.enabled ? "启用" : "停用"}</Badge>,
     },
   ];
 
@@ -514,7 +504,6 @@ export function OrgsPage() {
               id: org.id,
               label: org.name,
               treeCode: org.treeCode,
-              disabled: !org.enabled,
             }))}
             treeTitle="组织"
             treeEmptyText="该领域下还没有组织。"
@@ -544,7 +533,11 @@ export function OrgsPage() {
       name: "orgTypeId",
       label: "组织类型",
       type: "select",
-      options: (orgTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+      options: (allOrgTypesQuery.data ?? []).map((type) => ({
+        value: type.id,
+        label: type.name,
+        disabled: !type.enabled,
+      })),
       hint: orgTypesQuery.data?.length
         ? "为空表示未分类。"
         : "还没有组织类型，可先到「组织类型」建一个。",
@@ -601,7 +594,11 @@ export function OrgsPage() {
           type: "entity",
           name: "org_type_id",
           label: "类型",
-          options: (orgTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+          options: (allOrgTypesQuery.data ?? []).map((type) => ({
+            value: type.id,
+            label: type.name,
+            disabled: !type.enabled,
+          })),
         },
         { type: "boolean", name: "enabled", label: "启用" },
       ]}

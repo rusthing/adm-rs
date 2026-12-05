@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { AdmMenuVo, AdmPermGroupVo, AdmPermVo, AdmRoleGroupVo } from "@/lib/types";
 import { cn, shortId } from "@/lib/utils";
-import { Badge, Checkbox } from "@/components/ui/primitives";
+import { Checkbox } from "@/components/ui/primitives";
 import { ChevronDown, ChevronRight, CornerDownRight, Folder, FolderOpen, FolderTree, KeyRound } from "lucide-react";
 import { useAppOptions, usePermGroupOptions, useRoleGroupOptions } from "@/lib/queries";
 import { subjectTreeCode } from "@/lib/perm-subject";
@@ -145,7 +145,6 @@ function TreeRow<T extends TreeNode>({
         >
           {item.name}
         </span>
-        {!item.enabled && <Badge tone="warn">停用</Badge>}
       </div>
       {open &&
         children.length > 0 && (
@@ -444,7 +443,6 @@ export function PermCheckList({
                               <code className="font-mono text-[11px] text-muted" title={perm.urns.join("\n")}>
                                 {perm.urns.join("、")}
                               </code>
-                              {!perm.enabled && <Badge tone="warn">停用</Badge>}
                             </span>
                           </label>
                         ))}

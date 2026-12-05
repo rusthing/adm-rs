@@ -11,6 +11,12 @@ export type FormMode = "create" | "edit";
 export interface CrudFieldOption {
   value: string;
   label: string;
+  /**
+   * 停用主体。下拉里不展示，**除非它正是当前记录已保存的值**（此时带「已停用」后缀保留，
+   * 否则 Select 会静默丢值）。页面可直接把全量选项连同 `disabled: !enabled` 传进来，
+   * 不必自己拼「当前值」补位。
+   */
+  disabled?: boolean;
 }
 
 export interface CrudField {
@@ -45,6 +51,21 @@ export interface CrudField {
   editOnly?: boolean;
   defaultValue?: string | boolean;
   disabled?: boolean;
+}
+
+/**
+ * 下拉里实际展示的选项：停用主体不展示，唯一例外是它正是当前记录已保存的值。
+ *
+ * 去掉当前值的话 `<select value>` 找不到对应 option，浏览器会静默改成第一项，
+ * 用户只是改个备注就把关联改掉了。保留时由 [`optionLabel`] 标注「已停用」。
+ */
+export function selectableOptions(options: CrudFieldOption[], current: string): CrudFieldOption[] {
+  return options.filter((option) => !option.disabled || option.value === current);
+}
+
+/** 下拉项文案：停用的当前值带「已停用」后缀，提醒用户另选一个。 */
+export function optionLabel(option: CrudFieldOption): string {
+  return option.disabled ? `${option.label}（已停用）` : option.label;
 }
 
 export function fieldKey(field: CrudField, index: number): string {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { dashboardApi, roleApi } from "@/lib/api";
+import { dashboardApi } from "@/lib/api";
 import { fetchWidget } from "@/lib/widget-fetch";
 import type {
   AdmDashboardSaveInput,
@@ -11,7 +11,7 @@ import type {
   AdmWidgetTypeVo,
   DashboardWidgetView,
 } from "@/lib/types";
-import { useRoleGroupOptions } from "@/lib/queries";
+import { useRoleGroupOptions, useRoleOptions } from "@/lib/queries";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import {
@@ -166,11 +166,9 @@ export function DashboardConfigPage() {
 
   useUnsavedGuard(dirty, "首页配置有未保存的修改，离开后会丢失这些修改。");
 
-  const rolesQuery = useQuery({
-    queryKey: ["dashboard", "role-options"],
-    queryFn: () => roleApi.list(),
-    staleTime: 60_000,
-  });
+  // 目标角色只列启用角色（停用角色在维护页以外不展示）；停用角色上的旧配置
+  // 由后端按「角色启用」过滤，不会下发给任何人，重新启用角色后即可继续维护。
+  const rolesQuery = useRoleOptions();
   const roleGroupsQuery = useRoleGroupOptions();
   const configsQuery = useQuery({
     queryKey: ["dashboard", "configs"],
@@ -226,12 +224,6 @@ export function DashboardConfigPage() {
           {configuredRoleIds.has(role.id) ? "已配置" : "未配置"}
         </Badge>
       ),
-    },
-    {
-      key: "enabled",
-      label: "状态",
-      className: "w-[64px]",
-      render: (role) => <Badge tone={role.enabled ? "success" : "warn"}>{role.enabled ? "启用" : "停用"}</Badge>,
     },
   ];
   // 下拉只列启用项，但已保存配置可能引用停用/已下线的项：额外补一条「当前值」
@@ -567,7 +559,6 @@ export function DashboardConfigPage() {
                 id: group.id,
                 label: group.name,
                 treeCode: group.treeCode,
-                disabled: !group.enabled,
               }))}
               treeTitle="角色分组"
               treeEmptyText="还没有角色分组。"

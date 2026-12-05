@@ -6,11 +6,12 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
-import { Badge, Button, Spinner } from "@/components/ui/primitives";
+import { Button, Spinner } from "@/components/ui/primitives";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import type { AdmRoleVo, FormValues } from "@/lib/types";
 import {
+  useAllRoleGroupOptions,
   useAppOptions,
   useMenuOptions,
   usePermGroupOptions,
@@ -157,7 +158,6 @@ function RolePermsDrawer({
               <code className="font-mono text-[11px] text-muted" title={perm.urns.join("\n")}>
                 {perm.urns.join("、")}
               </code>
-              {!perm.enabled && <Badge tone="warn">停用</Badge>}
             </span>
           )}
           leftTitle="权限分组"
@@ -287,13 +287,20 @@ export function RolesPage() {
   const [menuRole, setMenuRole] = useState<AdmRoleVo | null>(null);
   const queryClient = useQueryClient();
 
+  // 左侧分组栏只列启用分组；列表的分组列与表单下拉用全量：分组停用后角色行仍要能翻出分组名，
+  // 编辑时当前分组作为「已停用」的当前值保留。
   const groupsQuery = useRoleGroupOptions();
+  const allGroupsQuery = useAllRoleGroupOptions();
+  const activeGroupIds = useMemo(
+    () => new Set((groupsQuery.data ?? []).map((group) => group.id)),
+    [groupsQuery.data],
+  );
 
   const groupName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const group of groupsQuery.data ?? []) map.set(group.id, group.name);
+    for (const group of allGroupsQuery.data ?? []) map.set(group.id, group.name);
     return map;
-  }, [groupsQuery.data]);
+  }, [allGroupsQuery.data]);
 
   const columns: CrudColumn<AdmRoleVo>[] = [
     {
@@ -323,8 +330,12 @@ export function RolesPage() {
       label: "角色分组",
       type: "select",
       required: true,
-      options: (groupsQuery.data ?? []).map((group) => ({ value: group.id, label: group.name })),
-      hint: groupsQuery.data?.length ? "角色按分组唯一（groupId + name）。" : "还没有角色分组，请先到「角色分组」创建。",
+      options: (allGroupsQuery.data ?? []).map((group) => ({
+        value: group.id,
+        label: group.name,
+        disabled: !activeGroupIds.has(group.id),
+      })),
+      hint: groupsQuery.data?.length ? "角色按分组唯一（groupId + name）。" : "还没有启用的角色分组，请先到「角色分组」创建或启用。",
     },
     { name: "name", label: "名称", required: true, placeholder: "同一分组内唯一，1-50 字" },
     { name: "remark", label: "备注", type: "textarea", placeholder: "0-50 字" },
@@ -380,7 +391,6 @@ export function RolesPage() {
             value: group.id,
             label: group.name,
             treeCode: group.treeCode,
-            disabled: !group.enabled,
           })),
           queryFor: (groupId) => treeGroupQuery("group_id", groupId, groupsQuery.data ?? []),
           loading: groupsQuery.isLoading,

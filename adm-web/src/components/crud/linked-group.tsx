@@ -11,7 +11,7 @@
  * 两栏都是 `flex min-h-0 flex-1 overflow-y-auto`，由抽屉的弹性布局把高度撑满。
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { Badge, Checkbox, Spinner } from "@/components/ui/primitives";
+import { Checkbox, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronRight, CornerDownRight, Folder, FolderOpen, Layers3, ListChecks } from "lucide-react";
 import { buildTree } from "./tree-utils";
@@ -201,13 +201,11 @@ export function LinkedGroupSelector<T extends SelectableItem>({
             >
               {open ? <FolderOpen size={13} className="shrink-0 text-accent" /> : <Folder size={13} className="shrink-0 text-accent" />}
               <span className="truncate">{node.name}</span>
-              {!node.enabled && <Badge tone="warn">停用</Badge>}
             </button>
           ) : (
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-semibold text-ink">
               {open ? <FolderOpen size={13} className="shrink-0 text-accent" /> : <Folder size={13} className="shrink-0 text-accent" />}
               <span className="truncate">{node.name}</span>
-              {!node.enabled && <Badge tone="warn">停用</Badge>}
               <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
                 {state.count}/{ids.length}
               </span>

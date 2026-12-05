@@ -6,7 +6,7 @@ import { PAGE_COMPONENTS } from "@/pages/registry";
 import { ICON_NAMES } from "@/components/layout/nav";
 import { Badge, Button } from "@/components/ui/primitives";
 import type { AdmMenuVo, FormValues, PageQuery } from "@/lib/types";
-import { useAppOptions, useMenuOptions } from "@/lib/queries";
+import { useAllAppOptions, useAppOptions, useMenuOptions } from "@/lib/queries";
 import { shortId } from "@/lib/utils";
 
 const LINK_TYPE: Record<number, { label: string; tone: "info" | "warn" | "violet" }> = {
@@ -22,7 +22,9 @@ function optionalText(value: FormValues[string]): string | null {
 }
 
 export function MenusPage() {
+  // tab 只列启用应用；「应用」列的名称映射用全量，停用应用下的菜单在维护页仍要能翻出应用名。
   const appsQuery = useAppOptions();
+  const allAppsQuery = useAllAppOptions();
   const menusQuery = useMenuOptions();
   const apps = appsQuery.data ?? [];
   /** 应用多于一个时顶部 tab 分应用；选中态由页面持有，收窄条件折进 extraQuery。 */
@@ -36,9 +38,9 @@ export function MenusPage() {
 
   const appName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const app of appsQuery.data ?? []) map.set(app.id, app.name);
+    for (const app of allAppsQuery.data ?? []) map.set(app.id, app.name);
     return map;
-  }, [appsQuery.data]);
+  }, [allAppsQuery.data]);
 
   /**
    * 父节点下拉按表单里当前 appId 过滤：treeCode 只在应用内唯一，
@@ -69,7 +71,7 @@ export function MenusPage() {
         );
       },
     },
-    ...((appsQuery.data?.length ?? 0) > 1
+    ...(allAppsQuery.data !== undefined && allAppsQuery.data.length > 1
       ? [
           {
             key: "appId",
@@ -119,7 +121,7 @@ export function MenusPage() {
       required: true,
       createOnly: true,
       options: (appsQuery.data ?? []).map((app) => ({ value: app.id, label: `${app.name}（${app.code}）` })),
-      hint: appsQuery.data?.length ? "treeCode 只在应用内唯一。" : "还没有应用，请先到「应用管理」创建。",
+      hint: appsQuery.data?.length ? "treeCode 只在应用内唯一。" : "还没有启用的应用，请先到「应用管理」创建或启用。",
     },
     {
       name: "parentCode",
@@ -223,7 +225,6 @@ export function MenusPage() {
               options: apps.map((app) => ({
                 value: app.id,
                 label: app.name,
-                disabled: !app.enabled,
               })),
               selected: activeApp,
               onSelect: setAppTab,
@@ -237,7 +238,8 @@ export function MenusPage() {
       createLabel="新建菜单"
       emptyDescription="该应用下还没有菜单行；先建根菜单，再用行内「添加子级」逐级补齐。"
       rowActions={(row, { openCreate, canCreate }) =>
-        canCreate ? (
+        // 停用菜单下的子菜单在侧栏与授权里一律不可见，新建出来就是孤儿，所以停用行不给「添加子级」。
+        canCreate && row.enabled ? (
           <Button
             size="sm"
             variant="ghost"

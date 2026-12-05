@@ -6,7 +6,7 @@
  */
 import { useMemo } from "react";
 import type { AdmAppVo, AdmMenuVo } from "@/lib/types";
-import { Badge, Checkbox } from "@/components/ui/primitives";
+import { Checkbox } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { Folder, Layers3, ListTree } from "lucide-react";
 import { TreeCheckboxGroup } from "./tree";
@@ -89,7 +89,6 @@ export function LinkedMenuSelector({
                     >
                       <Folder size={13} className="shrink-0 text-accent" aria-hidden />
                       <span className="truncate">{app.name}</span>
-                      {!app.enabled && <Badge tone="warn">停用</Badge>}
                       <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
                         {count}/{ids.length}
                       </span>
