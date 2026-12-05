@@ -1,0 +1,2151 @@
+//! # perm-sync：权限数据文件 → 数据库 → 网关快照
+//!
+//! 读取各服务仓库 `data/` 目录里的 JSONL 文件，校验后与库比对，输出五类差异
+//! （新增 / 修改 / 删除 / 冲突 / 代码有但数据未声明），确认后幂等写库并刷新快照。
+//!
+//! 本命令是权限数据**唯一的程序化写入方**：全部使用 raw SQL，不依赖
+//! `adm_route_registry_svc` 的内部实现，也不读写该模块正在演进的列。
+//!
+//! ```bash
+//! cargo run -p adm-svr --bin perm-sync -- \
+//!   --config adm-svr/adm-svr.toml \
+//!   --data-dir data --data-dir ../jobx/data
+//! ```
+//!
+//! `--apply` 必须同时给 `--yes`；存在 `冲突` 或 `代码有但数据未声明` 时拒绝写入。
+
+use anyhow::{Context, Result, anyhow, bail};
+use clap::Parser;
+use config::File;
+use sea_orm::{
+    ConnectionTrait, DatabaseBackend, DatabaseTransaction, QueryResult, Statement,
+    TransactionTrait, Value,
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use adm_svr::config::{AppConfig, setup_app_config};
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+#[derive(Parser, Debug)]
+#[command(about = "读 data/ → 校验 → dry-run → 幂等写库并刷新权限快照")]
+struct Args {
+    /// adm-svr 配置文件（含 [db] / [redis] / [auth]）
+    #[arg(long)]
+    config: String,
+    /// 数据目录；可重复，每个目录一份 meta.jsonl
+    #[arg(long = "data-dir", required = true)]
+    data_dirs: Vec<String>,
+    /// 实际写库（默认只 dry-run）
+    #[arg(long)]
+    apply: bool,
+    /// 写库确认；`--apply` 时必须显式给出
+    #[arg(long)]
+    yes: bool,
+    /// 跳过 Redis 快照写入（演练用）
+    #[arg(long)]
+    skip_snapshot: bool,
+    /// 把重算后的快照写到文件，便于迁移前后比对
+    #[arg(long)]
+    snapshot_out: Option<String>,
+    /// 额外代码路由清单：`svc:path`，path 可以是 yaml 声明文件或 `METHOD /path` 文本
+    #[arg(long = "code-routes")]
+    code_routes: Vec<String>,
+    /// 以 JSON 输出差异
+    #[arg(long)]
+    json: bool,
+}
+
+// ---------------------------------------------------------------------------
+// 数据文件
+// ---------------------------------------------------------------------------
+
+fn d_true() -> bool {
+    true
+}
+fn d_link_type() -> i16 {
+    1
+}
+fn d_sort() -> i32 {
+    100
+}
+fn d_source() -> String {
+    "auto".to_string()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MetaRow {
+    svc: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AppRow {
+    c: String,
+    n: String,
+    #[serde(default = "d_link_type")]
+    ct: i16,
+    #[serde(default)]
+    hu: Option<String>,
+    #[serde(default)]
+    ic: Option<String>,
+    #[serde(default = "d_sort")]
+    so: i32,
+    #[serde(default = "d_true")]
+    en: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupRow {
+    t: String,
+    n: String,
+    #[serde(default)]
+    rm: Option<String>,
+    #[serde(default = "d_true")]
+    en: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PermRow {
+    s: String,
+    o: String,
+    n: String,
+    #[serde(default = "d_true")]
+    en: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RouteRow {
+    m: String,
+    p: String,
+    a: String,
+    #[serde(default)]
+    g: Option<String>,
+    #[serde(default)]
+    o: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhitelistRow {
+    m: String,
+    p: String,
+    r: String,
+    #[serde(default = "d_source")]
+    s: String,
+    #[serde(default = "d_true")]
+    en: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MenuRow {
+    a: String,
+    t: String,
+    c: String,
+    n: String,
+    p: String,
+    #[serde(default)]
+    cp: Option<String>,
+    #[serde(default = "d_link_type")]
+    lt: i16,
+    #[serde(default)]
+    ic: Option<String>,
+    #[serde(default = "d_true")]
+    v: bool,
+    #[serde(default)]
+    k: bool,
+    #[serde(default = "d_true")]
+    en: bool,
+    #[serde(default)]
+    rm: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct Dataset {
+    svc: String,
+    apps: Vec<AppRow>,
+    groups: Vec<GroupRow>,
+    perms: Vec<PermRow>,
+    routes: Vec<RouteRow>,
+    whitelist: Vec<WhitelistRow>,
+    menus: Vec<MenuRow>,
+}
+
+fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("读取 {} 失败", path.display()))?;
+    let mut out = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let value: T = serde_json::from_str(line).with_context(|| {
+            format!("{} 第 {} 行不是合法 JSON", path.display(), index + 1)
+        })?;
+        out.push(value);
+    }
+    Ok(out)
+}
+
+fn load_dirs(dirs: &[String]) -> Result<Vec<Dataset>> {
+    if dirs.is_empty() {
+        bail!("至少需要一个 --data-dir");
+    }
+    let mut out = Vec::with_capacity(dirs.len());
+    for dir in dirs {
+        let root = PathBuf::from(dir);
+        let meta: Vec<MetaRow> = read_jsonl(&root.join("meta.jsonl"))?;
+        let Some(meta) = meta.into_iter().next() else {
+            bail!("{} 缺少 meta.jsonl（只允许一行 {{svc}}）", root.display());
+        };
+        let mut dataset = Dataset {
+            svc: meta.svc,
+            apps: read_jsonl(&root.join("app.jsonl"))?,
+            groups: read_jsonl(&root.join("group.jsonl"))?,
+            perms: read_jsonl(&root.join("perm.jsonl"))?,
+            routes: read_jsonl(&root.join("route.jsonl"))?,
+            whitelist: read_jsonl(&root.join("whitelist.jsonl"))?,
+            menus: read_jsonl(&root.join("menu.jsonl"))?,
+        };
+        dataset.routes.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
+        dataset.whitelist.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
+        out.push(dataset);
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// 路径 / 操作类型
+// ---------------------------------------------------------------------------
+
+fn route_shape(template: &str) -> String {
+    template
+        .split('/')
+        .map(|segment| {
+            if segment.starts_with('{') && segment.ends_with('}') {
+                if segment.starts_with("{*") {
+                    "*"
+                } else {
+                    "{}"
+                }
+            } else if segment == "*" {
+                "*"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn op_type_for(method: &str, path: &str) -> &'static str {
+    // 路径段优先于方法：`DELETE /x/sync/{id}` 是「同步删除」，不是普通删除
+    if path.split('/').any(|segment| segment == "sync") {
+        return "sync";
+    }
+    if path.ends_with("/reorder") {
+        return "modify";
+    }
+    if path.ends_with("/reset-password") {
+        return "reset_password";
+    }
+    if path.ends_with("/unlock") {
+        return "unlock";
+    }
+    match method {
+        "DELETE" => "del",
+        "PUT" => "modify",
+        "POST" => "add",
+        _ => "query",
+    }
+}
+
+const OP_TYPES: [&str; 10] = [
+    "add", "modify", "del", "query", "sync", "reorder", "import", "export",
+    "reset_password", "unlock",
+];
+
+const POLICIES: [&str; 5] = ["public", "authn", "authz", "deny", "api"];
+
+const REASON_CODES: [&str; 6] = [
+    "enum-options",
+    "app-directory",
+    "dashboard-read",
+    "log-read",
+    "health",
+    "login",
+];
+
+fn group_name_map(datasets: &[Dataset]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for dataset in datasets {
+        for group in &dataset.groups {
+            map.insert(group.t.clone(), group.n.clone());
+        }
+    }
+    map
+}
+
+// ---------------------------------------------------------------------------
+// 校验
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Change {
+    key: String,
+    fields: Vec<String>,
+}
+
+#[derive(Debug, Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Diff {
+    created: Vec<String>,
+    modified: Vec<Change>,
+    deleted: Vec<String>,
+    conflicts: Vec<String>,
+    code_only: Vec<String>,
+    notes: Vec<String>,
+}
+
+impl Diff {
+    fn is_blocked(&self) -> bool {
+        !self.conflicts.is_empty() || !self.code_only.is_empty()
+    }
+}
+
+fn validate(datasets: &[Dataset]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut group_codes: HashSet<String> = HashSet::new();
+    let mut group_names: HashMap<String, String> = HashMap::new(); // tree_code -> name
+    let mut group_named: HashMap<String, String> = HashMap::new(); // name -> tree_code
+
+    for dataset in datasets {
+        for group in &dataset.groups {
+            if group.t.len() % 3 != 0 || group.t.len() > 9 || group.t.is_empty() {
+                errors.push(format!("分组编码层级非法（只能 3/6/9 位）：{}", group.t));
+                continue;
+            }
+            if !group.t.chars().all(|c| c.is_ascii_digit()) {
+                errors.push(format!("分组编码必须全为数字：{}", group.t));
+            }
+            if !group_codes.insert(group.t.clone()) {
+                errors.push(format!("分组编码重复：{}", group.t));
+            }
+            if let Some(previous) = group_named.insert(group.n.clone(), group.t.clone()) {
+                if previous != group.t {
+                    errors.push(format!("分组名重复：{}（{} / {}）", group.n, previous, group.t));
+                }
+            }
+            group_names.insert(group.t.clone(), group.n.clone());
+            if group.t.len() > 3 {
+                let parent = &group.t[..group.t.len() - 3];
+                if !group_codes.contains(parent) {
+                    // 父级可能在后续数据集里，最后再统一检查
+                    let _ = parent;
+                }
+            }
+        }
+    }
+    for dataset in datasets {
+        for group in &dataset.groups {
+            if group.t.len() > 3 {
+                let parent = &group.t[..group.t.len() - 3];
+                if !group_codes.contains(parent) {
+                    errors.push(format!("分组父级不存在：{} → {}", group.t, parent));
+                }
+            }
+        }
+    }
+
+    // 第三层分组名即权限点主体
+    let mut subjects: HashSet<String> = HashSet::new();
+    for dataset in datasets {
+        for group in &dataset.groups {
+            if group.t.len() == 9 {
+                subjects.insert(group.n.clone());
+            }
+        }
+    }
+
+    let mut perm_keys: HashSet<(String, String)> = HashSet::new();
+    for dataset in datasets {
+        for perm in &dataset.perms {
+            if !subjects.contains(&perm.s) {
+                errors.push(format!("权限点主体不是第三层分组名：{}（{}）", perm.s, perm.o));
+            }
+            if !OP_TYPES.contains(&perm.o.as_str()) {
+                errors.push(format!("权限点操作类型非法：{}/{}", perm.s, perm.o));
+            }
+            if perm.n.is_empty() || perm.n.chars().count() > 50 {
+                errors.push(format!("权限名长度必须 1..=50：{}/{}", perm.s, perm.o));
+            }
+            if perm.n == format!("{}-{}", perm.s, perm.o) {
+                errors.push(format!("权限名不可读（不要 主体-操作）：{}", perm.n));
+            }
+            if !perm_keys.insert((perm.s.clone(), perm.o.clone())) {
+                errors.push(format!("权限点重复：(s,o) = ({},{})", perm.s, perm.o));
+            }
+        }
+    }
+
+    let mut app_codes: HashSet<String> = HashSet::new();
+    for dataset in datasets {
+        for app in &dataset.apps {
+            if !app_codes.insert(app.c.clone()) {
+                errors.push(format!("应用编码重复：{}", app.c));
+            }
+        }
+    }
+
+    let mut menu_keys: HashSet<(String, String)> = HashSet::new();
+    let mut menu_names: HashSet<(String, String)> = HashSet::new();
+    let mut menu_codes: HashSet<(String, String)> = HashSet::new();
+    for dataset in datasets {
+        for menu in &dataset.menus {
+            if !app_codes.contains(&menu.a) {
+                errors.push(format!("菜单所属应用未声明：{}", menu.a));
+            }
+            if menu.t.len() % 3 != 0 || menu.t.is_empty() {
+                errors.push(format!("菜单编码层级非法：{}/{}", menu.a, menu.t));
+            }
+            if !menu_keys.insert((menu.a.clone(), menu.t.clone())) {
+                errors.push(format!("菜单编码重复：{}/{}", menu.a, menu.t));
+            }
+            if !menu_names.insert((menu.a.clone(), menu.n.clone())) {
+                errors.push(format!("菜单名重复：{}/{}", menu.a, menu.n));
+            }
+            if !menu_codes.insert((menu.a.clone(), menu.c.clone())) {
+                errors.push(format!("菜单 code 重复：{}/{}", menu.a, menu.c));
+            }
+            if menu.t.len() > 3 {
+                let parent = &menu.t[..menu.t.len() - 3];
+                if !menu_keys.contains(&(menu.a.clone(), parent.to_string())) {
+                    // 父级可能在后续行；下面统一再查
+                }
+            }
+        }
+    }
+    let mut menu_all: HashSet<(String, String)> = HashSet::new();
+    for dataset in datasets {
+        for menu in &dataset.menus {
+            menu_all.insert((menu.a.clone(), menu.t.clone()));
+        }
+    }
+    for dataset in datasets {
+        for menu in &dataset.menus {
+            if menu.t.len() > 3 {
+                let parent = &menu.t[..menu.t.len() - 3];
+                if !menu_all.contains(&(menu.a.clone(), parent.to_string())) {
+                    errors.push(format!("菜单父级不存在：{}/{} → {}", menu.a, menu.t, parent));
+                }
+            }
+        }
+    }
+
+    // 路由
+    let mut route_keys: HashSet<(String, String, String)> = HashSet::new();
+    let mut deny_urls: HashSet<(String, String)> = HashSet::new();
+    for dataset in datasets {
+        for route in &dataset.routes {
+            let method = route.m.to_ascii_uppercase();
+            if !method.chars().all(|c| c.is_ascii_alphabetic()) || method.is_empty() {
+                errors.push(format!("非法 HTTP 方法：{}", route.m));
+            }
+            if !route.p.starts_with('/') || route.p.chars().count() > 200 {
+                errors.push(format!("路由路径必须以 / 开头且不超过 200 字符：{}", route.p));
+            }
+            if !POLICIES.contains(&route.a.as_str()) {
+                errors.push(format!("访问策略非法：{} {} {}", method, route.p, route.a));
+            }
+            let shape = route_shape(&route.p);
+            if !route_keys.insert((dataset.svc.clone(), method.clone(), shape.clone())) {
+                errors.push(format!("路由形状重复：{} {} {}", dataset.svc, method, shape));
+            }
+            if route.a == "deny" || route.a == "api" {
+                deny_urls.insert((method.clone(), route.p.clone()));
+            }
+            if route.a == "authz" {
+                let Some(g) = route.g.as_deref() else {
+                    errors.push(format!("authz 路由缺少分组：{} {}", method, route.p));
+                    continue;
+                };
+                if g.len() != 9 {
+                    errors.push(format!("authz 路由分组必须是第三层：{} {} → {}", method, route.p, g));
+                    continue;
+                }
+                let Some(subject) = group_names.get(g) else {
+                    errors.push(format!("authz 路由分组不存在：{} {} → {}", method, route.p, g));
+                    continue;
+                };
+                let op = route.o.as_deref().unwrap_or_else(|| op_type_for(&method, &route.p));
+                if !perm_keys.contains(&(subject.clone(), op.to_string())) {
+                    errors.push(format!(
+                        "权限点未声明：{} {} 需要 ({},{})",
+                        method, route.p, subject, op
+                    ));
+                }
+            } else if route.g.is_some() {
+                errors.push(format!("非 authz 路由不应声明分组：{} {}", method, route.p));
+            }
+        }
+    }
+
+    // 白名单
+    let mut wl_keys: HashSet<(String, String, String)> = HashSet::new();
+    for dataset in datasets {
+        for row in &dataset.whitelist {
+            let method = row.m.to_ascii_uppercase();
+            if row.p.contains('{') || row.p.contains('*') || !row.p.starts_with('/') {
+                errors.push(format!("白名单必须是精确 URL：{} {}", method, row.p));
+            }
+            if !REASON_CODES.contains(&row.r.as_str()) {
+                errors.push(format!(
+                    "白名单理由码非法：{} {} → {}（只允许 {:?}）",
+                    method, row.p, row.r, REASON_CODES
+                ));
+            }
+            if row.s != "auto" && row.s != "manual" {
+                errors.push(format!("白名单来源只能是 auto / manual：{} {}", method, row.p));
+            }
+            if !wl_keys.insert((dataset.svc.clone(), method.clone(), row.p.clone())) {
+                errors.push(format!("白名单重复：{} {} {}", dataset.svc, method, row.p));
+            }
+            if deny_urls.contains(&(method.clone(), row.p.clone())) {
+                errors.push(format!("白名单与 deny/api 路由冲突：{} {}", method, row.p));
+            }
+        }
+    }
+
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// 代码路由
+// ---------------------------------------------------------------------------
+
+fn load_code_route_file(path: &str) -> Result<Vec<(String, String)>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("读取代码路由清单 {path} 失败"))?;
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".yaml") || lower.ends_with(".yml") {
+        let (file, _) = robotech::web::route_policy::parse_and_validate(&text, &[])
+            .map_err(|error| anyhow!("解析 {path} 失败: {error}"))?;
+        return Ok(file
+            .routes
+            .into_iter()
+            .map(|route| (route.method.to_ascii_uppercase(), route.path))
+            .collect());
+    }
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('{') {
+            let route: RouteRow = serde_json::from_str(line)
+                .with_context(|| format!("{path} 里的 JSONL 行无法解析：{line}"))?;
+            out.push((route.m.to_ascii_uppercase(), route.p));
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let method = parts
+            .next()
+            .ok_or_else(|| anyhow!("{path} 行格式应为 `METHOD /path`：{line}"))?;
+        let route_path = parts
+            .next()
+            .ok_or_else(|| anyhow!("{path} 行格式应为 `METHOD /path`：{line}"))?;
+        out.push((method.to_ascii_uppercase(), route_path.to_string()));
+    }
+    Ok(out)
+}
+
+fn code_routes(
+    datasets: &[Dataset],
+    extra: &[String],
+) -> Result<HashMap<String, Vec<(String, String)>>> {
+    let mut map: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    for item in extra {
+        let Some((svc, path)) = item.split_once(':') else {
+            bail!("--code-routes 必须是 svc:path：{item}");
+        };
+        map.entry(svc.trim().to_string())
+            .or_default()
+            .extend(load_code_route_file(path.trim())?);
+    }
+    // adm-svr 的代码清单由本进程直接收集，不需要外部文件
+    let has_adm = datasets.iter().any(|dataset| dataset.svc == "adm-svr");
+    if has_adm {
+        map.insert(
+            "adm-svr".to_string(),
+            robotech::web::collect_route_specs()
+                .into_iter()
+                .map(|spec| (spec.method.to_ascii_uppercase(), spec.template.to_string()))
+                .collect(),
+        );
+    }
+    Ok(map)
+}
+
+fn diff_code_routes(datasets: &[Dataset], code: &HashMap<String, Vec<(String, String)>>, diff: &mut Diff) {
+    for dataset in datasets {
+        let Some(routes) = code.get(&dataset.svc) else {
+            if dataset.svc != "adm-svr" {
+                diff.notes.push(format!(
+                    "{} 未提供代码路由清单，跳过「代码有但数据未声明」检查",
+                    dataset.svc
+                ));
+            }
+            continue;
+        };
+        let declared: HashSet<(String, String)> = dataset
+            .routes
+            .iter()
+            .map(|route| (route.m.to_ascii_uppercase(), route_shape(&route.p)))
+            .collect();
+        let code_set: HashSet<(String, String)> = routes
+            .iter()
+            .map(|(method, path)| (method.clone(), route_shape(path)))
+            .collect();
+        for (method, shape) in &code_set {
+            if !declared.contains(&(method.clone(), shape.clone())) {
+                diff.code_only.push(format!("{} {} {}", dataset.svc, method, shape));
+            }
+        }
+        for (method, shape) in &declared {
+            if !code_set.contains(&(method.clone(), shape.clone())) {
+                diff.conflicts.push(format!(
+                    "{} 数据声明了代码里不存在的路由：{} {}",
+                    dataset.svc, method, shape
+                ));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 数据库读取
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct DbGroup {
+    id: i64,
+    tree_code: String,
+    name: String,
+    remark: Option<String>,
+    enabled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct DbPerm {
+    id: i64,
+    group_id: i64,
+    subject: String,
+    op_type_code: String,
+    name: String,
+    enabled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct DbApp {
+    id: i64,
+    code: String,
+    name: String,
+    client_type: i16,
+    home_url: Option<String>,
+    icon: Option<String>,
+    sort_order: i32,
+    enabled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct DbMenu {
+    id: i64,
+    app_id: i64,
+    tree_code: String,
+    code: String,
+    name: String,
+    path: String,
+    component: Option<String>,
+    link_type: i16,
+    icon: Option<String>,
+    keep_alive: bool,
+    visible: bool,
+    remark: Option<String>,
+    enabled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct DbRoute {
+    id: i64,
+    svc_code: String,
+    method: String,
+    route_shape: String,
+    path_template: String,
+    perm_id: Option<i64>,
+    state: String,
+    access_policy: String,
+}
+
+#[derive(Debug, Clone)]
+struct DbUrn {
+    id: i64,
+    perm_id: i64,
+    urn: String,
+    enabled: bool,
+    manual_disabled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct DbWl {
+    id: i64,
+    svc_code: String,
+    method: String,
+    url: String,
+    reason: String,
+    source: String,
+    enabled: bool,
+    manual_disabled: bool,
+}
+
+#[derive(Default)]
+struct DbState {
+    groups: HashMap<String, DbGroup>,
+    perms: HashMap<(String, String), DbPerm>,
+    apps: HashMap<String, DbApp>,
+    menus: HashMap<(i64, String), DbMenu>,
+    routes: HashMap<(String, String, String), DbRoute>,
+    urns: HashMap<String, DbUrn>,
+    whitelist: HashMap<(String, String, String), DbWl>,
+}
+
+async fn query(tx: &DatabaseTransaction, sql: &str) -> Result<Vec<QueryResult>> {
+    tx.query_all_raw(Statement::from_string(
+        DatabaseBackend::Postgres,
+        sql.to_string(),
+    ))
+    .await
+    .map_err(|error| anyhow!("SQL 查询失败：{error}\n{sql}"))
+}
+
+async fn exec(tx: &DatabaseTransaction, sql: &str, values: Vec<Value>) -> Result<()> {
+    tx.execute_raw(Statement::from_sql_and_values(
+        DatabaseBackend::Postgres,
+        sql,
+        values,
+    ))
+    .await
+    .map_err(|error| anyhow!("SQL 执行失败：{error}\n{sql}"))?;
+    Ok(())
+}
+
+async fn exec_returning_id(tx: &DatabaseTransaction, sql: &str, values: Vec<Value>) -> Result<i64> {
+    let row = tx
+        .query_one_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            sql,
+            values,
+        ))
+        .await
+        .map_err(|error| anyhow!("SQL 执行失败：{error}\n{sql}"))?
+        .ok_or_else(|| anyhow!("插入未返回 id：{sql}"))?;
+    row.try_get("", "id").map_err(|error| anyhow!("读取返回 id 失败：{error}"))
+}
+
+async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
+    let mut state = DbState::default();
+
+    for row in query(tx, "select id, tree_code, name, remark, enabled from adm_perm_group").await? {
+        let group = DbGroup {
+            id: row.try_get("", "id")?,
+            tree_code: row.try_get("", "tree_code")?,
+            name: row.try_get("", "name")?,
+            remark: row.try_get("", "remark")?,
+            enabled: row.try_get("", "enabled")?,
+        };
+        state.groups.insert(group.tree_code.clone(), group);
+    }
+    for row in query(
+        tx,
+        "select id, group_id, subject, op_type_code, name, enabled from adm_perm",
+    )
+    .await?
+    {
+        let perm = DbPerm {
+            id: row.try_get("", "id")?,
+            group_id: row.try_get("", "group_id")?,
+            subject: row.try_get("", "subject")?,
+            op_type_code: row.try_get("", "op_type_code")?,
+            name: row.try_get("", "name")?,
+            enabled: row.try_get("", "enabled")?,
+        };
+        state
+            .perms
+            .insert((perm.subject.clone(), perm.op_type_code.clone()), perm);
+    }
+    for row in query(
+        tx,
+        "select id, code, name, client_type, home_url, icon, sort_order, enabled from adm_app",
+    )
+    .await?
+    {
+        let app = DbApp {
+            id: row.try_get("", "id")?,
+            code: row.try_get("", "code")?,
+            name: row.try_get("", "name")?,
+            client_type: row.try_get("", "client_type")?,
+            home_url: row.try_get("", "home_url")?,
+            icon: row.try_get("", "icon")?,
+            sort_order: row.try_get("", "sort_order")?,
+            enabled: row.try_get("", "enabled")?,
+        };
+        state.apps.insert(app.code.clone(), app);
+    }
+    for row in query(
+        tx,
+        "select id, app_id, tree_code, code, name, path, component, link_type, icon, \
+         keep_alive, visible, remark, enabled from adm_menu",
+    )
+    .await?
+    {
+        let menu = DbMenu {
+            id: row.try_get("", "id")?,
+            app_id: row.try_get("", "app_id")?,
+            tree_code: row.try_get("", "tree_code")?,
+            code: row.try_get("", "code")?,
+            name: row.try_get("", "name")?,
+            path: row.try_get("", "path")?,
+            component: row.try_get("", "component")?,
+            link_type: row.try_get("", "link_type")?,
+            icon: row.try_get("", "icon")?,
+            keep_alive: row.try_get("", "keep_alive")?,
+            visible: row.try_get("", "visible")?,
+            remark: row.try_get("", "remark")?,
+            enabled: row.try_get("", "enabled")?,
+        };
+        state.menus.insert((menu.app_id, menu.tree_code.clone()), menu);
+    }
+    for row in query(
+        tx,
+        "select id, svc_code, method, route_shape, path_template, perm_id, state, access_policy \
+         from adm_route_registry",
+    )
+    .await?
+    {
+        let route = DbRoute {
+            id: row.try_get("", "id")?,
+            svc_code: row.try_get("", "svc_code")?,
+            method: row.try_get("", "method")?,
+            route_shape: row.try_get("", "route_shape")?,
+            path_template: row.try_get("", "path_template")?,
+            perm_id: row.try_get("", "perm_id")?,
+            state: row.try_get("", "state")?,
+            access_policy: row.try_get("", "access_policy")?,
+        };
+        state.routes.insert(
+            (
+                route.svc_code.clone(),
+                route.method.clone(),
+                route.route_shape.clone(),
+            ),
+            route,
+        );
+    }
+    for row in query(
+        tx,
+        "select id, perm_id, urn, enabled, manual_disabled from adm_perm_urn",
+    )
+    .await?
+    {
+        let urn = DbUrn {
+            id: row.try_get("", "id")?,
+            perm_id: row.try_get("", "perm_id")?,
+            urn: row.try_get("", "urn")?,
+            enabled: row.try_get("", "enabled")?,
+            manual_disabled: row.try_get("", "manual_disabled")?,
+        };
+        state.urns.insert(urn.urn.clone(), urn);
+    }
+    for row in query(
+        tx,
+        "select id, svc_code, method, url, reason, source, enabled, manual_disabled \
+         from adm_authn_whitelist",
+    )
+    .await?
+    {
+        let wl = DbWl {
+            id: row.try_get("", "id")?,
+            svc_code: row.try_get("", "svc_code")?,
+            method: row.try_get("", "method")?,
+            url: row.try_get("", "url")?,
+            reason: row.try_get("", "reason")?,
+            source: row.try_get("", "source")?,
+            enabled: row.try_get("", "enabled")?,
+            manual_disabled: row.try_get("", "manual_disabled")?,
+        };
+        state.whitelist.insert(
+            (wl.svc_code.clone(), wl.method.clone(), wl.url.clone()),
+            wl,
+        );
+    }
+    Ok(state)
+}
+
+// ---------------------------------------------------------------------------
+// 应用差异
+// ---------------------------------------------------------------------------
+
+fn next_id() -> Result<i64> {
+    idworker::next_id()
+        .map(|id| id as i64)
+        .map_err(|error| anyhow!("生成 ID 失败：{error}"))
+}
+
+fn push_change(diff: &mut Diff, entity: &str, key: impl std::fmt::Display, fields: Vec<&str>) {
+    if !fields.is_empty() {
+        diff.modified.push(Change {
+            key: format!("{entity} {key}"),
+            fields: fields.into_iter().map(str::to_string).collect(),
+        });
+    }
+}
+
+async fn sync_groups(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    groups: &[GroupRow],
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    for group in groups {
+        match state.groups.get(&group.t) {
+            Some(current) => {
+                let mut fields = Vec::new();
+                if current.name != group.n {
+                    fields.push("name");
+                }
+                // 备注未在数据文件里声明时保留库里的历史值，避免把已有说明清空
+                if group.rm.is_some() && current.remark != group.rm {
+                    fields.push("remark");
+                }
+                if current.enabled != group.en {
+                    fields.push("enabled");
+                }
+                if fields.is_empty() {
+                    continue;
+                }
+                push_change(diff, "分组", &group.t, fields);
+                if apply {
+                    exec(
+                        tx,
+                        "update adm_perm_group set name=$1, remark=coalesce($2, remark), enabled=$3, \
+                         updater_id=0, update_ms=$4 where id=$5",
+                        vec![
+                            group.n.clone().into(),
+                            group.rm.clone().into(),
+                            group.en.into(),
+                            now.into(),
+                            current.id.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                diff.created.push(format!("分组 {} {}", group.t, group.n));
+                if apply {
+                    let id = exec_returning_id(
+                        tx,
+                        "insert into adm_perm_group \
+                         (id, tree_code, name, remark, enabled, creater_id, create_ms, updater_id, update_ms) \
+                         values ($1,$2,$3,$4,$5,0,$6,0,$6) returning id",
+                        vec![
+                            next_id()?.into(),
+                            group.t.clone().into(),
+                            group.n.clone().into(),
+                            group.rm.clone().into(),
+                            group.en.into(),
+                            now.into(),
+                        ],
+                    )
+                    .await?;
+                    state.groups.insert(
+                        group.t.clone(),
+                        DbGroup {
+                            id,
+                            tree_code: group.t.clone(),
+                            name: group.n.clone(),
+                            remark: group.rm.clone(),
+                            enabled: group.en,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 停用数据文件里没有声明的分组。
+///
+/// 必须排在权限点重指之后：历史上权限点挂在第四级操作叶子上，先停用叶子不会触发
+/// 外键错误，但会让「重指失败」这种问题被掩盖。这里由调用方保证顺序。
+async fn disable_undeclared_groups(
+    tx: &DatabaseTransaction,
+    state: &DbState,
+    groups: &[GroupRow],
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    let declared: HashSet<&str> = groups.iter().map(|group| group.t.as_str()).collect();
+    let to_disable: Vec<DbGroup> = state
+        .groups
+        .values()
+        .filter(|group| !declared.contains(group.tree_code.as_str()) && group.enabled)
+        .cloned()
+        .collect();
+    for group in to_disable {
+        diff.deleted.push(format!("分组 {} {}", group.tree_code, group.name));
+        if apply {
+            exec(
+                tx,
+                "update adm_perm_group set enabled=false, updater_id=0, update_ms=$1 where id=$2",
+                vec![now.into(), group.id.into()],
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn sync_perms(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    groups: &[GroupRow],
+    perms: &[PermRow],
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    let mut group_id_by_name: HashMap<String, i64> = HashMap::new();
+    for group in groups {
+        if let Some(db) = state.groups.get(&group.t) {
+            group_id_by_name.insert(group.n.clone(), db.id);
+        }
+    }
+
+    for perm in perms {
+        let Some(group_id) = group_id_by_name.get(&perm.s).copied() else {
+            continue; // 校验阶段已报错
+        };
+        match state.perms.get(&(perm.s.clone(), perm.o.clone())) {
+            Some(current) => {
+                let mut fields = Vec::new();
+                if current.group_id != group_id {
+                    fields.push("group_id");
+                }
+                if current.name != perm.n {
+                    fields.push("name");
+                }
+                if current.enabled != perm.en {
+                    fields.push("enabled");
+                }
+                if fields.is_empty() {
+                    continue;
+                }
+                push_change(diff, "权限点", format!("{}/{}", perm.s, perm.o), fields);
+                if apply {
+                    exec(
+                        tx,
+                        "update adm_perm set group_id=$1, name=$2, enabled=$3, \
+                         updater_id=0, update_ms=$4 where id=$5",
+                        vec![
+                            group_id.into(),
+                            perm.n.clone().into(),
+                            perm.en.into(),
+                            now.into(),
+                            current.id.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                diff.created.push(format!("权限点 {}/{} {}", perm.s, perm.o, perm.n));
+                let mut new_id = -1;
+                if apply {
+                    let id = next_id()?;
+                    new_id = id;
+                    exec(
+                        tx,
+                        "insert into adm_perm \
+                         (id, group_id, subject, op_type_code, name, sort_order, remark, enabled, \
+                          creater_id, create_ms, updater_id, update_ms) \
+                         values ($1,$2,$3,$4,$5,10,null,$6,0,$7,0,$7)",
+                        vec![
+                            id.into(),
+                            group_id.into(),
+                            perm.s.clone().into(),
+                            perm.o.clone().into(),
+                            perm.n.clone().into(),
+                            perm.en.into(),
+                            now.into(),
+                        ],
+                    )
+                    .await?;
+                }
+                state.perms.insert(
+                    (perm.s.clone(), perm.o.clone()),
+                    DbPerm {
+                        id: new_id,
+                        group_id,
+                        subject: perm.s.clone(),
+                        op_type_code: perm.o.clone(),
+                        name: perm.n.clone(),
+                        enabled: perm.en,
+                    },
+                );
+            }
+        }
+    }
+
+    let declared: HashSet<(String, String)> = perms
+        .iter()
+        .map(|perm| (perm.s.clone(), perm.o.clone()))
+        .collect();
+    let to_disable: Vec<DbPerm> = state
+        .perms
+        .values()
+        .filter(|perm| {
+            !declared.contains(&(perm.subject.clone(), perm.op_type_code.clone())) && perm.enabled
+        })
+        .cloned()
+        .collect();
+    for perm in to_disable {
+        diff.deleted.push(format!(
+            "权限点 {}/{} {}",
+            perm.subject, perm.op_type_code, perm.name
+        ));
+        if apply {
+            exec(
+                tx,
+                "update adm_perm set enabled=false, updater_id=0, update_ms=$1 where id=$2",
+                vec![now.into(), perm.id.into()],
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn sync_apps(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    apps: &[AppRow],
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    for app in apps {
+        match state.apps.get(&app.c) {
+            Some(current) => {
+                let mut fields = Vec::new();
+                if current.name != app.n {
+                    fields.push("name");
+                }
+                if current.client_type != app.ct {
+                    fields.push("client_type");
+                }
+                if current.home_url != app.hu {
+                    fields.push("home_url");
+                }
+                if current.icon != app.ic {
+                    fields.push("icon");
+                }
+                if current.sort_order != app.so {
+                    fields.push("sort_order");
+                }
+                if current.enabled != app.en {
+                    fields.push("enabled");
+                }
+                if fields.is_empty() {
+                    continue;
+                }
+                push_change(diff, "应用", &app.c, fields);
+                if apply {
+                    exec(
+                        tx,
+                        "update adm_app set name=$1, client_type=$2, home_url=$3, icon=$4, \
+                         sort_order=$5, enabled=$6, updater_id=0, update_ms=$7 where id=$8",
+                        vec![
+                            app.n.clone().into(),
+                            app.ct.into(),
+                            app.hu.clone().into(),
+                            app.ic.clone().into(),
+                            app.so.into(),
+                            app.en.into(),
+                            now.into(),
+                            current.id.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                diff.created.push(format!("应用 {} {}", app.c, app.n));
+                let mut new_id = -1;
+                if apply {
+                    let id = next_id()?;
+                    new_id = id;
+                    exec(
+                        tx,
+                        "insert into adm_app \
+                         (id, code, name, client_type, home_url, icon, sort_order, remark, enabled, \
+                          creater_id, create_ms, updater_id, update_ms) \
+                         values ($1,$2,$3,$4,$5,$6,$7,null,$8,0,$9,0,$9)",
+                        vec![
+                            id.into(),
+                            app.c.clone().into(),
+                            app.n.clone().into(),
+                            app.ct.into(),
+                            app.hu.clone().into(),
+                            app.ic.clone().into(),
+                            app.so.into(),
+                            app.en.into(),
+                            now.into(),
+                        ],
+                    )
+                    .await?;
+                }
+                state.apps.insert(
+                    app.c.clone(),
+                    DbApp {
+                        id: new_id,
+                        code: app.c.clone(),
+                        name: app.n.clone(),
+                        client_type: app.ct,
+                        home_url: app.hu.clone(),
+                        icon: app.ic.clone(),
+                        sort_order: app.so,
+                        enabled: app.en,
+                    },
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn sync_menus(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    apps: &[AppRow],
+    menus: &[MenuRow],
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    let mut app_id_by_code: HashMap<String, i64> = HashMap::new();
+    for app in apps {
+        if let Some(db) = state.apps.get(&app.c) {
+            app_id_by_code.insert(app.c.clone(), db.id);
+        }
+    }
+
+    for menu in menus {
+        let Some(app_id) = app_id_by_code.get(&menu.a).copied() else {
+            continue;
+        };
+        match state.menus.get(&(app_id, menu.t.clone())) {
+            Some(current) => {
+                let mut fields = Vec::new();
+                if current.code != menu.c {
+                    fields.push("code");
+                }
+                if current.name != menu.n {
+                    fields.push("name");
+                }
+                if current.path != menu.p {
+                    fields.push("path");
+                }
+                if current.component != menu.cp {
+                    fields.push("component");
+                }
+                if current.link_type != menu.lt {
+                    fields.push("link_type");
+                }
+                if current.icon != menu.ic {
+                    fields.push("icon");
+                }
+                if current.keep_alive != menu.k {
+                    fields.push("keep_alive");
+                }
+                if current.visible != menu.v {
+                    fields.push("visible");
+                }
+                if current.remark != menu.rm && menu.rm.is_some() {
+                    fields.push("remark");
+                }
+                if current.enabled != menu.en {
+                    fields.push("enabled");
+                }
+                if fields.is_empty() {
+                    continue;
+                }
+                push_change(diff, "菜单", format!("{}/{}", menu.a, menu.t), fields);
+                if apply {
+                    exec(
+                        tx,
+                        "update adm_menu set code=$1, name=$2, path=$3, component=$4, \
+                         link_type=$5, icon=$6, keep_alive=$7, visible=$8, \
+                         remark=coalesce($9, remark), enabled=$10, \
+                         updater_id=0, update_ms=$11 where id=$12",
+                        vec![
+                            menu.c.clone().into(),
+                            menu.n.clone().into(),
+                            menu.p.clone().into(),
+                            menu.cp.clone().into(),
+                            menu.lt.into(),
+                            menu.ic.clone().into(),
+                            menu.k.into(),
+                            menu.v.into(),
+                            menu.rm.clone().into(),
+                            menu.en.into(),
+                            now.into(),
+                            current.id.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                diff.created.push(format!("菜单 {}/{} {}", menu.a, menu.t, menu.n));
+                if apply {
+                    let id = next_id()?;
+                    exec(
+                        tx,
+                        "insert into adm_menu \
+                         (id, app_id, tree_code, code, name, path, component, link_type, icon, \
+                          keep_alive, visible, remark, enabled, creater_id, create_ms, updater_id, update_ms) \
+                         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,0,$14)",
+                        vec![
+                            id.into(),
+                            app_id.into(),
+                            menu.t.clone().into(),
+                            menu.c.clone().into(),
+                            menu.n.clone().into(),
+                            menu.p.clone().into(),
+                            menu.cp.clone().into(),
+                            menu.lt.into(),
+                            menu.ic.clone().into(),
+                            menu.k.into(),
+                            menu.v.into(),
+                            menu.rm.clone().into(),
+                            menu.en.into(),
+                            now.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+        }
+    }
+
+    // 只处理“声明过菜单”的应用；没写菜单文件的应用不碰库里已有菜单
+    let apps_with_menu: HashSet<String> = menus.iter().map(|menu| menu.a.clone()).collect();
+    let declared: HashSet<(i64, String)> = menus
+        .iter()
+        .filter_map(|menu| app_id_by_code.get(&menu.a).map(|id| (*id, menu.t.clone())))
+        .collect();
+    let to_disable: Vec<DbMenu> = state
+        .menus
+        .values()
+        .filter(|menu| {
+            apps_with_menu
+                .iter()
+                .any(|code| app_id_by_code.get(code) == Some(&menu.app_id))
+                && !declared.contains(&(menu.app_id, menu.tree_code.clone()))
+                && menu.enabled
+        })
+        .cloned()
+        .collect();
+    for menu in to_disable {
+        diff.deleted.push(format!("菜单 app={} {} {}", menu.app_id, menu.tree_code, menu.name));
+        if apply {
+            exec(
+                tx,
+                "update adm_menu set enabled=false, updater_id=0, update_ms=$1 where id=$2",
+                vec![now.into(), menu.id.into()],
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn sync_routes(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    datasets: &[Dataset],
+    group_names: &HashMap<String, String>,
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    for dataset in datasets {
+        for route in &dataset.routes {
+            let method = route.m.to_ascii_uppercase();
+            let shape = route_shape(&route.p);
+            let key = (dataset.svc.clone(), method.clone(), shape.clone());
+
+            let perm_id = if route.a == "authz" {
+                let g = route.g.as_deref().unwrap_or_default();
+                let subject = group_names.get(g).cloned().unwrap_or_default();
+                let op = route
+                    .o
+                    .clone()
+                    .unwrap_or_else(|| op_type_for(&method, &route.p).to_string());
+                state
+                    .perms
+                    .get(&(subject, op))
+                    .map(|perm| perm.id)
+            } else {
+                None
+            };
+
+            match state.routes.get(&key) {
+                Some(current) => {
+                    let mut fields = Vec::new();
+                    if current.path_template != route.p {
+                        fields.push("path_template");
+                    }
+                    if current.access_policy != route.a {
+                        fields.push("access_policy");
+                    }
+                    if current.perm_id != perm_id {
+                        fields.push("perm_id");
+                    }
+                    if current.state != "active" {
+                        fields.push("state");
+                    }
+                    if fields.is_empty() {
+                        // 状态已对齐，仍要处理 URN 启停
+                    } else {
+                        push_change(
+                            diff,
+                            "路由",
+                            format!("{} {} {}", dataset.svc, method, route.p),
+                            fields,
+                        );
+                        if apply {
+                            exec(
+                                tx,
+                                "update adm_route_registry set path_template=$1, perm_id=$2, \
+                                 state='active', access_policy=$3, last_seen_ms=$4, \
+                                 updater_id=0, update_ms=$4 where id=$5",
+                                vec![
+                                    route.p.clone().into(),
+                                    perm_id.into(),
+                                    route.a.clone().into(),
+                                    now.into(),
+                                    current.id.into(),
+                                ],
+                            )
+                            .await?;
+                        }
+                    }
+                }
+                None => {
+                    diff.created.push(format!(
+                        "路由 {} {} {} ({})",
+                        dataset.svc, method, route.p, route.a
+                    ));
+                    if apply {
+                        let id = next_id()?;
+                        exec(
+                            tx,
+                            "insert into adm_route_registry \
+                             (id, svc_code, method, route_shape, path_template, perm_id, state, \
+                              access_policy, first_seen_ms, last_seen_ms, creater_id, create_ms, \
+                              updater_id, update_ms) \
+                             values ($1,$2,$3,$4,$5,$6,'active',$7,$8,$8,0,$8,0,$8)",
+                            vec![
+                                id.into(),
+                                dataset.svc.clone().into(),
+                                method.clone().into(),
+                                shape.clone().into(),
+                                route.p.clone().into(),
+                                perm_id.into(),
+                                route.a.clone().into(),
+                                now.into(),
+                            ],
+                        )
+                        .await?;
+                    }
+                }
+            }
+
+            // URN 与权限点映射
+            let urn = format!("{method}:{}", route.p);
+            if route.a == "authz" {
+                match state.urns.get(&urn) {
+                    Some(current) => {
+                        if current.manual_disabled {
+                            diff.notes.push(format!("URN {urn} 人工停用，保持停用"));
+                        } else {
+                            let mut fields = Vec::new();
+                            if current.perm_id != perm_id.unwrap_or_default() {
+                                fields.push("perm_id");
+                            }
+                            if !current.enabled {
+                                fields.push("enabled");
+                            }
+                            if !fields.is_empty() {
+                                push_change(diff, "URN", &urn, fields);
+                                if apply {
+                                    exec(
+                                        tx,
+                                        "update adm_perm_urn set perm_id=$1, enabled=true, \
+                                         updater_id=0, update_ms=$2 where id=$3",
+                                        vec![
+                                            perm_id.unwrap_or_default().into(),
+                                            now.into(),
+                                            current.id.into(),
+                                        ],
+                                    )
+                                    .await?;
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        diff.created.push(format!("URN {urn}"));
+                        if apply {
+                            exec(
+                                tx,
+                                "insert into adm_perm_urn \
+                                 (id, perm_id, urn, enabled, manual_disabled, remark, creater_id, \
+                                  create_ms, updater_id, update_ms) \
+                                 values ($1,$2,$3,true,false,null,0,$4,0,$4)",
+                                vec![
+                                    next_id()?.into(),
+                                    perm_id.unwrap_or_default().into(),
+                                    urn.clone().into(),
+                                    now.into(),
+                                ],
+                            )
+                            .await?;
+                        }
+                    }
+                }
+            } else if let Some(current) = state.urns.get(&urn) {
+                if current.enabled && !current.manual_disabled {
+                    push_change(diff, "URN", &urn, vec!["enabled"]);
+                    if apply {
+                        exec(
+                            tx,
+                            "update adm_perm_urn set enabled=false, updater_id=0, update_ms=$1 \
+                             where id=$2",
+                            vec![now.into(), current.id.into()],
+                        )
+                        .await?;
+                    }
+                } else if current.manual_disabled {
+                    diff.notes.push(format!("URN {urn} 人工停用，保持停用"));
+                }
+            }
+        }
+
+        // 本次数据里消失的路由 → stale，并停用非人工 URN
+        let declared: HashSet<(String, String)> = dataset
+            .routes
+            .iter()
+            .map(|route| (route.m.to_ascii_uppercase(), route_shape(&route.p)))
+            .collect();
+        let stale: Vec<DbRoute> = state
+            .routes
+            .values()
+            .filter(|route| {
+                route.svc_code == dataset.svc
+                    && route.state != "stale"
+                    && !declared.contains(&(route.method.clone(), route.route_shape.clone()))
+            })
+            .cloned()
+            .collect();
+        for route in stale {
+            diff.deleted.push(format!(
+                "路由 {} {} {}",
+                route.svc_code, route.method, route.path_template
+            ));
+            if apply {
+                exec(
+                    tx,
+                    "update adm_route_registry set state='stale', updater_id=0, update_ms=$1 \
+                     where id=$2",
+                    vec![now.into(), route.id.into()],
+                )
+                .await?;
+            }
+            let urn = format!("{}:{}", route.method, route.path_template);
+            if let Some(current) = state.urns.get(&urn) {
+                if current.enabled && !current.manual_disabled {
+                    push_change(diff, "URN", &urn, vec!["enabled"]);
+                    if apply {
+                        exec(
+                            tx,
+                            "update adm_perm_urn set enabled=false, updater_id=0, update_ms=$1 \
+                             where id=$2",
+                            vec![now.into(), current.id.into()],
+                        )
+                        .await?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn sync_whitelist(
+    tx: &DatabaseTransaction,
+    state: &mut DbState,
+    dataset: &Dataset,
+    now: i64,
+    apply: bool,
+    diff: &mut Diff,
+) -> Result<()> {
+    for row in &dataset.whitelist {
+        let method = row.m.to_ascii_uppercase();
+        let key = (dataset.svc.clone(), method.clone(), row.p.clone());
+        match state.whitelist.get(&key) {
+            Some(current) => {
+                if current.manual_disabled {
+                    diff.notes.push(format!(
+                        "白名单 {} {} {} 人工停用，保持停用",
+                        dataset.svc, method, row.p
+                    ));
+                    continue;
+                }
+                let mut fields = Vec::new();
+                if current.reason != row.r {
+                    fields.push("reason");
+                }
+                if current.source != row.s {
+                    fields.push("source");
+                }
+                if current.enabled != row.en {
+                    fields.push("enabled");
+                }
+                if fields.is_empty() {
+                    continue;
+                }
+                push_change(
+                    diff,
+                    "白名单",
+                    format!("{} {} {}", dataset.svc, method, row.p),
+                    fields,
+                );
+                if apply {
+                    exec(
+                        tx,
+                        "update adm_authn_whitelist set reason=$1, source=$2, enabled=$3, \
+                         updated_ms=$4 where id=$5",
+                        vec![
+                            row.r.clone().into(),
+                            row.s.clone().into(),
+                            row.en.into(),
+                            now.into(),
+                            current.id.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            None => {
+                diff.created.push(format!(
+                    "白名单 {} {} {}",
+                    dataset.svc, method, row.p
+                ));
+                if apply {
+                    exec(
+                        tx,
+                        "insert into adm_authn_whitelist \
+                         (id, svc_code, method, url, reason, source, enabled, manual_disabled, \
+                          created_by, created_ms, reviewed_ms, updated_ms) \
+                         values ($1,$2,$3,$4,$5,$6,$7,false,'import',$8,$8,$8)",
+                        vec![
+                            next_id()?.into(),
+                            dataset.svc.clone().into(),
+                            method.clone().into(),
+                            row.p.clone().into(),
+                            row.r.clone().into(),
+                            row.s.clone().into(),
+                            row.en.into(),
+                            now.into(),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+        }
+    }
+
+    let declared: HashSet<(String, String)> = dataset
+        .whitelist
+        .iter()
+        .map(|row| (row.m.to_ascii_uppercase(), row.p.clone()))
+        .collect();
+    let to_disable: Vec<DbWl> = state
+        .whitelist
+        .values()
+        .filter(|row| {
+            row.svc_code == dataset.svc
+                && row.source == "auto"
+                && !row.manual_disabled
+                && row.enabled
+                && !declared.contains(&(row.method.clone(), row.url.clone()))
+        })
+        .cloned()
+        .collect();
+    for row in to_disable {
+        diff.deleted.push(format!("白名单 {} {} {}", row.svc_code, row.method, row.url));
+        if apply {
+            exec(
+                tx,
+                "update adm_authn_whitelist set enabled=false, updated_ms=$1 where id=$2",
+                vec![now.into(), row.id.into()],
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 快照
+// ---------------------------------------------------------------------------
+
+const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapRoute {
+    urn: String,
+    enabled: bool,
+    access_policy: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapWhitelist {
+    method: String,
+    url: String,
+    reason: String,
+    source: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    schema_version: u32,
+    version: u64,
+    generated_at: i64,
+    routes: Vec<SnapRoute>,
+    user_perms: BTreeMap<String, Vec<String>>,
+    authn_whitelist: Vec<SnapWhitelist>,
+    checksum: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotDigest<'a> {
+    schema_version: u32,
+    version: u64,
+    generated_at: i64,
+    routes: &'a [SnapRoute],
+    user_perms: &'a BTreeMap<String, Vec<String>>,
+    authn_whitelist: &'a [SnapWhitelist],
+}
+
+impl Snapshot {
+    fn checksum(&self) -> Result<String> {
+        let digest = SnapshotDigest {
+            schema_version: self.schema_version,
+            version: self.version,
+            generated_at: self.generated_at,
+            routes: &self.routes,
+            user_perms: &self.user_perms,
+            authn_whitelist: &self.authn_whitelist,
+        };
+        let bytes = serde_json::to_vec(&digest)?;
+        Ok(hex(&Sha256::digest(&bytes)))
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+async fn build_snapshot(tx: &DatabaseTransaction, version: u64, now: i64) -> Result<Snapshot> {
+    let mut perms: HashMap<i64, bool> = HashMap::new();
+    for row in query(tx, "select id, enabled from adm_perm").await? {
+        perms.insert(row.try_get("", "id")?, row.try_get("", "enabled")?);
+    }
+
+    let mut enabled_roles: HashSet<i64> = HashSet::new();
+    for row in query(tx, "select id, enabled from adm_role").await? {
+        if row.try_get::<bool>("", "enabled")? {
+            enabled_roles.insert(row.try_get("", "id")?);
+        }
+    }
+
+    let mut role_to_perms: HashMap<i64, HashSet<i64>> = HashMap::new();
+    for row in query(tx, "select role_id, perm_id from adm_role_perm").await? {
+        let role_id: i64 = row.try_get("", "role_id")?;
+        let perm_id: i64 = row.try_get("", "perm_id")?;
+        if !enabled_roles.contains(&role_id) {
+            continue;
+        }
+        if perms.get(&perm_id).copied().unwrap_or(false) {
+            role_to_perms.entry(role_id).or_default().insert(perm_id);
+        }
+    }
+
+    let mut perm_urns: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut urn_enabled: HashMap<String, bool> = HashMap::new();
+    for row in query(tx, "select perm_id, urn, enabled from adm_perm_urn").await? {
+        let perm_id: i64 = row.try_get("", "perm_id")?;
+        let urn: String = row.try_get("", "urn")?;
+        let enabled: bool = row.try_get("", "enabled")?;
+        urn_enabled.insert(urn.clone(), enabled);
+        if enabled {
+            perm_urns.entry(perm_id).or_default().push(urn);
+        }
+    }
+
+    let mut user_urns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for row in query(tx, "select role_id, user_id from adm_role_user").await? {
+        let role_id: i64 = row.try_get("", "role_id")?;
+        let user_id: i64 = row.try_get("", "user_id")?;
+        if !enabled_roles.contains(&role_id) {
+            continue;
+        }
+        let Some(perms) = role_to_perms.get(&role_id) else {
+            continue;
+        };
+        let entry = user_urns.entry(user_id.to_string()).or_default();
+        for perm_id in perms {
+            if let Some(urns) = perm_urns.get(perm_id) {
+                entry.extend(urns.iter().cloned());
+            }
+        }
+    }
+    let user_perms: BTreeMap<String, Vec<String>> = user_urns
+        .into_iter()
+        .map(|(user, urns)| (user, urns.into_iter().collect()))
+        .collect();
+
+    let mut routes: Vec<SnapRoute> = Vec::new();
+    for row in query(
+        tx,
+        "select method, path_template, perm_id, state, access_policy from adm_route_registry",
+    )
+    .await?
+    {
+        let state: String = row.try_get("", "state")?;
+        if state == "stale" {
+            continue;
+        }
+        let method: String = row.try_get("", "method")?;
+        let path_template: String = row.try_get("", "path_template")?;
+        let perm_id: Option<i64> = row.try_get("", "perm_id")?;
+        let policy: String = row.try_get("", "access_policy")?;
+        let urn = format!("{method}:{path_template}");
+        let enabled = if policy == "authz" {
+            let perm_ok = perm_id
+                .and_then(|id| perms.get(&id))
+                .copied()
+                .unwrap_or(false);
+            perm_ok && urn_enabled.get(&urn).copied().unwrap_or(false)
+        } else {
+            true
+        };
+        routes.push(SnapRoute {
+            urn,
+            enabled,
+            access_policy: policy,
+        });
+    }
+    routes.sort_by(|a, b| a.urn.cmp(&b.urn));
+
+    let mut authn_whitelist: Vec<SnapWhitelist> = Vec::new();
+    for row in query(
+        tx,
+        "select method, url, reason, source from adm_authn_whitelist where enabled = true",
+    )
+    .await?
+    {
+        authn_whitelist.push(SnapWhitelist {
+            method: row.try_get("", "method")?,
+            url: row.try_get("", "url")?,
+            reason: row.try_get("", "reason")?,
+            source: row.try_get("", "source")?,
+        });
+    }
+    authn_whitelist.sort_by(|a, b| {
+        (a.method.as_str(), a.url.as_str()).cmp(&(b.method.as_str(), b.url.as_str()))
+    });
+
+    let mut snapshot = Snapshot {
+        schema_version: SNAPSHOT_SCHEMA_VERSION,
+        version,
+        generated_at: now,
+        routes,
+        user_perms,
+        authn_whitelist,
+        checksum: String::new(),
+    };
+    snapshot.checksum = snapshot.checksum()?;
+    Ok(snapshot)
+}
+
+async fn publish_snapshot(snapshot: Snapshot, prefix: &str, ttl: u64) -> Result<()> {
+    let prefix = prefix.trim().trim_end_matches(':');
+    let prefix = if prefix.is_empty() { "adm:authz" } else { prefix };
+    let mut conn = robotech::redis::get_redis_conn()
+        .map_err(|error| anyhow!("获取 Redis 连接失败：{error}"))?;
+    let version: u64 = redis::cmd("INCR")
+        .arg(format!("{prefix}:current"))
+        .query_async(&mut conn)
+        .await?;
+    let mut snapshot = snapshot;
+    snapshot.version = version;
+    snapshot.checksum = snapshot.checksum()?;
+    let json = serde_json::to_string(&snapshot)?;
+    let _: () = redis::cmd("SET")
+        .arg(format!("{prefix}:snapshot:{version}"))
+        .arg(json)
+        .arg("EX")
+        .arg(ttl)
+        .query_async(&mut conn)
+        .await?;
+    let _: i64 = redis::cmd("PUBLISH")
+        .arg(format!("{prefix}:changed"))
+        .arg(version)
+        .query_async(&mut conn)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 主流程
+// ---------------------------------------------------------------------------
+
+fn print_diff(diff: &Diff, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(diff)?);
+        return Ok(());
+    }
+    println!("=== perm-sync 差异 ===");
+    println!("新增 {} 条", diff.created.len());
+    for item in &diff.created {
+        println!("  + {item}");
+    }
+    println!("修改 {} 条", diff.modified.len());
+    for item in &diff.modified {
+        println!("  ~ {} [{}]", item.key, item.fields.join(", "));
+    }
+    println!("删除（停用）{} 条", diff.deleted.len());
+    for item in &diff.deleted {
+        println!("  - {item}");
+    }
+    println!("冲突 {} 条", diff.conflicts.len());
+    for item in &diff.conflicts {
+        println!("  ! {item}");
+    }
+    println!("代码有但数据未声明 {} 条", diff.code_only.len());
+    for item in &diff.code_only {
+        println!("  ? {item}");
+    }
+    if !diff.notes.is_empty() {
+        println!("说明 {} 条", diff.notes.len());
+        for item in &diff.notes {
+            println!("  · {item}");
+        }
+    }
+    Ok(())
+}
+
+async fn run_sync(
+    tx: &DatabaseTransaction,
+    datasets: &[Dataset],
+    group_names: &HashMap<String, String>,
+    now: i64,
+    apply: bool,
+) -> Result<Diff> {
+    let mut diff = Diff::default();
+    let mut state = load_state(tx).await?;
+
+    let all_groups: Vec<GroupRow> = datasets
+        .iter()
+        .flat_map(|dataset| dataset.groups.clone())
+        .collect();
+    let all_perms: Vec<PermRow> = datasets
+        .iter()
+        .flat_map(|dataset| dataset.perms.clone())
+        .collect();
+
+    sync_groups(tx, &mut state, &all_groups, now, apply, &mut diff).await?;
+    sync_perms(tx, &mut state, &all_groups, &all_perms, now, apply, &mut diff).await?;
+    // 先重指权限点，再停用历史操作叶子（与 20261206090000 迁移的顺序一致）
+    disable_undeclared_groups(tx, &state, &all_groups, now, apply, &mut diff).await?;
+    for dataset in datasets {
+        sync_apps(tx, &mut state, &dataset.apps, now, apply, &mut diff).await?;
+        sync_menus(
+            tx,
+            &mut state,
+            &dataset.apps,
+            &dataset.menus,
+            now,
+            apply,
+            &mut diff,
+        )
+        .await?;
+    }
+    sync_routes(
+        tx,
+        &mut state,
+        datasets,
+        group_names,
+        now,
+        apply,
+        &mut diff,
+    )
+    .await?;
+    for dataset in datasets {
+        sync_whitelist(tx, &mut state, dataset, now, apply, &mut diff).await?;
+    }
+    Ok(diff)
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+
+    if args.apply && !args.yes {
+        bail!("--apply 必须同时给出 --yes，避免误写线上库");
+    }
+
+    let datasets = load_dirs(&args.data_dirs)?;
+    let mut diff = Diff::default();
+
+    let errors = validate(&datasets);
+    diff.conflicts.extend(errors);
+
+    let group_names = group_name_map(&datasets);
+    let code = code_routes(&datasets, &args.code_routes)?;
+    diff_code_routes(&datasets, &code, &mut diff);
+
+    // 初始化配置 / ID / 数据库 / Redis
+    let settings = config::Config::builder()
+        .add_source(File::from(PathBuf::from(&args.config)))
+        .build()
+        .with_context(|| format!("加载配置 {} 失败", args.config))?;
+    let mut app_config: AppConfig = settings
+        .try_deserialize()
+        .with_context(|| format!("配置 {} 反序列化失败", args.config))?;
+    // 写入脚本固定用 0 号 node，避免触发注册中心自动分配
+    app_config.id_worker.node = Some(0);
+    setup_app_config(app_config.clone(), &None);
+    robotech::app::setup_id_worker(app_config.id_worker.clone(), &None)
+        .await
+        .map_err(|error| anyhow!("初始化 ID 生成器失败：{error:?}"))?;
+    robotech::db::setup_db_conn(app_config.db.clone(), &None)
+        .await
+        .map_err(|error| anyhow!("连接数据库失败：{error:?}"))?;
+    if !args.skip_snapshot {
+        robotech::redis::setup_redis_conn(app_config.redis.clone(), &None)
+            .await
+            .map_err(|error| anyhow!("连接 Redis 失败：{error:?}"))?;
+    }
+
+    let db = robotech::db::get_db_conn().map_err(|error| anyhow!("获取数据库连接失败：{error:?}"))?;
+    let now = wheel_rs::time_utils::now_ms() as i64;
+
+    // dry-run 差异
+    let dry = {
+        let tx = db.begin().await?;
+        let result = run_sync(&tx, &datasets, &group_names, now, false).await;
+        tx.rollback().await.ok();
+        result?
+    };
+    diff.created = dry.created;
+    diff.modified = dry.modified;
+    diff.deleted = dry.deleted;
+    diff.notes = dry.notes;
+    // 校验/代码差异保留上面的结果，再叠加同步阶段发现的冲突
+    diff.conflicts.extend(dry.conflicts);
+
+    print_diff(&diff, args.json)?;
+
+    if diff.is_blocked() {
+        if args.apply {
+            bail!("存在冲突或代码有但数据未声明，拒绝写库");
+        }
+        eprintln!("dry-run 发现阻塞项；修复后才允许 --apply");
+    }
+
+    if args.apply {
+        let tx = db.begin().await?;
+        let applied = run_sync(&tx, &datasets, &group_names, now, true).await?;
+        tx.commit().await?;
+        println!(
+            "已写入：新增 {} / 修改 {} / 删除 {}",
+            applied.created.len(),
+            applied.modified.len(),
+            applied.deleted.len()
+        );
+    }
+
+    // 快照
+    if args.snapshot_out.is_some() || !args.skip_snapshot {
+        let tx = db.begin().await?;
+        let snapshot = build_snapshot(&tx, 0, now).await?;
+        tx.rollback().await.ok();
+        if let Some(path) = &args.snapshot_out {
+            std::fs::write(path, serde_json::to_string_pretty(&snapshot)?)
+                .with_context(|| format!("写出快照 {path} 失败"))?;
+            println!("快照已写出：{path}（checksum={}）", snapshot.checksum);
+        }
+        if !args.skip_snapshot {
+            let prefix = app_config.auth.authz_key_prefix.clone();
+            let ttl = app_config.auth.authz_snapshot_ttl_secs.max(1);
+            publish_snapshot(snapshot, &prefix, ttl).await?;
+            println!("已刷新 Redis 权限快照");
+        }
+    }
+
+    Ok(())
+}

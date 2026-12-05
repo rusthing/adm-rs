@@ -1,0 +1,25 @@
+{"a":"adm","t":"001","c":"overview","n":"概览","p":"/overview","cp":null,"lt":1,"ic":"layout-dashboard","v":true,"k":false,"en":true,"rm":"概览目录"}
+{"a":"adm","t":"001001","c":"dashboard","n":"工作台","p":"/dashboard","cp":"dashboard","lt":1,"ic":"gauge","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"002","c":"org-person","n":"组织与人员","p":"/org-person","cp":null,"lt":1,"ic":"building-2","v":true,"k":false,"en":true,"rm":"组织 / 人员 / 用户等身份主体"}
+{"a":"adm","t":"002001","c":"orgs","n":"组织管理","p":"/orgs","cp":"orgs","lt":1,"ic":"network","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"002002","c":"persons","n":"人员管理","p":"/persons","cp":"persons","lt":1,"ic":"profile","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"002003","c":"users","n":"用户管理","p":"/users","cp":"users","lt":1,"ic":"users","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"003","c":"access","n":"角色与授权","p":"/access","cp":null,"lt":1,"ic":"shield","v":true,"k":false,"en":true,"rm":"角色分组 / 角色与授权关系"}
+{"a":"adm","t":"003001","c":"role-groups","n":"角色分组","p":"/role-groups","cp":"role-groups","lt":1,"ic":"folder-tree","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"003002","c":"roles","n":"角色管理","p":"/roles","cp":"roles","lt":1,"ic":"user-cog","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"004","c":"audit","n":"审计日志","p":"/audit","cp":null,"lt":1,"ic":"file-text","v":true,"k":false,"en":true,"rm":"审计日志目录"}
+{"a":"adm","t":"004001","c":"login-logs","n":"登录日志","p":"/login-logs","cp":"login-logs","lt":1,"ic":"log-in","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"004002","c":"op-logs","n":"操作日志","p":"/op-logs","cp":"op-logs","lt":1,"ic":"scroll-text","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"004003","c":"lock-logs","n":"锁定日志","p":"/lock-logs","cp":"lock-logs","lt":1,"ic":"lock","v":true,"k":false,"en":true,"rm":"账号锁定 / 解锁记录只读"}
+{"a":"adm","t":"005","c":"settings","n":"系统配置","p":"/settings","cp":null,"lt":1,"ic":"settings","v":true,"k":false,"en":true,"rm":"领域 / 应用 / 权限与菜单 / 首页配置入口"}
+{"a":"adm","t":"005001","c":"realms","n":"领域管理","p":"/realms","cp":"realms","lt":1,"ic":"globe","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"005002","c":"apps","n":"应用管理","p":"/apps","cp":"apps","lt":1,"ic":"app-window","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"005003","c":"dashboard-config","n":"首页配置","p":"/dashboard-config","cp":"dashboard-config","lt":1,"ic":"layout-template","v":true,"k":false,"en":true,"rm":"按角色配置首页 widget 列表"}
+{"a":"adm","t":"005006","c":"permission-groups","n":"权限分组","p":"/permission-groups","cp":"permission-groups","lt":1,"ic":"layers","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"005007","c":"permissions","n":"权限管理","p":"/permissions","cp":"permissions","lt":1,"ic":"key-round","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"005008","c":"menus","n":"菜单管理","p":"/menus","cp":"menus","lt":1,"ic":"menu","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"006","c":"basic-dict","n":"基础字典","p":"/basic-dict","cp":null,"lt":1,"ic":"book-open","v":true,"k":false,"en":true,"rm":"组织类型 / 人员类型 / 人员编码类型 / 人员标签类型等基础字典"}
+{"a":"adm","t":"006001","c":"org-types","n":"组织类型","p":"/org-types","cp":"org-types","lt":1,"ic":"hierarchy","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"006002","c":"person-types","n":"人员类型","p":"/person-types","cp":"person-types","lt":1,"ic":"profile","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"006003","c":"person-code-types","n":"人员编码类型","p":"/person-code-types","cp":"person-code-types","lt":1,"ic":"id-card","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"006004","c":"person-tag-types","n":"人员标签类型","p":"/person-tag-types","cp":"person-tag-types","lt":1,"ic":"tags","v":true,"k":false,"en":true,"rm":null}
