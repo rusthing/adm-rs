@@ -1310,7 +1310,7 @@ mod tests {
         for raw in [
             "平台管理//widget 数据",
             "平台管理/系统配置/ widget 数据",
-            "平台管理/系统配置/widget 数据 ",
+            "平台管理/系统配置 /widget 数据",
             "平台管理/系统配置/\u{7}widget 数据",
         ] {
             assert!(parse_group_path(raw).is_err(), "非法路径必须拒绝：{raw:?}");
