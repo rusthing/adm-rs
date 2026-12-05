@@ -1,5 +1,4 @@
-{"a":"adm","t":"001","c":"overview","n":"概览","p":"/overview","cp":null,"lt":1,"ic":"layout-dashboard","v":true,"k":false,"en":true,"rm":"概览目录"}
-{"a":"adm","t":"001001","c":"dashboard","n":"工作台","p":"/dashboard","cp":"dashboard","lt":1,"ic":"gauge","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"001","c":"dashboard","n":"工作台","p":"/dashboard","cp":"dashboard","lt":1,"ic":"gauge","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"002","c":"org-person","n":"组织与人员","p":"/org-person","cp":null,"lt":1,"ic":"building-2","v":true,"k":false,"en":true,"rm":"组织 / 人员 / 用户等身份主体"}
 {"a":"adm","t":"002001","c":"orgs","n":"组织管理","p":"/orgs","cp":"orgs","lt":1,"ic":"network","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"002002","c":"persons","n":"人员管理","p":"/persons","cp":"persons","lt":1,"ic":"profile","v":true,"k":false,"en":true,"rm":null}

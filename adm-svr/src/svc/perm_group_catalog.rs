@@ -1,26 +1,26 @@
 //! # 权限分组目录（代码定义）
 //!
-//! 权限分组不再由上报时的自由文本决定，也不再回落模块路径技术名。目录里
-//! **只登记**两类分组：
+//! 权限分组的唯一数据源是各仓 `data/group.jsonl`，由 `perm-sync` 写入；
+//! 本目录只作为历史种子/路径解析的代码事实，供校验和迁移覆盖测试使用。
 //!
-//! * 历史种子分组（`adm_perm_group` 迁移里已有的 158 条），保持原 `id` /
-//!   `tree_code` / 名称不变，保证角色、权限点、菜单、前端按 id 的引用不失效；
-//! * 外部服务路由分组（`平台管理/外部服务路由/...`），由声明文件导入时创建。
+//! 目录里登记三类分组：
 //!
-//! 声明文件的 `group` 必须是目录里的路径；不再从 `module_path!()` 推导。
-//! 查不到 → 整份导入拒绝，不会创建目录之外的分组。
+//! * 历史种子分组（`adm_perm_group` 迁移里已有的行），保持原 `id` /
+//!   `tree_code` / 名称不变；
+//! * 历史外部服务分组（`001007 ...`），保留用于历史迁移覆盖核对；
+//! * 当前应用树（`002 计划任务 → 002001 任务调度 → 002001001/002/003`）。
 //!
 //! ## 层级
 //!
-//! 与历史种子保持一致的「根 → 领域 → 主体 → 操作」四层：
+//! 现行规则是「应用根 → 领域 → 主体」三层，主体为 9 位：
 //!
 //! ```text
-//! 平台管理/外部服务路由/任务计划/查询
-//! └─根──┘└──领域───┘└主体─┘└操作┘
+//! 计划任务/任务调度/任务计划
+//! └─根──┘└──领域──┘└主体─┘
 //! ```
 //!
-//! 上报方声明的是「主体」路径（例如 `外部服务路由/任务计划`），adm 按
-//! `op_type` 追加对应的四级操作分组后落库。
+//! `resolve_leaf` 只接受带应用根的完整主体路径；无根路径直接返回 `None`，
+//! 不再默认挂到 `001 平台管理` 下。
 
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseTransaction, EntityTrait, QueryFilter,
@@ -217,7 +217,7 @@ const LEGACY_GROUPS: &str = "\
 /// `20261204120000_add-external-route-perm-groups.sql` 写入种子；这里的定义
 /// 供运行时补缺与路径解析使用，两处必须保持一致。
 const EXTERNAL_GROUPS: &[(i64, &str, &str, &str)] = &[
-    (4001, "001007", "外部服务路由", "外部服务（adm 认证 / jobx 任务调度）"),
+    (4001, "001007", "外部服务路由", "历史外部服务分组，仅保留迁移覆盖"),
     (4002, "001007001", "认证", "adm_svr：登录、登出、口令与身份自助接口"),
     (4011, "001007001001", "新增", ""),
     (4014, "001007001004", "查询", ""),
@@ -239,6 +239,18 @@ const EXTERNAL_GROUPS: &[(i64, &str, &str, &str)] = &[
     (4043, "001007004003", "删除", ""),
     (4044, "001007004004", "查询", ""),
     (4045, "001007004005", "同步", ""),
+];
+
+/// 当前应用树：`id|tree_code|name|remark`。
+///
+/// 只登记到 9 位主体，不再有第四级操作分组；权限点直接挂在主体上。
+/// id 使用 41xx 保留段，避开历史种子与历史外部服务分组。
+const APP_GROUPS: &[(i64, &str, &str, &str)] = &[
+    (4101, "002", "计划任务", "jobx 应用根"),
+    (4102, "002001", "任务调度", "jobx 领域"),
+    (4103, "002001001", "任务计划", "jobx_svr：任务定义、手动触发与总览"),
+    (4104, "002001002", "任务记录", "jobx_svr：执行记录与 worker 领取"),
+    (4105, "002001003", "任务分组", "jobx_svr：任务分组树"),
 ];
 
 /// 模块路径 → 默认分组（主体路径）。
@@ -277,13 +289,15 @@ impl Catalog {
                 }
             })
             .collect();
-        groups.extend(EXTERNAL_GROUPS.iter().map(|(id, code, name, remark)| PermGroupDef {
-            id: *id,
-            tree_code: (*code).to_string(),
-            name: (*name).to_string(),
-            remark: (*remark).to_string(),
-            path: String::new(),
-        }));
+        for (id, code, name, remark) in EXTERNAL_GROUPS.iter().chain(APP_GROUPS.iter()) {
+            groups.push(PermGroupDef {
+                id: *id,
+                tree_code: (*code).to_string(),
+                name: (*name).to_string(),
+                remark: (*remark).to_string(),
+                path: String::new(),
+            });
+        }
 
         let by_code: HashMap<String, usize> = groups
             .iter()
@@ -343,38 +357,26 @@ pub fn op_group_name(op_type: &str) -> Option<&'static str> {
     })
 }
 
-/// 把上报的分组路径解析成目录里的**叶子**（四级操作分组）。
+/// 把完整分组路径解析成目录里的**主体**（9 位三级分组）。
 ///
-/// 接受带或不带根名称（`平台管理`）的路径；主体路径会自动追加
-/// `op_type` 对应的四级分组。找不到或目标不是四级分组一律返回 `None`，
-/// 由调用方整份拒绝上报。
-pub fn resolve_leaf(group: &[String], op_type: &str) -> Option<&'static PermGroupDef> {
+/// 路径必须带应用根（`平台管理/...` 或 `计划任务/...`）；无根路径直接返回
+/// `None`，不再默认挂到 `001 平台管理` 下。目标必须是 9 位主体，四级操作
+/// 分组已废弃，传入也会返回 `None`。
+pub fn resolve_leaf(group: &[String], _op_type: &str) -> Option<&'static PermGroupDef> {
     let catalog = catalog();
-    let root_name = catalog
+    let first = group.first()?.as_str();
+    let is_root = catalog
         .groups
         .iter()
-        .find(|item| item.tree_code == "001")?
-        .name
-        .as_str();
-    let mut segments: Vec<&str> = group.iter().map(String::as_str).collect();
-    if segments.first().copied() != Some(root_name) {
-        segments.insert(0, root_name);
+        .any(|item| item.tree_code.len() == 3 && item.name == first);
+    if !is_root {
+        return None;
     }
-    let mut path = segments.join("/");
-    if let Some(index) = catalog.by_path.get(&path) {
-        let def = &catalog.groups[*index];
-        if def.tree_code.len() == 12 {
-            return Some(def);
-        }
-    }
-    let op_name = op_group_name(op_type)?;
-    path.push('/');
-    path.push_str(op_name);
     catalog
         .by_path
-        .get(&path)
+        .get(&group.join("/"))
         .map(|index| &catalog.groups[*index])
-        .filter(|def| def.tree_code.len() == 12)
+        .filter(|def| def.tree_code.len() == 9)
 }
 
 /// 返回从根到目标分组的完整链路（含自身），按层级升序。
@@ -497,19 +499,37 @@ mod tests {
     }
 
     #[test]
-    fn 主体路径按操作类型解析到四级叶子() {
-        let group = vec!["外部服务路由".to_string(), "任务计划".to_string()];
-        let leaf = resolve_leaf(&group, "query").expect("任务计划查询分组应存在");
-        assert_eq!(leaf.path, "平台管理/外部服务路由/任务计划/查询");
-
+    fn 完整主体路径解析到三级主体_无根路径拒绝() {
         let full = vec![
+            "计划任务".to_string(),
+            "任务调度".to_string(),
+            "任务计划".to_string(),
+        ];
+        let subject = resolve_leaf(&full, "query").expect("jobx 任务计划主体应存在");
+        assert_eq!(subject.tree_code, "002001001");
+        assert_eq!(subject.name, "任务计划");
+
+        // 无根路径不再默认挂到 `001`，必须报错。
+        assert!(resolve_leaf(
+            &["任务调度".to_string(), "任务计划".to_string()],
+            "query"
+        )
+        .is_none());
+        // 历史 `001007` 主体仍可解析，但只到 9 位主体。
+        let legacy = vec![
             "平台管理".to_string(),
             "外部服务路由".to_string(),
-            "认证".to_string(),
+            "任务计划".to_string(),
         ];
-        assert_eq!(resolve_leaf(&full, "add").unwrap().name, "新增");
-        assert!(resolve_leaf(&full, "sync").is_none(), "认证没有同步分组");
-        assert!(resolve_leaf(&["外部服务路由".to_string(), "不存在".to_string()], "query").is_none());
+        assert_eq!(resolve_leaf(&legacy, "query").unwrap().tree_code, "001007002");
+        // 四级操作分组已废弃。
+        let four = vec![
+            "平台管理".to_string(),
+            "外部服务路由".to_string(),
+            "任务计划".to_string(),
+            "查询".to_string(),
+        ];
+        assert!(resolve_leaf(&four, "query").is_none());
     }
 
     #[test]

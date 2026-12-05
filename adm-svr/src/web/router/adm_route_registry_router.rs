@@ -1,9 +1,9 @@
-// # 路由访问策略导入 / 白名单 / 对账路由
+// # 路由注册对账 / 白名单路由
 //
-// 内网管理面入口，不挂 `require_auth`；访问策略与白名单由声明文件导入，
-// 服务不再自报。网关快照走 Redis，不经过这些接口。
+// 内网管理面入口，不挂 `require_auth`。权限数据只从各仓 `data/` 经
+// `perm-sync` 写入，这里不再提供声明文件导入。网关快照走 Redis，不经过这些接口。
 use crate::web::ctrl::adm_route_registry_ctrl::{
-    disable_authn_whitelist, enable_authn_whitelist, import, inspect, list_authn_whitelist,
+    disable_authn_whitelist, enable_authn_whitelist, inspect, list_authn_whitelist,
 };
 use axum::{
     Router,
@@ -17,7 +17,6 @@ static BUILD_ROUTER_FN: fn() -> Router = build_router;
 
 const _: () = {
     const SPECS: &[robotech::web::RouteSpec] = &[
-        robotech::web::RouteSpec { method: "POST", template: "/adm/route-registry/import" },
         robotech::web::RouteSpec { method: "GET", template: "/adm/route-registry/inspect" },
         robotech::web::RouteSpec { method: "GET", template: "/adm/route-registry/authn-whitelist" },
         robotech::web::RouteSpec { method: "POST", template: "/adm/route-registry/authn-whitelist/disable" },
@@ -29,7 +28,6 @@ const _: () = {
 
 fn build_router() -> Router {
     Router::new()
-        .route("/adm/route-registry/import", post(import))
         .route("/adm/route-registry/inspect", get(inspect))
         .route(
             "/adm/route-registry/authn-whitelist",

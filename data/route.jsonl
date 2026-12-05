@@ -629,7 +629,6 @@
 {"m":"POST","p":"/adm/role/upsert","a":"authz","g":"001003002"}
 {"m":"POST","p":"/adm/route-registry/authn-whitelist/disable","a":"authn"}
 {"m":"POST","p":"/adm/route-registry/authn-whitelist/enable","a":"authn"}
-{"m":"POST","p":"/adm/route-registry/import","a":"authn"}
 {"m":"POST","p":"/adm/user","a":"authz","g":"001002003"}
 {"m":"POST","p":"/adm/user/save","a":"authz","g":"001002003"}
 {"m":"POST","p":"/adm/user/sync","a":"authz","g":"001002003"}

@@ -99,12 +99,6 @@ pub struct AuthConfig {
     /// 权限快照版本键 TTL（秒），默认 7 天；用于限制历史快照占用的内存。
     #[serde(default = "authz_snapshot_ttl_secs_default")]
     pub authz_snapshot_ttl_secs: u64,
-    /// 路由访问策略声明目录；启动时若配置则导入其中全部 `*.yaml`。
-    ///
-    /// 目录里每个服务一份文件（`adm-svr.yaml`、`jobx-svr.yaml` ...），
-    /// 格式见 `doc/路由访问策略声明.md`。未配置时只能通过管理面手动导入。
-    #[serde(default)]
-    pub route_policy_dir: Option<String>,
 }
 
 /// # 接口级授权模式
@@ -151,7 +145,6 @@ impl Default for AuthConfig {
             authz: AuthzMode::Off,
             authz_key_prefix: authz_key_prefix_default(),
             authz_snapshot_ttl_secs: authz_snapshot_ttl_secs_default(),
-            route_policy_dir: None,
         }
     }
 }

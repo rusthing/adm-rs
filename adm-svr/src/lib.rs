@@ -4,9 +4,6 @@ pub mod svc;
 pub mod utils;
 pub mod web;
 
-#[cfg(test)]
-mod route_policy_declaration_tests;
-
 /// # 带鉴权的 CRUD 路由
 ///
 /// `robotech` 的 `#[router(crud)]` 不支持挂 `.layer(...)`，而 adm 的业务接口

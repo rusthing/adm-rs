@@ -1,6 +1,8 @@
 # 权限数据规范（adm-rs / jobx）
 
 本目录是权限相关数据的唯一维护入口。程序读它、AI 写它。改完用 `perm-sync` 校验并同步到库。
+
+**唯一写入链路**：权限数据只从本目录（以及 jobx 的 `data/`）经 `perm-sync` 写入。服务启动不读 `config/route-policies`、不导入、不写权限表；`config/route-policies` 已删除，旧 `[auth] route-policy-dir` 配置已废弃。
 **不要缩进、不要注释、不要空行、不要重复键**；一行一条 JSON，键名固定用下面的短键。
 
 ## 1. 目录与归属
@@ -194,3 +196,7 @@ dry-run 输出五类：`新增` / `修改` / `删除` / `冲突` / `代码有但
 3. `perm-sync` dry-run，确认只有预期差异；
 4. `--apply` 写入并刷新快照；
 5. 核对权限列表中文名、分组树约 39 个节点、jobx 应用有菜单、快照 checksum 更新、鉴权结果与迁移前一致、audit 403 仍为 0。
+
+### 残留配置清理
+
+若线上 adm 配置仍残留 `[auth] route-policy-dir`：删除该键并重启 adm；同时移除容器/主机上挂载的 `config/route-policies` 目录。残留键不会导致启动失败，但已无任何作用，属于废弃配置。

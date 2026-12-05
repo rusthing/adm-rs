@@ -572,7 +572,6 @@ fn every_route_has_exact_permission_point() {
         ("POST", "/adm/auth/verify-password"),
         ("GET", "/adm/route-registry/inspect"),
         ("GET", "/adm/route-registry/authn-whitelist"),
-        ("POST", "/adm/route-registry/import"),
         ("POST", "/adm/route-registry/authn-whitelist/disable"),
         ("POST", "/adm/route-registry/authn-whitelist/enable"),
     ]
