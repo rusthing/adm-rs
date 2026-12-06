@@ -105,6 +105,22 @@ export function MenusPage() {
       },
     },
     {
+      key: "refMenuId",
+      label: "来源",
+      className: "whitespace-nowrap",
+      render: (row) =>
+        row.refMenuId ? (
+          <span
+            className="inline-flex"
+            title="引用行：路径 / 页面 / 类型 / 图标跟随来源菜单（快照），名称与层级由本应用决定"
+          >
+            <Badge tone="violet">引用</Badge>
+          </span>
+        ) : (
+          <span className="text-ink-soft/50">—</span>
+        ),
+    },
+    {
       key: "visible",
       label: "显示",
       className: "whitespace-nowrap",

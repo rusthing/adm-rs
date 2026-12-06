@@ -138,6 +138,13 @@ export interface AdmMenuVo extends AuditFields {
   visible: boolean;
   remark?: string;
   enabled: boolean;
+  /** 引用来源菜单 ID：非空表示这一行是聚合应用摘来的引用行 */
+  refMenuId?: string;
+  /** 引用来源应用 ID / 编码 / 入口前缀 / 菜单编码；非引用行为空 */
+  refAppId?: string;
+  refAppCode?: string;
+  refAppHomeUrl?: string;
+  refMenuCode?: string;
 }
 
 export interface AdmPermUrnItem {
@@ -243,6 +250,8 @@ export interface AdmAppVo extends AuditFields {
   name: string;
   /** 端类型：1-web、2-移动端、3-平板端、4-桌面客户端（`adm-api/src/dic/client_type.rs`） */
   clientType: number;
+  /** 应用类型：1 独立应用（菜单即路由表）/ 2 聚合应用（菜单由引用行拼装） */
+  kind: number;
   /** 入口地址；内置面板为 null，由前端按 code 匹配渲染器 */
   homeUrl?: string;
   /** 图标地址；为空时桌面用名称首字兜底 */

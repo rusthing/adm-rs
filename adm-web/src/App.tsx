@@ -11,6 +11,7 @@ import { PAGE_COMPONENTS, PAGE_PERMS, isRegisteredComponent } from "@/pages/regi
 import { Badge, Button, EmptyState, PageHeader, Panel, Spinner } from "@/components/ui/primitives";
 import type { AdmMenuVo } from "@/lib/types";
 import { useAppOptions } from "@/lib/queries";
+import { isCrossShell } from "@/lib/shell";
 import { Puzzle } from "lucide-react";
 
 /**
@@ -136,6 +137,9 @@ export function AppRoutes() {
     );
     for (const menu of sorted) {
       if (!menu.component || menu.linkType !== 1 || menu.enabled === false) continue;
+      // 跨壳引用行由侧栏直接拼地址跳过去，不注册本壳路由：注册出来只是一条必然
+      // 渲染成占位页的路由，还会把 defaultPath 抢走。
+      if (isCrossShell(menu)) continue;
       const path = menu.path.startsWith("/") ? menu.path.slice(1) : menu.path;
       if (!path || seen.has(path)) continue;
       seen.add(path);

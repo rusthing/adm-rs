@@ -6,6 +6,7 @@ import { buildNavSections, findNavTrail, groupNodeIds, sectionNodes } from "@/co
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import type { NavNode, NavSection } from "@/components/layout/nav";
 import { useAppOptions } from "@/lib/queries";
+import { shellKind } from "@/lib/shell";
 import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
@@ -239,10 +240,10 @@ function NavTree({
                  * 名称部分跳页面，右侧箭头只负责折叠 / 展开。
                  */}
                 {node.navigable ? (
-                  node.external ? (
+                  node.external || node.crossShell ? (
                     <a
-                      href={node.path}
-                      target="_blank"
+                      href={node.jumpUrl ?? node.path}
+                      target={node.crossShell ? crossShellTarget() : "_blank"}
                       rel="noreferrer"
                       onClick={onNavigate}
                       className={groupClass}
@@ -315,7 +316,13 @@ function NavTree({
           <>
             <Icon size={15} className={active ? "text-accent" : "text-muted"} />
             <span className={cn("truncate", collapsed && "lg:hidden")}>{node.label}</span>
-            {node.external && <ExternalLink size={12} className={cn("text-muted", collapsed && "lg:hidden")} />}
+            {(node.external || node.crossShell) && (
+              <ExternalLink
+                size={12}
+                className={cn("text-muted", collapsed && "lg:hidden")}
+                aria-label={node.crossShell ? "另一个应用" : "外部链接"}
+              />
+            )}
             {active && <span className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-accent", collapsed && "lg:hidden")} />}
             {active && collapsed && (
               <span className="absolute left-0 top-1/2 hidden h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent lg:block" />
@@ -331,11 +338,11 @@ function NavTree({
               onBlur: hideTooltip,
             }
           : {};
-        return node.external ? (
+        return node.external || node.crossShell ? (
           <a
             key={node.id}
-            href={node.path}
-            target="_blank"
+            href={node.jumpUrl ?? node.path}
+            target={node.crossShell ? crossShellTarget() : "_blank"}
             rel="noreferrer"
             onClick={onNavigate}
             className={className}
@@ -359,6 +366,14 @@ function NavTree({
       })}
     </div>
   );
+}
+
+/**
+ * 跨壳引用的 `target`：联邦窗口必须新开（窗口内没有对方路由），
+ * 独立站用同标签整页换过去——中键 / ⌘ 点击仍能自己新开。
+ */
+function crossShellTarget(): string | undefined {
+  return shellKind() === "federation" ? "_blank" : undefined;
 }
 
 export function AppShell() {

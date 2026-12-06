@@ -74,6 +74,10 @@ fn d_link_type() -> i16 {
 fn d_sort() -> i32 {
     100
 }
+/// 应用类型默认值：1 独立应用。聚合应用（2）必须在数据文件里显式声明。
+fn d_kind() -> i16 {
+    1
+}
 fn d_source() -> String {
     "auto".to_string()
 }
@@ -99,6 +103,9 @@ struct AppRow {
     so: i32,
     #[serde(default = "d_true")]
     en: bool,
+    /// 应用类型：1 独立应用（默认）/ 2 聚合应用。聚合应用的菜单由引用行拼成。
+    #[serde(default = "d_kind")]
+    k: i16,
     /// 本应用权限分组树的根（3 位一级分组）。仅数据文件使用，不写库。
     g: String,
 }
@@ -170,6 +177,10 @@ struct MenuRow {
     en: bool,
     #[serde(default)]
     rm: Option<String>,
+    /// 引用来源：`来源应用编码/来源菜单编码`。非空即引用行，
+    /// `p` / `cp` / `lt` / `ic` / `k` 由目标行补齐（写了也以目标为准）。
+    #[serde(default)]
+    r: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -432,6 +443,16 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
             }
         }
     }
+    // 应用编码 → (kind, client_type)：引用行要校验「门户是聚合应用、两端类型一致」
+    let mut app_meta: HashMap<String, (i16, i16)> = HashMap::new();
+    for dataset in datasets {
+        for app in &dataset.apps {
+            if !matches!(app.k, 1 | 2) {
+                errors.push(format!("应用类型非法（只能 1 独立 / 2 聚合）：{} → {}", app.c, app.k));
+            }
+            app_meta.insert(app.c.clone(), (app.k, app.ct));
+        }
+    }
 
     let mut menu_keys: HashSet<(String, String)> = HashSet::new();
     let mut menu_names: HashSet<(String, String)> = HashSet::new();
@@ -459,6 +480,36 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                     // 父级可能在后续行；下面统一再查
                 }
             }
+            if let Some(raw) = menu.r.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+                match raw.split_once('/') {
+                    Some((src_app, src_code)) => {
+                        if app_meta.get(&menu.a).map(|meta| meta.0) != Some(2) {
+                            errors.push(format!(
+                                "菜单有引用字段，但应用不是聚合应用（kind=2）：{}/{}",
+                                menu.a, menu.t
+                            ));
+                        }
+                        if src_app == menu.a.as_str() && src_code == menu.c.as_str() {
+                            errors.push(format!("菜单不能引用自己：{}/{}", menu.a, menu.t));
+                        }
+                        match (app_meta.get(&menu.a), app_meta.get(src_app)) {
+                            (Some((_, portal_ct)), Some((_, source_ct)))
+                                if portal_ct != source_ct =>
+                            {
+                                errors.push(format!(
+                                    "引用两端端类型不同（{} ≠ {}）：{}/{} → {}",
+                                    portal_ct, source_ct, menu.a, menu.t, raw
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                    None => errors.push(format!(
+                        "菜单引用格式非法（应为 appCode/menuCode）：{}/{} → {}",
+                        menu.a, menu.t, raw
+                    )),
+                }
+            }
         }
     }
     let mut menu_all: HashSet<(String, String)> = HashSet::new();
@@ -474,6 +525,34 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                 if !menu_all.contains(&(menu.a.clone(), parent.to_string())) {
                     errors.push(format!("菜单父级不存在：{}/{} → {}", menu.a, menu.t, parent));
                 }
+            }
+        }
+    }
+    // 引用目标必须是声明过、且自身不是引用行的菜单（深度 = 1，不链式引用）
+    let mut codes_by_app: HashMap<(String, String), bool> = HashMap::new();
+    for dataset in datasets {
+        for menu in &dataset.menus {
+            codes_by_app.insert((menu.a.clone(), menu.c.clone()), menu.r.is_some());
+        }
+    }
+    for dataset in datasets {
+        for menu in &dataset.menus {
+            let Some(raw) = menu.r.as_deref().map(str::trim).filter(|r| !r.is_empty()) else {
+                continue;
+            };
+            let Some((src_app, src_code)) = raw.split_once('/') else {
+                continue; // 格式错误上面已报
+            };
+            match codes_by_app.get(&(src_app.to_string(), src_code.to_string())) {
+                None => errors.push(format!(
+                    "菜单引用的目标未声明：{}/{} → {}",
+                    menu.a, menu.t, raw
+                )),
+                Some(true) => errors.push(format!(
+                    "菜单引用的目标本身是引用行（只允许一层）：{}/{} → {}",
+                    menu.a, menu.t, raw
+                )),
+                Some(false) => {}
             }
         }
     }
@@ -692,6 +771,8 @@ struct DbApp {
     icon: Option<String>,
     sort_order: i32,
     enabled: bool,
+    /// 1 独立应用 / 2 聚合应用
+    kind: i16,
 }
 
 #[derive(Debug, Clone)]
@@ -709,6 +790,8 @@ struct DbMenu {
     visible: bool,
     remark: Option<String>,
     enabled: bool,
+    /// 引用来源菜单 ID：非空即引用行
+    ref_menu_id: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -821,7 +904,7 @@ async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
     }
     for row in query(
         tx,
-        "select id, code, name, client_type, home_url, icon, sort_order, enabled from adm_app",
+        "select id, code, name, client_type, home_url, icon, sort_order, enabled, kind from adm_app",
     )
     .await?
     {
@@ -834,13 +917,14 @@ async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
             icon: row.try_get("", "icon")?,
             sort_order: row.try_get("", "sort_order")?,
             enabled: row.try_get("", "enabled")?,
+            kind: row.try_get("", "kind")?,
         };
         state.apps.insert(app.code.clone(), app);
     }
     for row in query(
         tx,
         "select id, app_id, tree_code, code, name, path, component, link_type, icon, \
-         keep_alive, visible, remark, enabled from adm_menu",
+         keep_alive, visible, remark, enabled, ref_menu_id from adm_menu",
     )
     .await?
     {
@@ -858,6 +942,7 @@ async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
             visible: row.try_get("", "visible")?,
             remark: row.try_get("", "remark")?,
             enabled: row.try_get("", "enabled")?,
+            ref_menu_id: row.try_get("", "ref_menu_id")?,
         };
         state.menus.insert((menu.app_id, menu.tree_code.clone()), menu);
     }
@@ -1206,6 +1291,9 @@ async fn sync_apps(
                 if current.enabled != app.en {
                     fields.push("enabled");
                 }
+                if current.kind != app.k {
+                    fields.push("kind");
+                }
                 if fields.is_empty() {
                     continue;
                 }
@@ -1214,7 +1302,7 @@ async fn sync_apps(
                     exec(
                         tx,
                         "update adm_app set name=$1, client_type=$2, home_url=$3, icon=$4, \
-                         sort_order=$5, enabled=$6, updater_id=0, update_ms=$7 where id=$8",
+                         sort_order=$5, enabled=$6, kind=$7, updater_id=0, update_ms=$8 where id=$9",
                         vec![
                             app.n.clone().into(),
                             app.ct.into(),
@@ -1222,6 +1310,8 @@ async fn sync_apps(
                             app.ic.clone().into(),
                             app.so.into(),
                             app.en.into(),
+                            app.k.into(),
+                            app.k.into(),
                             now.into(),
                             current.id.into(),
                         ],
@@ -1238,9 +1328,9 @@ async fn sync_apps(
                     exec(
                         tx,
                         "insert into adm_app \
-                         (id, code, name, client_type, home_url, icon, sort_order, remark, enabled, \
+                         (id, code, name, client_type, home_url, icon, sort_order, remark, enabled, kind, \
                           creater_id, create_ms, updater_id, update_ms) \
-                         values ($1,$2,$3,$4,$5,$6,$7,null,$8,0,$9,0,$9)",
+                         values ($1,$2,$3,$4,$5,$6,$7,null,$8,$9,0,$10,0,$10)",
                         vec![
                             id.into(),
                             app.c.clone().into(),
@@ -1266,6 +1356,7 @@ async fn sync_apps(
                         icon: app.ic.clone(),
                         sort_order: app.so,
                         enabled: app.en,
+                        kind: app.k,
                     },
                 );
             }
@@ -1370,7 +1461,196 @@ async fn sync_menus(
         }
     }
 
-    for menu in menus {
+    // ---- 引用行解析 ----
+    // 目标是「别的独立应用里、自身不是引用行」的菜单，业务键是 (appCode, menuCode)：
+    // treeCode 会随菜单移动变化，code 才是稳定键（与 §7.1 的 `r` 字段一致）。
+    let declared_by_code: HashMap<(&str, &str), &MenuRow> = menus
+        .iter()
+        .map(|menu| ((menu.a.as_str(), menu.c.as_str()), menu))
+        .collect();
+    let kind_of = |code: &str| -> i16 {
+        apps.iter()
+            .find(|app| app.c == code)
+            .map(|app| app.k)
+            .or_else(|| state.apps.get(code).map(|app| app.kind))
+            .unwrap_or(1)
+    };
+    let client_type_of = |code: &str| -> Option<i16> {
+        apps.iter()
+            .find(|app| app.c == code)
+            .map(|app| app.ct)
+            .or_else(|| state.apps.get(code).map(|app| app.client_type))
+    };
+
+    /// 目标行里被引用行跟随的那 5 个字段（设计文档 §4.1），外加定位用的 id。
+    struct Snapshot {
+        id: i64,
+        app_id: i64,
+        path: String,
+        component: Option<String>,
+        link_type: i16,
+        icon: Option<String>,
+        keep_alive: bool,
+        enabled: bool,
+    }
+
+    /// 一行菜单最终写库的样子：普通行全部取自数据文件；引用行后 5 个字段取自目标。
+    struct Effective<'a> {
+        row: &'a MenuRow,
+        ref_menu_id: Option<i64>,
+        path: String,
+        component: Option<String>,
+        link_type: i16,
+        icon: Option<String>,
+        keep_alive: bool,
+    }
+
+    let mut effective: Vec<Effective> = Vec::with_capacity(menus.len());
+    // 第一遍：普通行，语义与引用行引入之前完全一致。
+    for menu in menus.iter().filter(|menu| menu.r.is_none()) {
+        effective.push(Effective {
+            row: menu,
+            ref_menu_id: None,
+            path: menu.p.clone(),
+            component: menu.cp.clone(),
+            link_type: menu.lt,
+            icon: menu.ic.clone(),
+            keep_alive: menu.k,
+        });
+    }
+    // 第二遍：引用行。解析不出来的一律进冲突，`--apply` 整体拒绝写入。
+    for menu in menus.iter().filter(|menu| menu.r.is_some()) {
+        let label = format!("{}/{}", menu.a, menu.t);
+        let raw = menu.r.as_deref().unwrap_or("").trim();
+        let Some((src_app, src_code)) = raw.split_once('/') else {
+            diff.conflicts
+                .push(format!("菜单 {label} 引用格式非法（应为 appCode/menuCode）：{raw}"));
+            continue;
+        };
+        if kind_of(&menu.a) != 2 {
+            diff.conflicts.push(format!(
+                "菜单 {label} 是引用行，但应用 {} 不是聚合应用（kind=2）",
+                menu.a
+            ));
+            continue;
+        }
+        if src_app == menu.a.as_str() && src_code == menu.c.as_str() {
+            diff.conflicts.push(format!("菜单 {label} 不能引用自己"));
+            continue;
+        }
+        if let (Some(portal_ct), Some(source_ct)) =
+            (client_type_of(&menu.a), client_type_of(src_app))
+            && portal_ct != source_ct
+        {
+            diff.conflicts.push(format!(
+                "菜单 {label} 引用 {raw} 的端类型不同（{portal_ct} ≠ {source_ct}）"
+            ));
+            continue;
+        }
+
+        // 目标优先取本次数据文件里的声明（拿到最新的 path / component），
+        // 声明里没有（比如只同步了聚合应用自己的数据目录）再退回库里的行。
+        let snapshot = if let Some(target) = declared_by_code.get(&(src_app, src_code)).copied() {
+            if target.r.is_some() {
+                diff.conflicts.push(format!(
+                    "菜单 {label} 引用的目标 {raw} 本身是引用行，只允许一层（深度 = 1）"
+                ));
+                continue;
+            }
+            let src_app_id = app_id_by_code.get(src_app).copied();
+            let current = src_app_id.and_then(|id| state.menus.get(&(id, target.t.clone())));
+            match (src_app_id, current) {
+                (Some(app_id), Some(current)) => Some(Snapshot {
+                    id: current.id,
+                    app_id,
+                    path: target.p.clone(),
+                    component: target.cp.clone(),
+                    link_type: target.lt,
+                    icon: target.ic.clone(),
+                    keep_alive: target.k,
+                    enabled: target.en,
+                }),
+                _ => {
+                    diff.conflicts.push(format!(
+                        "菜单 {label} 引用的目标 {raw} 在库里还不存在，先把来源应用的菜单同步一遍"
+                    ));
+                    continue;
+                }
+            }
+        } else {
+            let Some(src_app_id) = app_id_by_code.get(src_app).copied() else {
+                diff.conflicts
+                    .push(format!("菜单 {label} 引用的来源应用 {src_app} 不存在"));
+                continue;
+            };
+            match state
+                .menus
+                .values()
+                .find(|row| row.app_id == src_app_id && row.code == src_code)
+                .cloned()
+            {
+                Some(row) if row.ref_menu_id.is_some() => {
+                    diff.conflicts.push(format!(
+                        "菜单 {label} 引用的目标 {raw} 本身是引用行，只允许一层（深度 = 1）"
+                    ));
+                    continue;
+                }
+                Some(row) => Some(Snapshot {
+                    id: row.id,
+                    app_id: row.app_id,
+                    path: row.path,
+                    component: row.component,
+                    link_type: row.link_type,
+                    icon: row.icon,
+                    keep_alive: row.keep_alive,
+                    enabled: row.enabled,
+                }),
+                None => {
+                    diff.conflicts
+                        .push(format!("菜单 {label} 引用的目标 {raw} 不存在"));
+                    continue;
+                }
+            }
+        };
+        let Some(snapshot) = snapshot else { continue };
+
+        // 目标停用不拦：源恢复后引用行自动回来（不做自动停用，见 §4.3），只提示。
+        if !snapshot.enabled {
+            diff.notes.push(format!(
+                "菜单 {label} 引用的目标 {raw} 当前已停用：/me 里会整行过滤"
+            ));
+        }
+        // 承载壳没配入口地址：前端拼不出跨壳地址，整行不渲染（§5.5）。
+        let carrying = app_code_by_id
+            .get(&snapshot.app_id)
+            .cloned()
+            .unwrap_or_default();
+        if carrying != menu.a
+            && state
+                .apps
+                .get(&carrying)
+                .and_then(|app| app.home_url.as_deref())
+                .unwrap_or("")
+                .is_empty()
+        {
+            diff.notes.push(format!(
+                "菜单 {label} 引用的来源应用 {carrying} 没有 home_url：前端拼不出跳转地址，整行不渲染"
+            ));
+        }
+        effective.push(Effective {
+            row: menu,
+            ref_menu_id: Some(snapshot.id),
+            path: snapshot.path,
+            component: snapshot.component,
+            link_type: snapshot.link_type,
+            icon: snapshot.icon,
+            keep_alive: snapshot.keep_alive,
+        });
+    }
+
+    for eff in &effective {
+        let menu = eff.row;
+        let label = format!("{}/{}", menu.a, menu.t);
         let Some(app_id) = app_id_by_code.get(&menu.a).copied() else {
             continue;
         };
@@ -1383,19 +1663,19 @@ async fn sync_menus(
                 if current.name != menu.n {
                     fields.push("name");
                 }
-                if current.path != menu.p {
+                if current.path != eff.path {
                     fields.push("path");
                 }
-                if current.component != menu.cp {
+                if current.component.as_deref() != eff.component.as_deref() {
                     fields.push("component");
                 }
-                if current.link_type != menu.lt {
+                if current.link_type != eff.link_type {
                     fields.push("link_type");
                 }
-                if current.icon != menu.ic {
+                if current.icon.as_deref() != eff.icon.as_deref() {
                     fields.push("icon");
                 }
-                if current.keep_alive != menu.k {
+                if current.keep_alive != eff.keep_alive {
                     fields.push("keep_alive");
                 }
                 if current.visible != menu.v {
@@ -1407,28 +1687,33 @@ async fn sync_menus(
                 if current.enabled != menu.en {
                     fields.push("enabled");
                 }
+                if current.ref_menu_id != eff.ref_menu_id {
+                    fields.push("ref_menu_id");
+                }
                 if fields.is_empty() {
                     continue;
                 }
-                push_change(diff, "菜单", format!("{}/{}", menu.a, menu.t), fields);
+                // 引用行的 path / component 变了就是「引用漂移」，同样算修改。
+                push_change(diff, "菜单", &label, fields);
                 if apply {
                     exec(
                         tx,
                         "update adm_menu set code=$1, name=$2, path=$3, component=$4, \
                          link_type=$5, icon=$6, keep_alive=$7, visible=$8, \
-                         remark=coalesce($9, remark), enabled=$10, \
-                         updater_id=0, update_ms=$11 where id=$12",
+                         remark=coalesce($9, remark), enabled=$10, ref_menu_id=$11, \
+                         updater_id=0, update_ms=$12 where id=$13",
                         vec![
                             menu.c.clone().into(),
                             menu.n.clone().into(),
-                            menu.p.clone().into(),
-                            menu.cp.clone().into(),
-                            menu.lt.into(),
-                            menu.ic.clone().into(),
-                            menu.k.into(),
+                            eff.path.clone().into(),
+                            eff.component.clone().into(),
+                            eff.link_type.into(),
+                            eff.icon.clone().into(),
+                            eff.keep_alive.into(),
                             menu.v.into(),
                             menu.rm.clone().into(),
                             menu.en.into(),
+                            eff.ref_menu_id.into(),
                             now.into(),
                             current.id.into(),
                         ],
@@ -1437,29 +1722,31 @@ async fn sync_menus(
                 }
             }
             None => {
-                diff.created.push(format!("菜单 {}/{} {}", menu.a, menu.t, menu.n));
+                diff.created.push(format!("菜单 {label} {}", menu.n));
                 if apply {
                     let id = next_id()?;
                     exec(
                         tx,
                         "insert into adm_menu \
                          (id, app_id, tree_code, code, name, path, component, link_type, icon, \
-                          keep_alive, visible, remark, enabled, creater_id, create_ms, updater_id, update_ms) \
-                         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,0,$14)",
+                          keep_alive, visible, remark, enabled, ref_menu_id, creater_id, create_ms, \
+                          updater_id, update_ms) \
+                         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,0,$15)",
                         vec![
                             id.into(),
                             app_id.into(),
                             menu.t.clone().into(),
                             menu.c.clone().into(),
                             menu.n.clone().into(),
-                            menu.p.clone().into(),
-                            menu.cp.clone().into(),
-                            menu.lt.into(),
-                            menu.ic.clone().into(),
-                            menu.k.into(),
+                            eff.path.clone().into(),
+                            eff.component.clone().into(),
+                            eff.link_type.into(),
+                            eff.icon.clone().into(),
+                            eff.keep_alive.into(),
                             menu.v.into(),
                             menu.rm.clone().into(),
                             menu.en.into(),
+                            eff.ref_menu_id.into(),
                             now.into(),
                         ],
                     )

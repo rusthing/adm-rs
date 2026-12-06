@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   /** 接口运行时前缀：开发期 `/api`，生产同源留空 */
   readonly VITE_API_BASE?: string;
+  /** 本壳的应用编码（与 adm_app.code 对齐），跨壳引用判定用 */
+  readonly VITE_APP_CODE?: string;
   /** 认证模式：`required`（缺省）或 `disabled`（仅开发环境免登录） */
   readonly VITE_AUTH_MODE?: "required" | "disabled";
   /** 认证接口前缀（登录 / me / 登出），与 VITE_API_BASE 保持一致 */

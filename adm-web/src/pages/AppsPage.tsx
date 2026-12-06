@@ -21,6 +21,23 @@ const CLIENT_TYPE_OPTIONS = Object.entries(CLIENT_TYPE).map(([value, item]) => (
   label: `${value} · ${item.label}`,
 }));
 
+/**
+ * 应用类型（`adm_app.kind`）。
+ *
+ * 独立应用的菜单树就是它自己的路由表；聚合应用不产出页面组件，菜单由「引用其它
+ * 应用的菜单」+ 自定义内链 / 外链拼装，点入口跳到归属应用里打开。改回 1 之前必须先
+ * 解除它下面的引用行，服务端会挡。
+ */
+const APP_KIND: Record<number, { label: string; tone: "info" | "violet" }> = {
+  1: { label: "独立应用", tone: "info" },
+  2: { label: "聚合应用", tone: "violet" },
+};
+
+const APP_KIND_OPTIONS = Object.entries(APP_KIND).map(([value, item]) => ({
+  value,
+  label: `${value} · ${item.label}`,
+}));
+
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
   // 空串显式传 null：ModifyDto 的 Option<String> 用 Some(None) 表达清空
@@ -50,6 +67,15 @@ export function AppsPage() {
       },
     },
     {
+      key: "kind",
+      label: "类型",
+      className: "whitespace-nowrap",
+      render: (row) => {
+        const kind = APP_KIND[row.kind] ?? { label: `类型 ${row.kind}`, tone: "info" as const };
+        return <Badge tone={kind.tone}>{kind.label}</Badge>;
+      },
+    },
+    {
       key: "homeUrl",
       label: "入口地址",
       truncate: true,
@@ -76,6 +102,16 @@ export function AppsPage() {
       defaultValue: "1",
       options: CLIENT_TYPE_OPTIONS,
       hint: "消费方按端拉取目录：移动端 App 只看到「移动端」的应用。",
+    },
+    {
+      name: "kind",
+      label: "应用类型",
+      type: "select",
+      required: true,
+      fixedOptions: true,
+      defaultValue: "1",
+      options: APP_KIND_OPTIONS,
+      hint: "聚合应用不产出页面：它的菜单由引用其它应用的菜单拼装，点入口跳到归属应用。",
     },
     {
       name: "homeUrl",
@@ -112,6 +148,7 @@ export function AppsPage() {
     code: row.code,
     name: row.name,
     clientType: String(row.clientType ?? 1),
+    kind: String(row.kind ?? 1),
     homeUrl: row.homeUrl ?? "",
     icon: row.icon ?? "",
     remark: row.remark ?? "",
@@ -121,6 +158,7 @@ export function AppsPage() {
     code: String(values.code ?? "").trim(),
     name: String(values.name ?? "").trim(),
     clientType: Number(values.clientType ?? 1),
+    kind: Number(values.kind ?? 1),
     homeUrl: optionalText(values.homeUrl),
     icon: optionalText(values.icon),
     remark: optionalText(values.remark),
@@ -139,6 +177,7 @@ export function AppsPage() {
       searchPlaceholder="搜索应用名 / 编码"
       filters={[
         { type: "select", name: "client_type", label: "端类型", options: CLIENT_TYPE_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
+        { type: "select", name: "kind", label: "类型", options: APP_KIND_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
         { type: "boolean", name: "enabled", label: "启用" },
       ]}
       emptyDescription="种子带 14 个应用（平台管理 + 各控制台 + 内置面板）。新建应用后，再到「菜单管理」给它建菜单树。"
