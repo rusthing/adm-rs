@@ -622,6 +622,17 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
             let Some((src_app, src_code)) = raw.split_once('/') else {
                 continue; // 格式错误上面已报
             };
+            // 来源必须是独立应用：聚合应用的菜单自己就是拼出来的入口，再被引用就是
+            // 把别人的拼装结果当成页面（深度恒为 1，链式语义在这里就被挡掉）。
+            if let Some((kind, _)) = app_meta.get(src_app)
+                && *kind != 1
+            {
+                errors.push(format!(
+                    "菜单引用的来源应用不是独立应用：{}/{} → {raw}（kind={kind}）",
+                    menu.a, menu.t
+                ));
+                continue;
+            }
             match codes_by_app.get(&(src_app.to_string(), src_code.to_string())) {
                 None => errors.push(format!(
                     "菜单引用的目标未声明：{}/{} → {}",
@@ -1615,6 +1626,14 @@ async fn sync_menus(
         }
         if src_app == menu.a.as_str() && src_code == menu.c.as_str() {
             diff.conflicts.push(format!("菜单 {label} 不能引用自己"));
+            continue;
+        }
+        // 来源必须是独立应用：聚合应用的菜单自己都是拼出来的入口，再被引用就是
+        // 把别人的拼装结果当成本应用的页面，语义和深度都会失控（深度恒为 1）。
+        if kind_of(src_app) != 1 {
+            diff.conflicts.push(format!(
+                "菜单 {label} 引用的来源应用 {src_app} 不是独立应用（kind=1），聚合应用的菜单不能被引用"
+            ));
             continue;
         }
         if let (Some(portal_ct), Some(source_ct)) =
@@ -2722,6 +2741,24 @@ mod tests {
         assert!(
             !errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
             "引用行不该被组件清单卡住，实际：{errors:?}"
+        );
+    }
+
+    /// 来源必须是独立应用：把聚合应用的菜单引进来等于引用别人的拼装结果。
+    #[test]
+    fn reference_source_must_be_standalone() {
+        let mut data = dataset(
+            vec![
+                menu_row("jobx2", Some("jobs"), None),
+                menu_row("portal", Some("jobs"), Some("jobx2/entry")),
+            ],
+            None,
+        );
+        data.apps = vec![app_row("portal", 2), app_row("jobx2", 2)];
+        let errors = validate(&[data]);
+        assert!(
+            errors.iter().any(|error| error.contains("不是独立应用")),
+            "引用聚合应用的菜单应报冲突，实际：{errors:?}"
         );
     }
 

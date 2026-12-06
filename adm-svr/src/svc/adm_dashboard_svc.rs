@@ -21,6 +21,7 @@ use crate::vo::{
     AdmDashboardVo, AdmDashboardWidgetVo, AdmNavMenuVo, AdmRoleScopeVo, AdmWidgetDataVo,
     AdmWidgetEndpointVo, AdmWidgetServiceVo, AdmWidgetTypeVo,
 };
+use crate::svc::adm_menu_ref_svc::APP_KIND_STANDALONE;
 use robotech::dao::{begin_transaction, commit_transaction, DaoError};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
@@ -262,6 +263,9 @@ impl AdmDashboardSvc {
             adm_app::Entity::find()
                 .filter(adm_app::Column::Id.is_in(app_ids))
                 .filter(adm_app::Column::Enabled.eq(true))
+                // 来源必须是独立应用：应用被改成聚合应用后，它的菜单不再是页面入口，
+                // 引用行的快照就失去了语义（与 `/ref/check` 的 `absent-app` 同一口径）。
+                .filter(adm_app::Column::Kind.eq(APP_KIND_STANDALONE))
                 .all(db)
                 .await
                 .map_err(DaoError::parse_db_err)?

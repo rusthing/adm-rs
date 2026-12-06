@@ -35,9 +35,9 @@ use std::collections::HashMap;
 use wheel_rs::time_utils::now_ms;
 
 /// 应用类型：独立应用（菜单树就是它的路由表）
-const APP_KIND_STANDALONE: i16 = 1;
+pub(crate) const APP_KIND_STANDALONE: i16 = 1;
 /// 应用类型：聚合应用（菜单是拼出来的入口集合）
-const APP_KIND_PORTAL: i16 = 2;
+pub(crate) const APP_KIND_PORTAL: i16 = 2;
 
 /// # 聚合应用菜单引用服务
 pub struct AdmMenuRefSvc;
