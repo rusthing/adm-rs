@@ -1,8 +1,8 @@
-# 权限数据规范（adm-rs / jobx）
+# 权限数据规范（adm-rs / jobx / dtw）
 
 本目录是权限相关数据的唯一维护入口。程序读它、AI 写它。改完用 `perm-sync` 校验并同步到库。
 
-**唯一写入链路**：权限数据只从本目录（以及 jobx 的 `data/`）经 `perm-sync` 写入。服务启动不读 `config/route-policies`、不导入、不写权限表；`config/route-policies` 已删除，旧 `[auth] route-policy-dir` 配置已废弃。
+**唯一写入链路**：权限数据只从本目录（以及各应用自己的 `data/`：jobx、dtw）经 `perm-sync` 写入。服务启动不读 `config/route-policies`、不导入、不写权限表；`config/route-policies` 已删除，旧 `[auth] route-policy-dir` 配置已废弃。
 **不要缩进、不要注释、不要空行、不要重复键**；一行一条 JSON，键名固定用下面的短键。
 
 ## 1. 目录与归属
@@ -23,14 +23,21 @@ jobx/data/        # jobx 拥有
   route.jsonl     # jobx 路由策略
   whitelist.jsonl # jobx 免授权白名单
   menu.jsonl      # jobx 应用菜单
+dtw-rs/data/      # dtw 拥有
+  meta.jsonl      # {"svc":"dtw-svr"}
+  app.jsonl       # dtw 应用元数据
+  menu.jsonl      # dtw 应用菜单（4 目录 / 15 页面）
+  page-components.json
+  # 暂无 route.jsonl / whitelist.jsonl：dtw 的路由声明尚未进 adm，
+  # 不为「猜」出来的调用面提前加 authz 限制，原因见该目录 README
 ```
 
-- **每个应用一棵权限树**：`group.jsonl` 里的每个 3 位一级分组就是一个应用的根，`app.jsonl` 的 `g` 绑定该根。当前 `001` 属于 adm、`002` 属于 jobx；编码按应用分段，不在程序里写死“002 = jobx”。
-- 分组和权限点全局唯一，只在 `adm-rs/data` 定义；jobx 的路由通过 `g` 引用 adm 定义的分组。
+- **每个应用一棵权限树**：`group.jsonl` 里的每个 3 位一级分组就是一个应用的根，`app.jsonl` 的 `g` 绑定该根。当前 `001` 属于 adm、`002` 属于 jobx、`003` 属于 dtw；编码按应用分段，不在程序里写死“002 = jobx”。
+- 分组和权限点全局唯一，只在 `adm-rs/data` 定义；jobx / dtw 的路由通过 `g` 引用 adm 定义的分组。
 - 每个应用只允许一个一级根；一个一级根只允许被一个应用引用。
 - 应用、路由、白名单、菜单谁的应用谁写，同一实体不得两处定义。
 - `meta.jsonl` 只一行，声明本目录属于哪个服务；`route.jsonl` / `whitelist.jsonl` 不再重复写服务名。
-- `page-components.json` 由前端导出、**不要手改**：`cd adm-web && npm run manifest`（jobx 同理 `cd jobx-web && npm run manifest`）。它记录 `PAGE_COMPONENTS` 的键，`perm-sync` 用它校验「内链行的 `cp` 必须在该应用承载壳里登记过」——填了个壳里没有的组件，侧栏里就是一条点进去 404 的死链，而这件事只有前端知道。文件缺失时该项校验整体跳过（老目录无感）；`app` 写错或同一应用出现两份清单则直接报错。
+- `page-components.json` 由前端导出、**不要手改**：`cd adm-web && npm run manifest`（jobx / dtw 同理 `cd jobx-web` / `cd dtw-rs/dtw-web && npm run manifest`）。它记录 `PAGE_COMPONENTS` 的键，`perm-sync` 用它校验「内链行的 `cp` 必须在该应用承载壳里登记过」——填了个壳里没有的组件，侧栏里就是一条点进去 404 的死链，而这件事只有前端知道。文件缺失时该项校验整体跳过（老目录无感）；`app` 写错或同一应用出现两份清单则直接报错。
 
 ## 2. 字段
 
@@ -48,9 +55,9 @@ jobx/data/        # jobx 拥有
 
 | 层级 | 位数 | 含义 | 示例 |
 |---|---|---|---|
-| 一级 | 3 | **应用根** | `001` 平台管理（adm）、`002` 计划任务（jobx） |
-| 二级 | 6 | **领域** | `001002` 组织与人员、`002001` 任务调度 |
-| 三级 | 9 | **主体**（权限点主体） | `001002001` 组织、`002001001` 任务计划 |
+| 一级 | 3 | **应用根** | `001` 平台管理（adm）、`002` 计划任务（jobx）、`003` 人员定位（dtw） |
+| 二级 | 6 | **领域** | `001002` 组织与人员、`002001` 任务调度、`003001` 监控中心 |
+| 三级 | 9 | **主体**（权限点主体） | `001002001` 组织、`002001001` 任务计划、`003002001` 区域 |
 
 **禁止 12 位及第四级**。`tree_code` 全局唯一；每个应用占一个 3 位一级段，新增应用按当前最大一级段 +1 分配（`001`、`002`、`003`…），分配结果写进 `app.jsonl` 的 `g`，程序只认 `g`，不认某个编码固定属于谁。改某个节点的 `t` 时必须同步改它的所有子孙节点 `t`，否则父子关系断裂，校验会报“父级不存在”。
 
@@ -139,7 +146,7 @@ jobx/data/        # jobx 拥有
 
 ### 新增一个应用（一应用一棵树）
 
-1. 取下一个未占用的 3 位一级段：现有最大一级段 +1（当前到 `002`，下一个是 `003`）。
+1. 取下一个未占用的 3 位一级段：现有最大一级段 +1（当前到 `003`，下一个是 `004`）。
 2. `group.jsonl` 增加一级根、至少一个二级领域、三级主体；三级主体名就是权限点 `s`。
 3. `app.jsonl` 增加应用行，`g` 写该 3 位根编码；一个根只能对应一个应用。
 4. 应用自己的 `route.jsonl`：authz 路由的 `g` 指向 9 位主体编码。
@@ -153,7 +160,7 @@ jobx/data/        # jobx 拥有
 # 只校验 + 输出差异（默认 dry-run，不写库）
 cargo run -p adm-svr --bin perm-sync -- \
   --config adm-svr/adm-svr.toml \
-  --data-dir data --data-dir ../jobx/data
+  --data-dir data --data-dir ../jobx/data --data-dir ../dtw-rs/data
 
 # 确认后写库并刷新网关快照
 cargo run -p adm-svr --bin perm-sync -- ... --apply --yes
