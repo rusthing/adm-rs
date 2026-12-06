@@ -151,6 +151,7 @@
 {"m":"GET","p":"/adm/menu/list-ex","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/page","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/page-ex","a":"authz","g":"001005008"}
+{"m":"GET","p":"/adm/menu/ref/check","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search/ex","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search/ex/{id}","a":"authz","g":"001005008"}
@@ -539,6 +540,9 @@
 {"m":"POST","p":"/adm/menu-perm/upsert","a":"authz","g":"001003005"}
 {"m":"POST","p":"/adm/menu/reorder","a":"authz","g":"001005008"}
 {"m":"POST","p":"/adm/menu/save","a":"authz","g":"001005008"}
+{"m":"POST","p":"/adm/menu/ref","a":"authz","g":"001005008"}
+{"m":"POST","p":"/adm/menu/ref/import","a":"authz","g":"001005008"}
+{"m":"POST","p":"/adm/menu/ref/resync","a":"authz","g":"001005008"}
 {"m":"POST","p":"/adm/menu/sync","a":"authz","g":"001005008"}
 {"m":"POST","p":"/adm/menu/upsert","a":"authz","g":"001005008"}
 {"m":"POST","p":"/adm/op-type","a":"authz","g":"001005011"}
