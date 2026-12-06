@@ -1,0 +1,24 @@
+{
+  "app": "adm",
+  "components": [
+    "apps",
+    "dashboard",
+    "dashboard-config",
+    "lock-logs",
+    "login-logs",
+    "menus",
+    "op-logs",
+    "org-types",
+    "orgs",
+    "permission-groups",
+    "permissions",
+    "person-code-types",
+    "person-tag-types",
+    "person-types",
+    "persons",
+    "realms",
+    "role-groups",
+    "roles",
+    "users"
+  ]
+}

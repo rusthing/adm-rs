@@ -16,6 +16,7 @@ adm-rs/data/      # adm 拥有
   route.jsonl     # adm 自己的路由策略
   whitelist.jsonl # adm 自己的免授权白名单
   menu.jsonl      # adm 应用的菜单
+  page-components.json # adm-web 壳里登记过的页面组件（npm run manifest 生成）
 jobx/data/        # jobx 拥有
   meta.jsonl      # {"svc":"jobx-svr"}
   app.jsonl       # jobx 应用元数据
@@ -29,6 +30,7 @@ jobx/data/        # jobx 拥有
 - 每个应用只允许一个一级根；一个一级根只允许被一个应用引用。
 - 应用、路由、白名单、菜单谁的应用谁写，同一实体不得两处定义。
 - `meta.jsonl` 只一行，声明本目录属于哪个服务；`route.jsonl` / `whitelist.jsonl` 不再重复写服务名。
+- `page-components.json` 由前端导出、**不要手改**：`cd adm-web && npm run manifest`（jobx 同理 `cd jobx-web && npm run manifest`）。它记录 `PAGE_COMPONENTS` 的键，`perm-sync` 用它校验「内链行的 `cp` 必须在该应用承载壳里登记过」——填了个壳里没有的组件，侧栏里就是一条点进去 404 的死链，而这件事只有前端知道。文件缺失时该项校验整体跳过（老目录无感）；`app` 写错或同一应用出现两份清单则直接报错。
 
 ## 2. 字段
 

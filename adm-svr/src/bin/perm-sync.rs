@@ -183,6 +183,20 @@ struct MenuRow {
     r: Option<String>,
 }
 
+/// 承载壳导出的页面清单（`page-components.json`）。
+///
+/// 前端构建期把 `PAGE_COMPONENTS` 的键 dump 成这个文件，`perm-sync` 读它校验
+/// 「内链行的 component 必须在该壳里登记过」。缺文件就不校验（老数据目录无感），
+/// 有文件但 `app` 对不上则直接报错——静默跳过等于把死链放回人工守。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageComponents {
+    /// 这份清单描述哪个应用（`adm_app.code`）
+    app: String,
+    /// 壳里真正登记过的页面组件键（`PAGE_COMPONENTS`）
+    components: Vec<String>,
+}
+
 #[derive(Debug, Default)]
 struct Dataset {
     svc: String,
@@ -192,6 +206,8 @@ struct Dataset {
     routes: Vec<RouteRow>,
     whitelist: Vec<WhitelistRow>,
     menus: Vec<MenuRow>,
+    /// 承载壳的页面清单；没有该文件时为 `None`
+    components: Option<PageComponents>,
 }
 
 fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
@@ -214,6 +230,21 @@ fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
     Ok(out)
 }
 
+/// 读 `page-components.json`：不存在算「没声明」，存在但读不动 / 格式不对就报错。
+fn read_page_components(path: &Path) -> Result<Option<PageComponents>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("读取 {} 失败", path.display()))?;
+    let parsed: PageComponents = serde_json::from_str(&text)
+        .with_context(|| format!("{} 不是合法的页面清单 JSON", path.display()))?;
+    if parsed.app.trim().is_empty() {
+        bail!("{} 缺 `app`（要写明这份清单属于哪个应用的壳）", path.display());
+    }
+    Ok(Some(parsed))
+}
+
 fn load_dirs(dirs: &[String]) -> Result<Vec<Dataset>> {
     if dirs.is_empty() {
         bail!("至少需要一个 --data-dir");
@@ -233,6 +264,7 @@ fn load_dirs(dirs: &[String]) -> Result<Vec<Dataset>> {
             routes: read_jsonl(&root.join("route.jsonl"))?,
             whitelist: read_jsonl(&root.join("whitelist.jsonl"))?,
             menus: read_jsonl(&root.join("menu.jsonl"))?,
+            components: read_page_components(&root.join("page-components.json"))?,
         };
         dataset.routes.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
         dataset.whitelist.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
@@ -454,6 +486,33 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
         }
     }
 
+    // 承载壳的页面清单：应用编码 → 组件键集合。一个应用只能有一份（两份就是两份事实）。
+    let mut component_sets: HashMap<String, HashSet<String>> = HashMap::new();
+    for dataset in datasets {
+        let Some(manifest) = &dataset.components else {
+            continue;
+        };
+        let app_code = manifest.app.trim().to_string();
+        if !app_codes.contains(&app_code) {
+            errors.push(format!(
+                "page-components.json 指向的应用没在数据文件里声明：{}",
+                app_code
+            ));
+        }
+        if component_sets.contains_key(&app_code) {
+            errors.push(format!("同一应用声明了两份页面清单：{}", app_code));
+        }
+        component_sets.insert(
+            app_code,
+            manifest
+                .components
+                .iter()
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect(),
+        );
+    }
+
     let mut menu_keys: HashSet<(String, String)> = HashSet::new();
     let mut menu_names: HashSet<(String, String)> = HashSet::new();
     let mut menu_codes: HashSet<(String, String)> = HashSet::new();
@@ -478,6 +537,26 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                 let parent = &menu.t[..menu.t.len() - 3];
                 if !menu_keys.contains(&(menu.a.clone(), parent.to_string())) {
                     // 父级可能在后续行；下面统一再查
+                }
+            }
+            // 内链行的组件必须在该应用承载壳的清单里。引用行不查：它的 component 是
+            // 来源菜单的快照，正确性由来源应用那一份清单负责（写错了由 /ref/check 报 drift）。
+            let is_ref = menu
+                .r
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|r| !r.is_empty());
+            if !is_ref && menu.lt == 1 {
+                if let (Some(set), Some(component)) = (
+                    component_sets.get(&menu.a),
+                    menu.cp.as_deref().map(str::trim).filter(|cp| !cp.is_empty()),
+                ) {
+                    if !set.contains(component) {
+                        errors.push(format!(
+                            "页面组件不在承载壳的清单里（{} 的 registry 没有 `{}`）：{}/{}",
+                            menu.a, component, menu.a, menu.t
+                        ));
+                    }
                 }
             }
             if let Some(raw) = menu.r.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
@@ -2536,4 +2615,123 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 测试
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_row(code: &str, kind: i16) -> AppRow {
+        AppRow {
+            c: code.to_string(),
+            n: code.to_string(),
+            ct: 1,
+            hu: None,
+            ic: None,
+            so: 100,
+            en: true,
+            k: kind,
+            g: "001".to_string(),
+        }
+    }
+
+    fn group_row() -> GroupRow {
+        GroupRow {
+            t: "001".to_string(),
+            n: "平台管理".to_string(),
+            rm: None,
+            en: true,
+        }
+    }
+
+    fn menu_row(app: &str, component: Option<&str>, reference: Option<&str>) -> MenuRow {
+        MenuRow {
+            a: app.to_string(),
+            t: "001".to_string(),
+            c: "entry".to_string(),
+            n: "入口".to_string(),
+            p: "/entry".to_string(),
+            cp: component.map(str::to_string),
+            lt: 1,
+            ic: None,
+            v: true,
+            k: false,
+            en: true,
+            rm: None,
+            r: reference.map(str::to_string),
+        }
+    }
+
+    fn dataset(menus: Vec<MenuRow>, components: Option<PageComponents>) -> Dataset {
+        Dataset {
+            svc: "adm-svr".to_string(),
+            apps: vec![app_row("adm", 1)],
+            groups: vec![group_row()],
+            perms: Vec::new(),
+            routes: Vec::new(),
+            whitelist: Vec::new(),
+            menus,
+            components,
+        }
+    }
+
+    #[test]
+    fn component_must_be_declared_by_the_shell() {
+        let errors = validate(&[dataset(
+            vec![menu_row("adm", Some("users"), None)],
+            Some(PageComponents {
+                app: "adm".to_string(),
+                components: vec!["dashboard".to_string()],
+            }),
+        )]);
+        assert!(
+            errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            "应报组件未登记，实际：{errors:?}"
+        );
+    }
+
+    #[test]
+    fn declared_component_passes() {
+        let errors = validate(&[dataset(
+            vec![menu_row("adm", Some("users"), None)],
+            Some(PageComponents {
+                app: "adm".to_string(),
+                components: vec!["users".to_string()],
+            }),
+        )]);
+        assert!(
+            !errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            "组件已登记不该报错，实际：{errors:?}"
+        );
+    }
+
+    /// 引用行的 component 是来源菜单的快照，由来源应用那一份清单负责，不在这里判。
+    #[test]
+    fn reference_row_skips_component_check() {
+        let errors = validate(&[dataset(
+            vec![menu_row("adm", Some("jobs"), Some("jobx/jobs"))],
+            Some(PageComponents {
+                app: "adm".to_string(),
+                components: vec!["dashboard".to_string()],
+            }),
+        )]);
+        assert!(
+            !errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            "引用行不该被组件清单卡住，实际：{errors:?}"
+        );
+    }
+
+    /// 没有清单就完全不校验：老数据目录不该因为新增这条规则就跑不起来。
+    #[test]
+    fn missing_manifest_means_no_check() {
+        let errors = validate(&[dataset(vec![menu_row("adm", Some("whatever"), None)], None)]);
+        assert!(
+            !errors.iter().any(|error| error.contains("页面组件")),
+            "无清单时不该报组件问题，实际：{errors:?}"
+        );
+    }
 }

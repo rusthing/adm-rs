@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "manifest": "node scripts/export-page-components.mjs adm",
     "test": "vitest run",
     "test:watch": "vitest"
   },
