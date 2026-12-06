@@ -368,6 +368,10 @@ impl AdmWidgetDataSvc {
     /// # 快捷入口
     ///
     /// 直接用当前用户可见菜单，不额外拼 URL。
+    ///
+    /// 引用行（聚合应用里指向别的壳的入口）不进快捷入口：这里的 `path` 只对本站
+    /// 有意义，前端拿到会直接 `navigate()`，跨壳项在这里出现就是一张必然 404 的卡片。
+    /// 跨壳入口的价值在侧栏，用户从聚合应用里点过去就行。
     async fn menu_shortcuts(params: &Value, user_id: u64) -> Result<Value, SvcError> {
         let limit = params
             .get("limit")
@@ -378,7 +382,10 @@ impl AdmWidgetDataSvc {
         let items: Vec<Value> = ctx
             .menus
             .iter()
-            .filter(|menu| menu.link_type == 1 && !menu.path.trim().is_empty())
+            .map(|nav| &nav.menu)
+            .filter(|menu| {
+                menu.ref_menu_id.is_none() && menu.link_type == 1 && !menu.path.trim().is_empty()
+            })
             .take(limit)
             .map(|menu| {
                 json!({

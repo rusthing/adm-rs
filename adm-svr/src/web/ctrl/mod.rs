@@ -6,6 +6,7 @@ pub mod adm_lock_log_ctrl;
 pub mod adm_login_log_ctrl;
 pub mod adm_menu_ctrl;
 pub mod adm_menu_perm_ctrl;
+pub mod adm_menu_ref_ctrl;
 pub mod adm_op_log_ctrl;
 pub mod adm_op_type_ctrl;
 pub mod adm_option_ctrl;

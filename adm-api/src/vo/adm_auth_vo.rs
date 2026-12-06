@@ -4,7 +4,7 @@
 //! （那个宏要配套的 `mo::Xxx`），手写保持与其它 Vo 一致的序列化形态：
 //! `u64` 走 `u64_serde` 序列化成字符串，避免 JS 丢精度。
 
-use crate::vo::{AdmDashboardVo, AdmMenuVo, AdmPermVo, AdmRoleScopeVo, AdmRoleVo, AdmUserVo};
+use crate::vo::{AdmDashboardVo, AdmNavMenuVo, AdmPermVo, AdmRoleScopeVo, AdmRoleVo, AdmUserVo};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use utoipa::ToSchema;
@@ -121,7 +121,10 @@ pub struct AdmMeVo {
     /// 当前用户拥有的权限（仅启用的权限，按角色并集去重）
     pub perms: Vec<AdmPermVo>,
     /// 当前用户可见的菜单（仅启用的可见菜单，按 `treeCode` 升序）
-    pub menus: Vec<AdmMenuVo>,
+    ///
+    /// 引用行的来源信息已并到行内（`refAppCode` / `refAppHomeUrl`）；来源停用、
+    /// 隐藏或删除的行在这里整行缺席，前端不需要再做「点进去会不会 404」的判断。
+    pub menus: Vec<AdmNavMenuVo>,
     /// 权限 URN 列表
     ///
     /// 与 `perms` 的内容重复，单独给出是为了前端按前缀匹配时不用再 map 一次。

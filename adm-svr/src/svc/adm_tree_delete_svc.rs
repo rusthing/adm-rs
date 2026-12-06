@@ -39,6 +39,13 @@ const MENU_REFS: &[TreeReference] = &[
         col: "menu_id",
         label: "菜单权限绑定",
     },
+    // 自引用：聚合应用把别的应用的菜单摘进自己的侧栏，摘的那一行快照自这里。
+    // 被摘的菜单删掉后引用行不会有任何提示地指向一个不存在的路径，所以挡在删除前。
+    TreeReference {
+        table: "adm_menu",
+        col: "ref_menu_id",
+        label: "聚合应用菜单引用",
+    },
 ];
 
 const ROLE_GROUP_REFS: &[TreeReference] = &[TreeReference {
