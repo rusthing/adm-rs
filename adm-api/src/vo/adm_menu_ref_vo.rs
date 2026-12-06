@@ -41,6 +41,22 @@ pub struct AdmMenuRefCheckItemVo {
     pub drift: Vec<String>,
 }
 
+/// # 一次批量装配的结果
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmMenuRefImportVo {
+    /// 新建的引用行数
+    #[serde(with = "u64_serde")]
+    pub imported: u64,
+    /// 跳过的行数（已存在 / 来源停用或隐藏 / 路径已占用 / 父级被跳过）
+    #[serde(with = "u64_serde")]
+    pub skipped: u64,
+    /// 跳过明细，`源菜单名：原因`
+    pub skipped_items: Vec<String>,
+    /// 装配出来但没绑任何 perm 的入口（裸入口清单）：只是显示门，接口拦截仍在来源服务
+    pub unbind: Vec<String>,
+}
+
 /// # 一次纠偏的结果
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

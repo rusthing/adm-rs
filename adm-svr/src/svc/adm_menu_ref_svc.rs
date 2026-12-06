@@ -11,16 +11,18 @@
 //! - [`AdmMenuRefSvc::resync`]：按来源纠偏。来源改了路径、换了图标、被停用，
 //!   快照不会自己跟着变；这里把快照拉回一致，来源不可用的行停用而不删除。
 //! - [`AdmMenuRefSvc::check`]：只读巡检，返回需要人看一眼的行（来源没了 / 快照过期）。
+//! - [`AdmMenuRefSvc::import`]：批量装配，把来源应用的一棵子树（或它的叶子）整体摘进门户。
+//!   单行装配解决「摘一个」，批量解决「开一个新门户」——后者一行行点会点到手软。
 //!
 //! 为什么引用行不让通用 CRUD 写：`adm_menu` 的 CRUD 是宏生成的，`before_save`
 //! 拿不到数据库连接，校验不了来源；即便校验了，「快照字段由服务端强制覆盖」这条
 //! 规则也会被 `upsert` 绕过去。所以 `dto.ref_menu_id` 标了 `#[fill_by_svc]`，
 //! 通用接口根本写不进这个值，引用行只能从这里进来。
 
-use crate::dto::{AdmMenuRefAddDto, AdmMenuRefResyncDto};
-use crate::mo::{adm_app, adm_menu};
+use crate::dto::{AdmMenuRefAddDto, AdmMenuRefImportDto, AdmMenuRefResyncDto};
+use crate::mo::{adm_app, adm_menu, adm_menu_perm};
 use crate::svc::SORT_MENU;
-use crate::vo::{AdmMenuRefCheckItemVo, AdmMenuRefResyncVo, AdmMenuVo};
+use crate::vo::{AdmMenuRefCheckItemVo, AdmMenuRefImportVo, AdmMenuRefResyncVo, AdmMenuVo};
 use robotech::dao::sort::{next_child_code, tree_lock};
 use robotech::dao::{DaoError, begin_transaction, commit_transaction};
 use robotech::db::get_db_conn;
@@ -296,6 +298,286 @@ impl AdmMenuRefSvc {
             });
         }
         Ok(items)
+    }
+
+    /// # 批量装配
+    ///
+    /// 与 [`Self::add`] 的区别只在「一次几行」：校验口径完全一致，只是把逐行校验
+    /// 折成一次查询，并且额外处理层级（`subtree` 时源目录也生成目录引用行）。
+    ///
+    /// 幂等：同一门户里已存在同一个 `ref_menu_id` 的行直接跳过，所以重复执行不会
+    /// 造出第二份；`role_menu`、`menu_perm` 一律不复制（§4.4、§12）。
+    ///
+    /// 跳过而不是报错的四种情况：来源停用 / 隐藏、路径已在门户里、父级被跳过、
+    /// 引用已存在。返回里逐条说明，管理员据此决定要不要手工补。
+    pub async fn import(
+        dto: AdmMenuRefImportDto,
+        operator_id: u64,
+    ) -> Result<AdmMenuRefImportVo, SvcError> {
+        let db = get_db_conn()?;
+        let tx = begin_transaction(db.as_ref()).await?;
+
+        let Some(portal) = adm_app::Entity::find_by_id(dto.app_id as i64)
+            .one(&tx)
+            .await
+            .map_err(DaoError::parse_db_err)?
+        else {
+            return Err(SvcError::NotFound(format!("应用 {} 不存在", dto.app_id)));
+        };
+        if portal.kind != APP_KIND_PORTAL {
+            return Err(invalid("只有聚合应用（kind = 2）才能装配引用菜单"));
+        }
+
+        let mode = dto
+            .mode
+            .as_deref()
+            .map(str::trim)
+            .filter(|mode| !mode.is_empty())
+            .unwrap_or("subtree")
+            .to_string();
+        if mode != "subtree" && mode != "flat" {
+            return Err(invalid("mode 只能是 subtree 或 flat"));
+        }
+
+        let src_app_code = dto.src_app_code.trim().to_string();
+        let Some(source_app) = adm_app::Entity::find()
+            .filter(adm_app::Column::Code.eq(src_app_code.clone()))
+            .one(&tx)
+            .await
+            .map_err(DaoError::parse_db_err)?
+        else {
+            return Err(SvcError::NotFound(format!(
+                "来源应用 `{src_app_code}` 不存在"
+            )));
+        };
+        if source_app.kind != APP_KIND_STANDALONE {
+            return Err(invalid("只有独立应用的菜单能被引入"));
+        }
+        if !source_app.enabled {
+            return Err(invalid("来源应用已停用，先启用再引入"));
+        }
+        if source_app.client_type != portal.client_type {
+            return Err(invalid("来源应用与聚合应用的端类型不同，跨端引用没有意义"));
+        }
+
+        // 源树：按 treeCode 升序，前缀序天然保证父在子前，不必递归。
+        let source_rows = adm_menu::Entity::find()
+            .filter(adm_menu::Column::AppId.eq(source_app.id))
+            .order_by_asc(adm_menu::Column::TreeCode)
+            .all(&tx)
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        if source_rows.is_empty() {
+            return Err(invalid(format!("来源应用 `{src_app_code}` 没有菜单")));
+        }
+        let source_by_code: HashMap<String, &adm_menu::Model> = source_rows
+            .iter()
+            .map(|row| (row.tree_code.clone(), row))
+            .collect();
+
+        let roots: Vec<String> = if dto.src_tree_codes.is_empty() {
+            source_rows
+                .iter()
+                .filter(|row| row.tree_code.len() == 3)
+                .map(|row| row.tree_code.clone())
+                .collect()
+        } else {
+            let mut roots: Vec<String> = dto
+                .src_tree_codes
+                .iter()
+                .map(|code| code.trim().to_string())
+                .filter(|code| !code.is_empty())
+                .collect();
+            roots.sort();
+            roots.dedup();
+            for root in &roots {
+                if !source_by_code.contains_key(root) {
+                    return Err(invalid(format!("来源应用里没有编码为 `{root}` 的菜单")));
+                }
+            }
+            roots
+        };
+        if roots.is_empty() {
+            return Err(invalid("没有可引入的源菜单"));
+        }
+
+        // 选中集合：subtree 取每个根的前缀子树；flat 再滤掉「在选中集合里还有子级」的行
+        let in_scope = |tree_code: &str| roots.iter().any(|root| tree_code.starts_with(root.as_str()));
+        let mut selected: Vec<&adm_menu::Model> =
+            source_rows.iter().filter(|row| in_scope(&row.tree_code)).collect();
+        if mode == "flat" {
+            let all_codes: Vec<&str> = selected.iter().map(|row| row.tree_code.as_str()).collect();
+            selected.retain(|row| {
+                !all_codes
+                    .iter()
+                    .any(|code| code.len() > row.tree_code.len() && code.starts_with(&row.tree_code))
+            });
+        }
+
+        let parent_code = dto
+            .parent_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|code| !code.is_empty())
+            .map(str::to_string);
+        if let Some(parent) = &parent_code {
+            let exists = adm_menu::Entity::find()
+                .filter(adm_menu::Column::AppId.eq(portal.id))
+                .filter(adm_menu::Column::TreeCode.eq(parent.clone()))
+                .count(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?;
+            if exists == 0 {
+                return Err(invalid(format!("父目录 `{parent}` 不在本应用里")));
+            }
+        }
+
+        // 门户现状：已装配的引用行（幂等判定 + 子级挂载）、已占用的路径与编码
+        let portal_rows = adm_menu::Entity::find()
+            .filter(adm_menu::Column::AppId.eq(portal.id))
+            .all(&tx)
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let mut existing_ref_by_source: HashMap<i64, String> = HashMap::new();
+        let mut taken_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut taken_codes: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for row in &portal_rows {
+            taken_paths.insert(row.path.clone());
+            taken_codes.insert(row.code.clone());
+            if let Some(ref_id) = row.ref_menu_id {
+                existing_ref_by_source.insert(ref_id, row.tree_code.clone());
+            }
+        }
+
+        let mut result = AdmMenuRefImportVo::default();
+        let mut created: Vec<i64> = Vec::new();
+        // 源 treeCode → 门户 treeCode：subtree 模式下子级要挂到映射后的父节点上
+        let mut mapped: HashMap<String, String> = HashMap::new();
+
+        // 树编码串行分配：一次 lock 覆盖整批，避免与并发装配抢同一段空位
+        tree_lock(&tx, &SORT_MENU).await?;
+        let now = now_ms() as i64;
+
+        for row in selected {
+            let mut skip = |reason: &str| {
+                result.skipped += 1;
+                result
+                    .skipped_items
+                    .push(format!("{}：{}", row.name, reason));
+            };
+            if !row.enabled || !row.visible {
+                skip(if row.enabled { "来源已隐藏" } else { "来源已停用" });
+                continue;
+            }
+            if row.ref_menu_id.is_some() {
+                skip("来源本身是引用行（只允许一层）");
+                continue;
+            }
+            if let Some(tree_code) = existing_ref_by_source.get(&row.id) {
+                // 已经装配过：仍要记下映射，否则它的子级会被当成「父级被跳过」
+                mapped.insert(row.tree_code.clone(), tree_code.clone());
+                skip("已装配过");
+                continue;
+            }
+            if taken_paths.contains(&row.path) {
+                skip("本应用里已有指向同一路径的入口");
+                continue;
+            }
+
+            // 父节点：subtree 找映射后的父级，flat 一律挂在入参父目录下
+            let target_parent = if mode == "flat" {
+                parent_code.clone()
+            } else if row.tree_code.len() > 3 {
+                let source_parent = &row.tree_code[..row.tree_code.len() - 3];
+                match mapped.get(source_parent) {
+                    Some(target) => Some(target.clone()),
+                    None => {
+                        skip("父级未装配，先装配父级");
+                        continue;
+                    }
+                }
+            } else {
+                parent_code.clone()
+            };
+
+            // 编码：ref_ + 来源编码，撞了就加序号；同一应用内必须唯一
+            let base = format!("ref_{}", row.code);
+            let mut code = base.clone();
+            let mut suffix = 2;
+            while taken_codes.contains(&code) {
+                code = format!("{base}_{suffix}");
+                suffix += 1;
+            }
+
+            let tree_code = next_child_code(
+                &tx,
+                &SORT_MENU,
+                Some(portal.id),
+                target_parent.as_deref().unwrap_or(""),
+            )
+            .await?;
+            let id = idworker::next_id()? as i64;
+            let active = adm_menu::ActiveModel {
+                id: Set(id),
+                app_id: Set(portal.id),
+                tree_code: Set(tree_code.clone()),
+                code: Set(code.clone()),
+                name: Set(row.name.clone()),
+                // 快照：与 add 一致，调用方无从干预
+                path: Set(row.path.clone()),
+                component: Set(row.component.clone()),
+                link_type: Set(row.link_type),
+                ref_menu_id: Set(Some(row.id)),
+                icon: Set(row.icon.clone()),
+                keep_alive: Set(row.keep_alive),
+                visible: Set(true),
+                remark: Set(Some(format!("引用自 {src_app_code}"))),
+                enabled: Set(true),
+                creater_id: Set(operator_id as i64),
+                create_ms: Set(now),
+                updater_id: Set(operator_id as i64),
+                update_ms: Set(now),
+            };
+            adm_menu::Entity::insert(active)
+                .exec(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?;
+
+            taken_paths.insert(row.path.clone());
+            taken_codes.insert(code);
+            mapped.insert(row.tree_code.clone(), tree_code);
+            created.push(id);
+            result.imported += 1;
+        }
+
+        // 裸入口清单：装配出来但没绑 perm 的行。只是显示门，接口拦截仍在来源服务，
+        // 但管理页要能一眼看到「哪些入口对所有可见者开放」。
+        if !created.is_empty() {
+            let bound: std::collections::HashSet<i64> = adm_menu_perm::Entity::find()
+                .filter(adm_menu_perm::Column::MenuId.is_in(created.clone()))
+                .all(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?
+                .into_iter()
+                .map(|row| row.menu_id)
+                .collect();
+            let names: HashMap<i64, String> = adm_menu::Entity::find()
+                .filter(adm_menu::Column::Id.is_in(created.clone()))
+                .all(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?
+                .into_iter()
+                .map(|row| (row.id, row.name))
+                .collect();
+            result.unbind = created
+                .iter()
+                .filter(|id| !bound.contains(id))
+                .filter_map(|id| names.get(id).cloned())
+                .collect();
+        }
+
+        commit_transaction(tx).await?;
+        Ok(result)
     }
 
     /// # 引用行（`ref_menu_id` 非空）列表

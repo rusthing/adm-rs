@@ -7,6 +7,8 @@ import type {
   AdmLoginVo,
   AdmLogoutVo,
   AdmMeVo,
+  AdmMenuRefImportVo,
+  AdmMenuRefResyncVo,
   AdmMenuVo,
   AdmOpTypeVo,
   AdmOrgTypeVo,
@@ -114,6 +116,21 @@ export const userApi = {
 export const roleApi = crudApi<AdmRoleVo>("/adm/role");
 export const roleGroupApi = crudApi<AdmRoleGroupVo>("/adm/role-group");
 export const menuApi = crudApi<AdmMenuVo>("/adm/menu");
+/**
+ * 聚合应用的引用菜单：装配 / 纠偏。
+ *
+ * 两个接口都不收 `path / component / linkType / icon / keepAlive`——快照由服务端按来源
+ * 菜单写入，让调用方传等于把「快照与来源一致」这件事交给客户端保证。
+ */
+export const menuRefApi = {
+  /** 批量装配：把来源应用的若干子树摘进聚合应用（`srcTreeCodes` 为空表示整棵源树） */
+  import: (body: Payload) =>
+    request<AdmMenuRefImportVo>("/adm/menu/ref/import", { method: "POST", body }),
+  /** 按行重刷快照：`{ id }`；来源已不可用时该行会被停用而不是删除 */
+  resync: (body: Payload) =>
+    request<AdmMenuRefResyncVo>("/adm/menu/ref/resync", { method: "POST", body }),
+};
+
 export const permApi = crudApi<AdmPermVo>("/adm/perm");
 export const permGroupApi = crudApi<AdmPermGroupVo>("/adm/perm-group");
 export const realmApi = crudApi<AdmRealmVo>("/adm/realm");

@@ -32,6 +32,29 @@ pub struct AdmMenuRefAddDto {
     pub name: Option<String>,
 }
 
+/// # 批量装配入参
+///
+/// 一次把来源应用的若干子树摘进门户。`subtree` 保留层级（源目录也生成目录引用行），
+/// `flat` 只取叶子、全部挂在 `parentCode` 下。已存在的引用行（同一 `ref_menu_id`）
+/// 跳过，「导入两次」与「导入一次」结果相同。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmMenuRefImportDto {
+    /// 聚合应用 ID（`adm_app.kind = 2`）
+    #[serde(with = "u64_serde")]
+    pub app_id: u64,
+    /// 来源应用编码（`kind = 1`）
+    pub src_app_code: String,
+    /// 要引入的源子树根（`treeCode` 列表）；为空表示整棵源树
+    #[serde(default)]
+    pub src_tree_codes: Vec<String>,
+    /// 挂到门户的哪个目录下：不传表示挂在根上
+    pub parent_code: Option<String>,
+    /// `subtree`（默认，保留层级）/ `flat`（只取叶子）
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
 /// # 引用纠偏入参
 ///
 /// `app_id` 与 `id` 二选一（都传时以 `id` 为准）：按应用纠偏用于 perm-sync 之后

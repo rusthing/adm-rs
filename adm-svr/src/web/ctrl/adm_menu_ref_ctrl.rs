@@ -6,9 +6,9 @@
 //!
 //! 路由挂在统一鉴权层下，操作者取自 `X-User-Id`。
 
-use crate::dto::{AdmMenuRefAddDto, AdmMenuRefCheckQuery, AdmMenuRefResyncDto};
+use crate::dto::{AdmMenuRefAddDto, AdmMenuRefCheckQuery, AdmMenuRefImportDto, AdmMenuRefResyncDto};
 use crate::svc::AdmMenuRefSvc;
-use crate::vo::{AdmMenuRefCheckItemVo, AdmMenuRefResyncVo, AdmMenuVo};
+use crate::vo::{AdmMenuRefCheckItemVo, AdmMenuRefImportVo, AdmMenuRefResyncVo, AdmMenuVo};
 use crate::web::auth::current_user_id;
 use axum::debug_handler;
 use axum::extract::Query;
@@ -48,6 +48,37 @@ pub async fn add(
     let menu = AdmMenuRefSvc::add(dto, operator_id).await?;
     Ok(Json(
         Ro::success("装配引用菜单成功".to_string()).extra(Some(menu)),
+    ))
+}
+
+/// # 批量装配
+///
+/// 把一个来源应用的若干子树整体摘进门户：`subtree` 保留层级（源目录生成目录引用行），
+/// `flat` 只取叶子并全部挂在 `parentCode` 下。重复执行幂等（已装配的跳过），
+/// 返回里给出跳过明细与「装配出来但没绑 perm」的裸入口清单。
+///
+/// ## 请求体
+/// * `AdmMenuRefImportDto` - 门户应用、来源应用编码、源子树根、父目录、模式
+///
+/// ## 返回值
+/// * `Ro<AdmMenuRefImportVo>` - 新建 / 跳过数量与明细
+#[utoipa::path(
+    post,
+    path = "/adm/menu/ref/import",
+    request_body = AdmMenuRefImportDto,
+    responses((status = OK, body = Ro<AdmMenuRefImportVo>))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn import(
+    headers: HeaderMap,
+    Json(dto): Json<AdmMenuRefImportDto>,
+) -> Result<Json<Ro<AdmMenuRefImportVo>>, CtrlError> {
+    let operator_id =
+        current_user_id(&headers).map_err(|detail| CtrlError::Runtime(anyhow::anyhow!(detail)))?;
+    let result = AdmMenuRefSvc::import(dto, operator_id).await?;
+    Ok(Json(
+        Ro::success("装配引用菜单完成".to_string()).extra(Some(result)),
     ))
 }
 

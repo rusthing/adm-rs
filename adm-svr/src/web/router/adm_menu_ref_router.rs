@@ -9,7 +9,7 @@
 //!
 //! 整棵路由挂 Bearer 身份认证中间件（与 CRUD 路由一致）。
 
-use crate::web::ctrl::adm_menu_ref_ctrl::{add, check, resync};
+use crate::web::ctrl::adm_menu_ref_ctrl::{add, check, import, resync};
 use axum::Router;
 use axum::middleware::from_fn;
 use axum::routing::{get, post};
@@ -27,6 +27,10 @@ const _: () = {
         },
         robotech::web::RouteSpec {
             method: "POST",
+            template: "/adm/menu/ref/import",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
             template: "/adm/menu/ref/resync",
         },
         robotech::web::RouteSpec {
@@ -41,6 +45,7 @@ const _: () = {
 fn build_menu_ref_router() -> Router {
     Router::new()
         .route("/adm/menu/ref", post(add))
+        .route("/adm/menu/ref/import", post(import))
         .route("/adm/menu/ref/resync", post(resync))
         .route("/adm/menu/ref/check", get(check))
         .layer(from_fn(crate::web::auth::require_auth))

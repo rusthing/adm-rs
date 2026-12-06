@@ -147,6 +147,24 @@ export interface AdmMenuVo extends AuditFields {
   refMenuCode?: string;
 }
 
+/**
+ * 一次批量装配的结果：`imported / skipped` 是 u64，服务端按字符串下发以免精度丢失。
+ * `skippedItems` 逐条给「源菜单名：原因」，`unbind` 是装配后没绑任何 perm 的入口名。
+ */
+export interface AdmMenuRefImportVo {
+  imported: string;
+  skipped: string;
+  skippedItems: string[];
+  unbind: string[];
+}
+
+/** 一次按行纠偏的结果：扫了几行、改了几行、因来源不可用停用了几行。 */
+export interface AdmMenuRefResyncVo {
+  checked: string;
+  updated: string;
+  disabled: string;
+}
+
 export interface AdmPermUrnItem {
   id: string;
   urn: string;
