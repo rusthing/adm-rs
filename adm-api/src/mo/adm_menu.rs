@@ -20,6 +20,7 @@ pub struct Model {
     pub path: String,
     pub component: Option<String>,
     pub link_type: i16,
+    pub ref_menu_id: Option<i64>,
     pub icon: Option<String>,
     pub keep_alive: bool,
     pub visible: bool,

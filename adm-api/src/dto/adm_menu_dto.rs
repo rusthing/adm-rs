@@ -57,6 +57,12 @@ pub struct AdmMenuDto {
     /// link_type 为 2/3 时 path 存完整 URL，此时对 path 校验
     #[db_default]
     pub link_type: i16,
+    /// 引用来源菜单 ID
+    /// 非空即引用行：path / component / link_type / icon / keep_alive 由服务端按来源快照覆盖，
+    /// 本字段只读，客户端传值一律忽略——引用行只能走 /adm/menu/ref 新增，通用 CRUD 不接受
+    /// 引用深度固定为 1：来源必须属于独立应用（kind = 1）且自身不是引用行
+    #[fill_by_svc]
+    pub ref_menu_id: Option<u64>,
     /// 图标
     /// 前端图标名（如 SettingOutlined），目录与菜单使用
     /// @len 0..=50

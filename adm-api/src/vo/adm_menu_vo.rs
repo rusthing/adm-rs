@@ -47,6 +47,10 @@ pub struct AdmMenuVo {
     /// @range 1..=3
     /// link_type 为 2/3 时 path 存完整 URL，此时对 path 校验
     pub link_type: i16,
+    /// 引用来源菜单 ID
+    /// 非空表示这一行是引用行：path / component / link_type / icon / keep_alive 都是来源的快照，
+    /// 前端据此判断「这个入口不属于本壳」，跨壳时按来源应用的 home_url 拼跳转地址
+    pub ref_menu_id: Option<u64>,
     /// 图标
     /// 前端图标名（如 SettingOutlined），目录与菜单使用
     /// @len 0..=50

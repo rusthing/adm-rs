@@ -12,6 +12,7 @@ create table adm_app (
    code                 VARCHAR(50)          not null,
    name                 VARCHAR(50)          not null,
    client_type          INT2                 not null default 1,
+   kind                 INT2                 not null default 1,
    home_url             VARCHAR(200)         null,
    icon                 VARCHAR(200)         null,
    sort_order           INT4                 not null,
@@ -50,6 +51,13 @@ comment on column adm_app.client_type is
 1-web（默认）、2-移动端、3-平板端、4-桌面客户端；同一应用只归属一端，
 uiam 按端拉取应用目录，移动端 App 只消费自己那一端
 @range 1..=4';
+
+comment on column adm_app.kind is
+'应用类型
+1-独立应用（默认）：菜单树就是它的路由表，一棵树对应一个前端壳，页面组件在这一端注册
+2-聚合应用：本身不产出页面组件，菜单由「引用其它应用的菜单」+「自定义内链/外链」拼装，
+用户看到的是入口，点击后跳到入口所属的应用里去打开
+@range 1..=2';
 
 comment on column adm_app.home_url is
 '入口地址
@@ -459,6 +467,7 @@ create table adm_menu (
    path                 VARCHAR(100)         not null,
    component            VARCHAR(200)         null,
    link_type            INT2                 not null default 1,
+   ref_menu_id          INT8                 null,
    icon                 VARCHAR(50)          null,
    keep_alive           BOOL                 not null default false,
    visible              BOOL                 not null default true,
@@ -528,6 +537,16 @@ comment on column adm_menu.link_type is
 link_type 为 2/3 时 path 存完整 URL，此时对 path 校验
 @check is_url_http';
 
+comment on column adm_menu.ref_menu_id is
+'引用来源菜单 ID
+非空即引用行：path / component / link_type / icon / keep_alive 是从来源菜单快照下来的，
+写入时由服务端按来源强制覆盖，调用方传值无效；name 与 tree_code 仍由本行自己决定，可改名、可重排
+引用深度固定为 1：来源菜单必须属于独立应用（kind = 1），且自身不是引用行，杜绝链式与环
+目标可以是叶子，也可以是目录（component 为空）：目录用来在门户里保留分组层级，本身不产出路由
+来源菜单停用、隐藏或删除时引用行不跟着动，由 perm-sync 与 /adm/auth/me 各自按来源过滤，
+不让用户点进一个必然 404 的入口
+@check ref_not_self';
+
 comment on column adm_menu.icon is
 '图标
 前端图标名（如 SettingOutlined），目录与菜单使用
@@ -581,6 +600,13 @@ id
 /*==============================================================*/
 create  index Relationship_23_FK on adm_menu (
 app_id
+);
+
+/*==============================================================*/
+/* Index: Relationship_37_FK                                    */
+/*==============================================================*/
+create  index Relationship_37_FK on adm_menu (
+ref_menu_id
 );
 
 /*==============================================================*/
@@ -3145,3 +3171,7 @@ alter table adm_user
       references adm_person (id)
       on delete restrict on update restrict;
 
+alter table adm_menu
+   add constraint fk_ref_menu_id__from__adm_menu foreign key (ref_menu_id)
+      references adm_menu (id)
+      on delete restrict on update restrict;
