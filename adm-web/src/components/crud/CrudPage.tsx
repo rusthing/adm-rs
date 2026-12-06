@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -10,7 +10,6 @@ import {
   ChevronsUpDown,
   GripVertical,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -21,12 +20,14 @@ import { cn } from "@/lib/utils";
 import {
   Button,
   EmptyState,
+  ErrorBlock,
   Field,
   Input,
+  LoadingBlock,
   PageHeader,
   Pagination,
+  SearchInput,
   Select,
-  Spinner,
   Switch,
   Textarea,
 } from "@/components/ui/primitives";
@@ -1172,37 +1173,15 @@ export function CrudPage<T extends { id: string }>({
               放「刷新」——它与查询打的是同一个接口，纯重复。整行不换行，
               条件多到放不下时横向滚动，而不是把工具栏压成两三行。 */}
           <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-sunken/40 px-3 py-2.5">
-            <div className="relative w-[240px] shrink-0">
-              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-              <Input
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-                onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                  if (event.key === "Escape") {
-                    clearKeyword();
-                    return;
-                  }
-                  // 中文输入法回车确认候选词时不要触发查询
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    applyKeywordNow();
-                  }
-                }}
-                placeholder={keywordPlaceholder(filters, searchPlaceholder)}
-                className="h-8 pl-8 pr-8 text-[12.5px]"
-              />
-              {keyword && (
-                <button
-                  type="button"
-                  onClick={clearKeyword}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted transition-colors hover:bg-sunken hover:text-ink"
-                  aria-label="清除搜索"
-                  title="清空关键字并立即重置查询"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={keyword}
+              onChange={setKeyword}
+              onEnter={applyKeywordNow}
+              onEscape={clearKeyword}
+              placeholder={keywordPlaceholder(filters, searchPlaceholder)}
+              ariaLabel="按关键字搜索"
+              className="w-[240px] shrink-0"
+            />
 
             {/* 扩展筛选器：select / boolean / date-range / entity 均由 schema 驱动 */}
             {filters
@@ -1268,21 +1247,19 @@ export function CrudPage<T extends { id: string }>({
 
           {query.isLoading ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
-              <Spinner />
+              <LoadingBlock />
             </div>
           ) : query.isError ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
-              <div className="px-4 py-10 text-center">
-                <p className="text-[13px] font-medium text-danger">列表加载失败</p>
-                <p className="mt-1 max-w-lg text-[12px] leading-relaxed text-muted">
-                  {query.error instanceof Error
-                    ? query.error.message
-                    : "操作没有成功，也没有给出原因；请确认登录是否已过期，稍后再试。"}
-                </p>
-                <Button className="mt-4" variant="secondary" onClick={() => void query.refetch()}>
-                  重试
-                </Button>
-              </div>
+              <ErrorBlock
+                title="列表加载失败"
+                error={
+                  query.error instanceof Error
+                    ? query.error
+                    : new Error("操作没有成功，也没有给出原因；请确认登录是否已过期，稍后再试。")
+                }
+                onRetry={() => void query.refetch()}
+              />
             </div>
           ) : rows.length === 0 ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">

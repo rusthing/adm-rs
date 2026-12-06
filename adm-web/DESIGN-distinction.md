@@ -275,3 +275,18 @@ AppShell 根        div.flex.h-full.min-h-0
 3. 改权限区分（linked-group.tsx 分组行 + 叶子行；tree.tsx 三处映射），加 lucide import。
 4. 按 P0→P1→P2 补其它区域；P2 斑马纹默认不开。
 5. 验收：亮/暗双主题、键盘 Tab + Enter/Space、reduced-motion、联邦窗口实际滚动。
+
+---
+
+## 8. 公共组件的三端归属（改哪里 / 谁跟随）
+
+`components/ui`、`components/layout`、`auth/`、`lib/auth-*.ts`、`styles.css` 是 adm-web、jobx-web、dtw-web 三端共用的自有代码，没有 UI 组件库。**唯一源是 adm-web**，jobx / dtw 是它的副本（类名与作用域换成各自前缀）；改动先在 adm-web 落地，再同步下去，不要在下游单独分叉。
+
+从 dtw-web 回灌到本源的两个能力（2026-12，dtw 接入框架时反哺）：
+
+| 能力 | 位置 | 为什么值得回灌 |
+|---|---|---|
+| `SearchInput` / `Toolbar` / `QueryActions` / `LoadingBlock` / `ErrorBlock` / `Mono` / `Hint` | `components/ui/primitives.tsx` | 关键字框的「图标 + 清除 + 回车即查 + Esc 清空 + 输入法回车不误触发」原来每个页面各写一遍，写法还不一致；`ErrorBlock` 强制把后端原文露出来（`break-words`），`LoadingBlock` 统一整块居中加载。`CrudPage` 已改用 `SearchInput` / `LoadingBlock` / `ErrorBlock`，jobx 的列表页搜索框也换成了 `SearchInput`。 |
+| `setOverlayPortalHost` / `hasOpenOverlay` / `OVERLAY_OPEN_EVENT` | `components/ui/overlay.tsx` | ① 联邦窗口里由宿主指定弹层容器，弹层才能继承宿主尺寸/层级/主题；② 弹层开合用计数式广播告知画面（实时地图的平移/滚轮、轮询重绘应在有弹层时暂停），计数而不是布尔，确认框叠在抽屉上关掉上层不会提前置回 false。 |
+
+`Pagination` 保持 adm 的 `onChange` / `onSizeChange` 签名；dtw 侧因为历史页面用的是 `onPage` / `onSize`，在自己那份里做了双签名兼容，**不要把这个兼容搬回 adm**——新代码只用一个签名。
