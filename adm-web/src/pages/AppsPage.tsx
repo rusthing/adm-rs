@@ -27,10 +27,15 @@ const CLIENT_TYPE_OPTIONS = Object.entries(CLIENT_TYPE).map(([value, item]) => (
  * 独立应用的菜单树就是它自己的路由表；聚合应用不产出页面组件，菜单由「引用其它
  * 应用的菜单」+ 自定义内链 / 外链拼装，点入口跳到归属应用里打开。改回 1 之前必须先
  * 解除它下面的引用行，服务端会挡。
+ *
+ * 外部应用是本平台之外的既有前端（老 admin-web 这类）：没有 adm 菜单树，但和
+ * adm-web 一样共用 adm 单点会话（同源 adm_auth_token Cookie），打开时不用再登一次。
+ * 桌面只按入口地址打开——站内路径开窗口，完整 http(s) 地址开新标签页。
  */
-const APP_KIND: Record<number, { label: string; tone: "info" | "violet" }> = {
+const APP_KIND: Record<number, { label: string; tone: "info" | "violet" | "warn" }> = {
   1: { label: "独立应用", tone: "info" },
   2: { label: "聚合应用", tone: "violet" },
+  3: { label: "外部应用", tone: "warn" },
 };
 
 const APP_KIND_OPTIONS = Object.entries(APP_KIND).map(([value, item]) => ({
@@ -111,7 +116,7 @@ export function AppsPage() {
       fixedOptions: true,
       defaultValue: "1",
       options: APP_KIND_OPTIONS,
-      hint: "聚合应用不产出页面：它的菜单由引用其它应用的菜单拼装，点入口跳到归属应用。",
+      hint: "聚合应用不产出页面：它的菜单由引用其它应用的菜单拼装，点入口跳到归属应用；外部应用（老系统）没有菜单树，共用 adm 单点登录，只按入口地址打开。",
     },
     {
       name: "homeUrl",
@@ -180,7 +185,7 @@ export function AppsPage() {
         { type: "select", name: "kind", label: "类型", options: APP_KIND_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
         { type: "boolean", name: "enabled", label: "启用" },
       ]}
-      emptyDescription="种子带 14 个应用（平台管理 + 各控制台 + 内置面板）。新建应用后，再到「菜单管理」给它建菜单树。"
+      emptyDescription="种子带平台管理、各控制台与内置面板；老 admin-web 以「外部应用」登记。新建应用后，再到「菜单管理」给它建菜单树（外部应用不需要菜单）。"
       toForm={toForm}
       toPayload={toPayload}
     />

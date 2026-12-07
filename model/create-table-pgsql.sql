@@ -57,7 +57,10 @@ comment on column adm_app.kind is
 1-独立应用（默认）：菜单树就是它的路由表，一棵树对应一个前端壳，页面组件在这一端注册
 2-聚合应用：本身不产出页面组件，菜单由「引用其它应用的菜单」+「自定义内链/外链」拼装，
 用户看到的是入口，点击后跳到入口所属的应用里去打开
-@range 1..=2';
+3-外部应用：本平台之外的既有前端（如老 admin-web），没有 adm 菜单树，共享 adm 单点
+登录会话（同源 adm_auth_token Cookie），不单独登录；桌面上只按 home_url 打开，站内
+路径开窗口，完整 http(s) 地址开新标签页
+@range 1..=3';
 
 comment on column adm_app.home_url is
 '入口地址

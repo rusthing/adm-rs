@@ -41,6 +41,7 @@ impl AdmAppSvc {
                 code: row.code,
                 name: row.name,
                 client_type: row.client_type,
+                kind: row.kind,
                 home_url: row.home_url,
                 icon: row.icon,
                 sort_order: row.sort_order,
