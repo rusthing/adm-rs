@@ -13,8 +13,12 @@
 //! ## 为什么没有 refresh token
 //!
 //! 活跃会话本身就在滑动：每请求续期，所以不需要单独的 refresh 凭证。
-//! token 的 `exp` 是绝对上限（默认 12 小时），只作为 Redis 数据丢失时
-//! 的最后防线，正常路径下不会先到。
+//! 代价是没有「续期凭证」这一层，于是 token 的 `exp`（默认 12 小时）成了
+//! **活跃会话唯一的硬终点**：Redis 的 `EXPIRE` 只会把会话无限续下去，永远不会
+//! 先到；`redis-failure = allow` 时 Redis 挂掉更会直接跳过会话检查，只剩验签。
+//! 所以这个 `exp` 不是保险丝，而是「一个人连续干满 12 小时也必须重新登录」
+//! 这条策略本身。要放宽就调 `adm_option.token_ttl_ms`，别删 claim——
+//! `wheel_rs::jwt_es512::verify` 必读 `exp`，缺了按无效令牌处理。
 //!
 //! ## 网关注入的头
 //!
@@ -26,7 +30,9 @@
 
 use crate::mo::adm_user;
 use crate::utils::adm_jwt_key;
-use crate::utils::adm_option_cache_utils::{get_jwt_aud, get_token_ttl_ms};
+use crate::utils::adm_option_cache_utils::{
+    get_jwt_aud, get_session_init_ttl_ms, get_token_ttl_ms,
+};
 use robotech::cache::distributed::redis::RedisCache;
 use robotech::svc::SvcError;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
@@ -133,8 +139,10 @@ pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64),
 /// 总比把一次成功登录变成 500 好。
 pub async fn activate(jti: u64) {
     // 空闲时长只在 gatex 配：它每请求 EXPIRE 同一个键，是唯一生效的空闲时长。
-    // 这里给的是令牌绝对上限（12h），只作为网关还没验过签时的初值，绝不比令牌活得久。
-    let ttl_secs = (get_token_ttl_ms() / 1000).max(1);
+    // 这里只写「登录到首个网关请求」之间的初值：登录路由是 public，不走认证管线，
+    // 网关不会为它 EXPIRE；若拿令牌绝对上限（12h）当初值，登录后一直不发请求的
+    // 会话就会白活 12 小时，空闲时钟根本没有启动。取 30 分钟，并再压一次令牌上限。
+    let ttl_secs = (get_session_init_ttl_ms().min(get_token_ttl_ms()) / 1000).max(1);
     let key = session_key(jti);
     if let Err(e) = RedisCache::set(&key, &"1", Some(std::time::Duration::from_secs(ttl_secs))).await
     {

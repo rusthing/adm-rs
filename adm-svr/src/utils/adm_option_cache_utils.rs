@@ -40,6 +40,8 @@ pub const OPTION_VERIFY_PASSWORD_WINDOW_MS: &str = "verify_password_window_ms";
 pub const OPTION_JWT_AUD: &str = "jwt_aud";
 /// 令牌绝对上限（毫秒）在 `adm_option` 里的 code
 pub const OPTION_TOKEN_TTL_MS: &str = "token_ttl_ms";
+/// 登录后会话键初值（毫秒）在 `adm_option` 里的 code
+pub const OPTION_SESSION_INIT_TTL_MS: &str = "session_init_ttl_ms";
 
 /// 登录失败锁定阈值默认值：5 次
 pub const DEFAULT_LOGIN_FAIL_LIMIT: i16 = 5;
@@ -53,6 +55,16 @@ pub const DEFAULT_VERIFY_PASSWORD_WINDOW_MS: u64 = 10 * 60 * 1000;
 const DEFAULT_JWT_AUD: &str = "admAuth";
 /// 默认令牌绝对上限：12 小时
 const DEFAULT_TOKEN_TTL_MS: u64 = 12 * 60 * 60 * 1000;
+/// 登录后会话键初值超过这个数就提醒「大概率配大了」（1 小时）
+///
+/// 不做硬校验：网关的空闲时长可能被运维调大，adm 看不到它，只能提醒一次。
+const SESSION_INIT_ALERT_MS: u64 = 60 * 60 * 1000;
+/// 默认登录后会话键初值：30 分钟
+///
+/// **不是空闲时长**，空闲时长只在 gatex 配（它每请求 `EXPIRE`，是唯一生效值）。
+/// 这个值只决定「登录成功」到「第一个经过网关验签的请求」之间的宽限：那段窗口里
+/// 没有任何续期者，用 12h 会让「登录后就走开」的会话白活 12 小时。
+const DEFAULT_SESSION_INIT_TTL_MS: u64 = 30 * 60 * 1000;
 
 /// 选项快照：`code -> value`
 static ADM_OPTION_CACHE: ArcSwapOption<HashMap<String, String>> = ArcSwapOption::const_empty();
@@ -62,6 +74,11 @@ static ADM_OPTION_CACHE: ArcSwapOption<HashMap<String, String>> = ArcSwapOption:
 /// 配置热更新会再次调用 `setup_adm_option_cache`，没有这个标记会重复 spawn，
 /// 每个副本都在刷同一份快照，白白放大数据库压力。
 static REFRESH_TASK_STARTED: AtomicBool = AtomicBool::new(false);
+
+/// 「登录初值可能配大了」的提醒是否已经打过
+///
+/// 每次登录都会读这个 getter，不做一次性标记会每个登录都刷一行。
+static SESSION_INIT_ALERTED: AtomicBool = AtomicBool::new(false);
 
 /// # 全量重建选项快照
 ///
@@ -251,6 +268,32 @@ pub fn get_token_ttl_ms() -> u64 {
     value as u64
 }
 
+/// # 登录后会话键初值（毫秒）
+///
+/// 必须 **≤** gatex 的 `[auth].session-idle-secs`：这个值只在首个网关请求之前
+/// 生效，配大了就是一段没有续期者的宽限期（12h 就是这么做出来的）；配小了会让
+/// 「登录后一直没发请求」的用户提前掉线。默认与 gatex 的默认 1800s 对齐。
+pub fn get_session_init_ttl_ms() -> u64 {
+    let value = get_option_i64(
+        OPTION_SESSION_INIT_TTL_MS,
+        DEFAULT_SESSION_INIT_TTL_MS as i64,
+    );
+    if value < 1 {
+        warn!("adm_option[{OPTION_SESSION_INIT_TTL_MS}]={value} is invalid, fallback to {DEFAULT_SESSION_INIT_TTL_MS}");
+        return DEFAULT_SESSION_INIT_TTL_MS;
+    }
+    // 护栏：这个值必须 ≤ gatex `[auth].session-idle-secs`，但 adm 读不到网关配置，
+    // 只能按「超过 1 小时基本不可能是空闲时长」这个常识提醒一次。12h 当初就是这么
+    // 溜进来的——没人校验，改完谁也不会察觉。
+    if value > SESSION_INIT_ALERT_MS as i64 && !SESSION_INIT_ALERTED.swap(true, Ordering::Relaxed) {
+        warn!(
+            "adm_option[{OPTION_SESSION_INIT_TTL_MS}]={value}ms 偏大：该值只覆盖「登录到首个\
+             网关请求」这段没有续期者的窗口，应 ≤ gatex [auth].session-idle-secs（默认 1800s）"
+        );
+    }
+    value as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,17 +357,21 @@ mod tests {
             DEFAULT_VERIFY_PASSWORD_WINDOW_MS
         );
 
-        // 认证两项随快照走：aud / ttl 非法值回退默认
+        // 认证三项随快照走：aud / ttl / 登录初值，非法值回退默认
         let mut auth = HashMap::new();
         auth.insert(OPTION_JWT_AUD.to_string(), "otherAud".to_string());
         auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "60000".to_string());
+        auth.insert(OPTION_SESSION_INIT_TTL_MS.to_string(), "120000".to_string());
         ADM_OPTION_CACHE.store(Some(Arc::new(auth.clone())));
         assert_eq!(get_jwt_aud(), "otherAud");
         assert_eq!(get_token_ttl_ms(), 60_000);
+        assert_eq!(get_session_init_ttl_ms(), 120_000);
 
         auth.insert(OPTION_TOKEN_TTL_MS.to_string(), "0".to_string());
+        auth.insert(OPTION_SESSION_INIT_TTL_MS.to_string(), "0".to_string());
         ADM_OPTION_CACHE.store(Some(Arc::new(auth)));
         assert_eq!(get_token_ttl_ms(), DEFAULT_TOKEN_TTL_MS);
+        assert_eq!(get_session_init_ttl_ms(), DEFAULT_SESSION_INIT_TTL_MS);
         assert_eq!(get_jwt_aud(), "otherAud");
     }
 }

@@ -54,6 +54,10 @@ jwt-private-key-file = "config/adm-jwt.pem"
 # 登录策略与其余认证参数仍在 adm_option 表（改完不用重启）：
 #   jwt_aud       必须与 gatex [auth].aud 一致，默认 admAuth
 #   token_ttl_ms  令牌绝对上限，默认 43200000（12h）
+#   session_init_ttl_ms  登录后会话键初值，默认 1800000（30 分钟）。**不是空闲时长**：
+#                 它只覆盖「登录成功」到「首个经过网关验签的请求」这段没有续期者的
+#                 窗口，必须 ≤ gatex [auth].session-idle-secs。写 12h 等于让登录后
+#                 就离开的会话白活 12 小时。
 # 会话空闲时长不在 adm 配：gatex [auth].session-idle-secs 每请求 EXPIRE，是唯一生效值。
 
 # 登录策略也配在 adm_option 表（改完不用重启）：
