@@ -1,4 +1,5 @@
-import { request, toQueryString } from "@/lib/http";
+import { API_BASE, request, toQueryString } from "@/lib/http";
+import { authHeaders } from "@/lib/auth-core";
 import type {
   AdmAppVo,
   AdmDashboardSaveInput,
@@ -99,6 +100,48 @@ export function crudApi<T>(prefix: string): CrudApi<T> {
       request<TreeDeletePreview>(`${prefix}/delete-preview/${encodeURIComponent(id)}`),
     reorder: (ids) => request(`${prefix}/reorder`, { method: "POST", body: { ids } }),
   };
+}
+
+/**
+ * 上传头像到 oss-rs-svr，返回可直接存进 `account_avatar` 的相对路径。
+ *
+ * 为什么不是扔给 adm-svr 转存：文件本来就该落在对象存储里，让 adm-svr 收一遍再转发
+ * 等于把 100MB 的文件体塞进业务服务。这里前端直连 oss-rs-svr 的上传接口
+ * `POST /oss/file/upload/{bucket}`，桶名用 `img`（图片桶），返回的 `previewUrl`
+ * 形如 `/oss/file/preview/{refid}.png`，补上服务名前缀就是网关可路由的地址。
+ *
+ * 生产同源：`/oss-rs-svr` 由网关按服务名剥前缀后转给 oss-rs-svr（要登录态）。
+ * 开发：vite 已配 `/oss-rs-svr` 代理，落到本机 oss-rs-svr。
+ */
+export async function uploadAvatar(file: File): Promise<string> {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? "";
+  const form = new FormData();
+  // 展示名先给，文件 part 必须最后：oss-rs-svr 逐个读 part，遇到文件才开始落盘。
+  form.append("fileName", ext ? `avatar-${Date.now()}.${ext}` : `avatar-${Date.now()}`);
+  form.append("file", file);
+
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(authHeaders())) headers.set(name, value);
+
+  const response = await fetch(`${API_BASE}/oss-rs-svr/oss/file/upload/img`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: form,
+  });
+  const text = await response.text();
+  let payload: { result?: number; msg?: string; extra?: { previewUrl?: string } } | undefined;
+  try {
+    payload = text ? JSON.parse(text) : undefined;
+  } catch {
+    payload = undefined;
+  }
+  if (!response.ok || !payload || payload.result !== 1) {
+    throw new Error(payload?.msg || `头像上传失败（HTTP ${response.status}）`);
+  }
+  const preview = payload.extra?.previewUrl;
+  if (!preview) throw new Error("头像已上传，但对象存储没有返回预览地址");
+  return `/oss-rs-svr${preview}`;
 }
 
 export const userApi = {

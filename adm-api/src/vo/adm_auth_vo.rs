@@ -34,6 +34,11 @@ pub struct AdmLoginVo {
     pub name: String,
     /// 昵称
     pub nick_name: Option<String>,
+    /// 账号头像
+    ///
+    /// 相对路径 `/oss-rs-svr/oss/file/preview/{refid}.{ext}`；为空表示没设头像。
+    /// 前端拿它直接当 img 的 src（同源，浏览器自动带登录 Cookie）。
+    pub account_avatar: Option<String>,
     /// 是否仍是初始口令
     ///
     /// `true` 时前端应强制跳转改密页面：初始口令是管理员重置出来的，

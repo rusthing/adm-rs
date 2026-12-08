@@ -25,6 +25,25 @@ pub struct AdmUserDto {
     /// 展示用，允许重复，不做唯一约束
     /// @len 0..=50
     pub nick_name: Option<String>,
+    /// 账号头像
+    /// 本系统上传的头像，存相对路径 `/oss-rs-svr/oss/file/preview/{refid}.{ext}`
+    /// 前端渲染时直接当 img 的 src 用（同源带 Cookie，网关按登录态放行）
+    /// 为空表示没设头像，界面回落到昵称/登录名首字
+    /// @len 0..=500
+    pub account_avatar: Option<String>,
+    /// 微信头像
+    /// 微信登录/绑定带回来的第三方头像 URL，原样保存，不落本系统存储
+    /// 只做展示留存，不参与账号头像的选择
+    /// @len 0..=500
+    pub wx_avatar: Option<String>,
+    /// QQ 头像
+    /// QQ 登录/绑定带回来的第三方头像 URL，原样保存
+    /// @len 0..=500
+    pub qq_avatar: Option<String>,
+    /// 钉钉头像
+    /// 钉钉登录/绑定带回来的第三方头像 URL，原样保存
+    /// @len 0..=500
+    pub dd_avatar: Option<String>,
     /// 手机号（登录用）
     /// 全局唯一（AK）：一个手机号只能定位一个账号
     /// 与 person.mobile 的语义不同，后者是人员档案上的联系方式

@@ -7,16 +7,18 @@ import type { AdmPermVo, AdmUserVo } from "@/lib/types";
 import { sm3 } from "@/lib/sm3";
 import { Badge, Button, Field, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast, useConfirm } from "@/components/ui/overlay";
+import { AvatarPicker } from "@/components/ui/user-avatar";
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Eraser, KeyRound, LoaderCircle, RefreshCw, ShieldCheck, UserCircle } from "lucide-react";
 
 interface ProfileForm {
   nickName: string;
+  accountAvatar: string;
   mobile: string;
   email: string;
   remark: string;
 }
 
-const EMPTY_FORM: ProfileForm = { nickName: "", mobile: "", email: "", remark: "" };
+const EMPTY_FORM: ProfileForm = { nickName: "", accountAvatar: "", mobile: "", email: "", remark: "" };
 
 function optionalText(value: string): string | undefined {
   const text = value.trim();
@@ -51,6 +53,7 @@ export function ProfilePage() {
     if (!user) return;
     setForm({
       nickName: user.nickName ?? "",
+      accountAvatar: user.accountAvatar ?? "",
       mobile: user.mobile ?? "",
       email: user.email ?? "",
       remark: user.remark ?? "",
@@ -110,10 +113,14 @@ export function ProfilePage() {
       await userApi.modify({
         id: session.userId,
         nickName: optionalText(form.nickName),
+        // 空串折成 null：ModifyDto 的 Some(None) 表示清空，不传等于「不修改」
+        accountAvatar: optionalText(form.accountAvatar),
         mobile: optionalText(form.mobile),
         email: optionalText(form.email),
         remark: optionalText(form.remark),
       });
+      // 顶栏头像读的是会话，保存后同步一份，省得刷新才变
+      updateSession({ accountAvatar: form.accountAvatar.trim() || undefined });
       toast.success("个人资料已保存");
       await queryClient.invalidateQueries({ queryKey: ["user", "profile"] });
     } catch (error) {
@@ -358,6 +365,15 @@ export function ProfilePage() {
               <Field label="昵称">
                 <Input value={form.nickName} onChange={(event) => setForm({ ...form, nickName: event.target.value })} />
               </Field>
+              <div className="sm:col-span-2">
+                <Field label="头像" hint="换完点「保存资料」才生效；不设头像时界面回落到昵称首字。">
+                  <AvatarPicker
+                    value={form.accountAvatar}
+                    name={form.nickName || userQuery.data?.name}
+                    onChange={(next) => setForm((current) => ({ ...current, accountAvatar: next }))}
+                  />
+                </Field>
+              </div>
               <Field
                 label="手机号"
                 hint={mobileSet ? "留空表示不修改；如需清空请点「清除」。" : "当前未设置。填写并保存后可绑定手机号登录。"}

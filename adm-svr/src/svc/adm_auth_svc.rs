@@ -860,6 +860,7 @@ impl AdmAuthSvc {
             user_id: user.id as u64,
             name: user.name,
             nick_name: user.nick_name,
+            account_avatar: user.account_avatar,
             login_pswd_default: user.login_pswd_default,
             // 审核口令允许留空（尚未启用审核功能），这里只判断「有没有配」。
             audit_pswd_set: !user.audit_pswd.trim().is_empty(),

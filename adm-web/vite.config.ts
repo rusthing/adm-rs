@@ -69,6 +69,13 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/oss-svr/, ""),
         },
+        // 头像上传走 oss-rs-svr（新对象存储）。网关按服务名前缀寻址，开发期同名前缀
+        // 直连本机 oss-rs-svr，剥离方式与网关一致。
+        "/oss-rs-svr": {
+          target: env.VITE_OSS_RS_TARGET?.trim() || "http://127.0.0.1:9840",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/oss-rs-svr/, ""),
+        },
         "/msg-svr": {
           target: env.VITE_MSG_TARGET?.trim() || "http://127.0.0.1:9002",
           changeOrigin: true,

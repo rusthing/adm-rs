@@ -57,6 +57,8 @@ export interface AuthSession {
   userId: string;
   name: string;
   nickName?: string;
+  /** 账号头像相对路径（`/oss-rs-svr/oss/file/preview/{refid}.{ext}`）；空表示没设 */
+  accountAvatar?: string;
   loginPswdDefault: boolean;
   /** 当前账号是否已设置审核口令 */
   auditPswdSet: boolean;
@@ -71,6 +73,7 @@ const DEV_SESSION: AuthSession = {
   userId: DEV_USER_ID,
   name: "system",
   nickName: "系统账号",
+  accountAvatar: undefined,
   loginPswdDefault: false,
   // 开发免登录没有真实账号，固定视为已设置，避免顶部一直挂着未设置提示。
   auditPswdSet: true,
@@ -261,6 +264,7 @@ interface LoginExtra {
   userId: number | string;
   name: string;
   nickName: string;
+  accountAvatar?: string;
   loginPswdDefault: boolean;
   auditPswdSet: boolean;
   loginLogId: string;
@@ -326,6 +330,7 @@ export async function loginWithPassword(account: string, password: string): Prom
     userId: String(payload.extra.userId),
     name: payload.extra.name,
     nickName: payload.extra.nickName,
+    accountAvatar: payload.extra.accountAvatar,
     loginPswdDefault: payload.extra.loginPswdDefault,
     auditPswdSet: payload.extra.auditPswdSet,
     loginLogId: payload.extra.loginLogId,

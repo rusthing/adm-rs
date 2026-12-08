@@ -13,6 +13,10 @@ pub struct Model {
     #[sea_orm(unique)]
     pub name: String,
     pub nick_name: Option<String>,
+    pub account_avatar: Option<String>,
+    pub wx_avatar: Option<String>,
+    pub qq_avatar: Option<String>,
+    pub dd_avatar: Option<String>,
     #[sea_orm(unique)]
     pub mobile: Option<String>,
     pub mobile_verified: bool,

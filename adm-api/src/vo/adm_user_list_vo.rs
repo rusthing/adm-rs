@@ -41,6 +41,19 @@ pub struct AdmUserListVo {
     /// 昵称
     #[builder(default, setter(into))]
     pub nick_name: Option<String>,
+    /// 账号头像
+    /// 本系统上传的头像，相对路径 `/oss-rs-svr/oss/file/preview/{refid}.{ext}`
+    #[builder(default, setter(into))]
+    pub account_avatar: Option<String>,
+    /// 微信头像
+    #[builder(default, setter(into))]
+    pub wx_avatar: Option<String>,
+    /// QQ 头像
+    #[builder(default, setter(into))]
+    pub qq_avatar: Option<String>,
+    /// 钉钉头像
+    #[builder(default, setter(into))]
+    pub dd_avatar: Option<String>,
     /// 手机号（登录用，脱敏）
     /// 全局唯一（AK）；序列化输出形如 `138****8000`
     #[builder(default, setter(into))]
@@ -107,6 +120,10 @@ impl From<crate::mo::adm_user::ModelEx> for AdmUserListVo {
             person_id: m.person_id.map(Into::into),
             name: m.name,
             nick_name: m.nick_name,
+            account_avatar: m.account_avatar,
+            wx_avatar: m.wx_avatar,
+            qq_avatar: m.qq_avatar,
+            dd_avatar: m.dd_avatar,
             mobile: m.mobile.map(Into::into),
             mobile_verified: m.mobile_verified,
             email: m.email.map(Into::into),

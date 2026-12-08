@@ -52,6 +52,8 @@ export interface AdmLoginVo {
   userId: string;
   name: string;
   nickName?: string;
+  /** 账号头像相对路径，形如 `/oss-rs-svr/oss/file/preview/{refid}.png`；空表示没设 */
+  accountAvatar?: string;
   loginPswdDefault: boolean;
   /** 当前账号是否已设置审核口令 */
   auditPswdSet: boolean;
@@ -83,6 +85,14 @@ export interface AdmUserVo extends AuditFields {
   personId?: string;
   name: string;
   nickName?: string;
+  /** 账号头像（本系统上传）：`/oss-rs-svr/oss/file/preview/{refid}.{ext}` */
+  accountAvatar?: string;
+  /** 微信头像（第三方登录带回，原样展示） */
+  wxAvatar?: string;
+  /** QQ 头像 */
+  qqAvatar?: string;
+  /** 钉钉头像 */
+  ddAvatar?: string;
   mobile?: string;
   mobileVerified: boolean;
   email?: string;
@@ -363,6 +373,8 @@ export interface AuthSession {
   userId: string;
   name: string;
   nickName?: string;
+  /** 账号头像相对路径 `/oss-rs-svr/oss/file/preview/{refid}.{ext}`；空表示没设 */
+  accountAvatar?: string;
   loginPswdDefault: boolean;
   /** 当前账号是否已设置审核口令 */
   auditPswdSet: boolean;

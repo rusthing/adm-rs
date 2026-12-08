@@ -12,6 +12,7 @@ import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope
 import { Badge, Button, Checkbox, Input, Select, Spinner } from "@/components/ui/primitives";
 import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
+import { AvatarPicker, ThirdPartyAvatars, UserAvatar } from "@/components/ui/user-avatar";
 import { sm3 } from "@/lib/sm3";
 import type {
   AdmOrgUserVo,
@@ -647,9 +648,12 @@ export function UsersPage() {
       key: "name",
       label: "登录名",
       render: (row) => (
-        <div>
-          <div className="font-medium text-ink">{row.name}</div>
-          <div className="mt-0.5 text-[11px] text-muted">{row.nickName?.trim() || "--"}</div>
+        <div className="flex items-center gap-2.5">
+          <UserAvatar src={row.accountAvatar} name={row.nickName?.trim() || row.name} size="sm" />
+          <div className="min-w-0">
+            <div className="truncate font-medium text-ink">{row.name}</div>
+            <div className="mt-0.5 truncate text-[11px] text-muted">{row.nickName?.trim() || "--"}</div>
+          </div>
         </div>
       ),
     },
@@ -742,6 +746,33 @@ export function UsersPage() {
           : "登录名需 4-32 位，字母开头，只含字母、数字与下划线",
     },
     { name: "nickName", label: "昵称", placeholder: "展示用，可重复" },
+    {
+      name: "accountAvatar",
+      label: "头像",
+      span: 2,
+      render: (value, onChange, values) => (
+        <AvatarPicker
+          value={typeof value === "string" ? value : undefined}
+          name={String(values.nickName ?? values.name ?? "")}
+          onChange={(next) => onChange(next)}
+        />
+      ),
+      hint: "上传后自动落到 oss-rs-svr，库里存相对路径；不设头像时列表回落到昵称首字。",
+    },
+    {
+      name: "wxAvatar",
+      label: "第三方头像",
+      span: 2,
+      // 三个第三方头像只读展示：值来自微信 / QQ / 钉钉登录，不在管理端点上传。
+      render: (_value, _onChange, values) => (
+        <ThirdPartyAvatars
+          wx={typeof values.wxAvatar === "string" ? values.wxAvatar : undefined}
+          qq={typeof values.qqAvatar === "string" ? values.qqAvatar : undefined}
+          dd={typeof values.ddAvatar === "string" ? values.ddAvatar : undefined}
+        />
+      ),
+      hint: "由第三方登录带回，原样保存；管理端只读。",
+    },
     {
       name: "personId",
       label: "关联人员",
@@ -841,6 +872,10 @@ export function UsersPage() {
     personId: row.personId ?? "",
     name: row.name,
     nickName: row.nickName ?? "",
+    accountAvatar: row.accountAvatar ?? "",
+    wxAvatar: row.wxAvatar ?? "",
+    qqAvatar: row.qqAvatar ?? "",
+    ddAvatar: row.ddAvatar ?? "",
     mobile: row.mobile ?? "",
     email: row.email ?? "",
     loginPswd: "",
@@ -853,6 +888,7 @@ export function UsersPage() {
     const payload: Record<string, unknown> = {
       name: String(values.name ?? "").trim(),
       nickName: optionalText(values.nickName),
+      accountAvatar: optionalText(values.accountAvatar),
       mobile: optionalText(values.mobile),
       email: optionalText(values.email),
       remark: optionalText(values.remark),

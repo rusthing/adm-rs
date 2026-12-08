@@ -3,6 +3,9 @@ import type { PageQuery, Ro } from "@/lib/types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 
+/** 业务接口前缀（`VITE_API_BASE`），跨服务调用（如上传头像到 oss-rs-svr）也拼在它后面 */
+export { API_BASE };
+
 export class ApiError extends Error {
   readonly result?: number;
   readonly code?: string;

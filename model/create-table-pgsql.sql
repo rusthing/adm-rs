@@ -2581,6 +2581,10 @@ create table adm_user (
    person_id            INT8                 null,
    name                 VARCHAR(50)          not null,
    nick_name            VARCHAR(50)          null,
+   account_avatar       VARCHAR(500)         null,
+   wx_avatar            VARCHAR(500)         null,
+   qq_avatar            VARCHAR(500)         null,
+   dd_avatar            VARCHAR(500)         null,
    mobile               VARCHAR(20)          null,
    mobile_verified      BOOL                 not null default false,
    email                VARCHAR(50)          null,
@@ -2637,6 +2641,29 @@ comment on column adm_user.nick_name is
 '昵称
 展示用，允许重复，不做唯一约束
 @len 0..=50';
+
+comment on column adm_user.account_avatar is
+'账号头像
+本系统上传的头像，存相对路径 `/oss-rs-svr/oss/file/preview/{refid}.{ext}`
+前端渲染时直接当 img 的 src 用（同源带 Cookie，网关按登录态放行）
+为空表示没设头像，界面回落到昵称/登录名首字
+@len 0..=500';
+
+comment on column adm_user.wx_avatar is
+'微信头像
+微信登录/绑定带回来的第三方头像 URL，原样保存，不落本系统存储
+只做展示留存，不参与账号头像的选择
+@len 0..=500';
+
+comment on column adm_user.qq_avatar is
+'QQ 头像
+QQ 登录/绑定带回来的第三方头像 URL，原样保存
+@len 0..=500';
+
+comment on column adm_user.dd_avatar is
+'钉钉头像
+钉钉登录/绑定带回来的第三方头像 URL，原样保存
+@len 0..=500';
 
 comment on column adm_user.mobile is
 '手机号（登录用）
