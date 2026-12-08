@@ -16,11 +16,15 @@
 --
 -- 四列都可空、无默认值：现存 5382 个账号里只有 14 个有头像，给默认值等于编造数据。
 -- 不挂唯一约束：头像本来就可重复（同一张图可能被多个账号用）。
+--
+-- 用 if not exists：这四列已经用 psql 手工加到生产库、但 _sqlx_migrations 里不留记录，
+-- 由新二进制启动时自己跑一次并写记录。带 if not exists 就不会因为「列已存在」把服务启崩，
+-- 记录与二进制内嵌 SQL 的 checksum 也天然一致（手工插记录那种做法一旦 sha 对不上就 VersionMismatch）。
 
-alter table adm_user add column account_avatar VARCHAR(500) null;
-alter table adm_user add column wx_avatar VARCHAR(500) null;
-alter table adm_user add column qq_avatar VARCHAR(500) null;
-alter table adm_user add column dd_avatar VARCHAR(500) null;
+alter table adm_user add column if not exists account_avatar VARCHAR(500) null;
+alter table adm_user add column if not exists wx_avatar VARCHAR(500) null;
+alter table adm_user add column if not exists qq_avatar VARCHAR(500) null;
+alter table adm_user add column if not exists dd_avatar VARCHAR(500) null;
 
 comment on column adm_user.account_avatar is
 '账号头像
