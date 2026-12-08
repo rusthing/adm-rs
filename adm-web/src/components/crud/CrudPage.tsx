@@ -31,8 +31,21 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui/primitives";
-import { Modal, useToast } from "@/components/ui/overlay";
+import { Modal, useBodyScrollLock, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
+import {
+  DENSITY_ACTION_CELL_CLASS,
+  DENSITY_CELL_CLASS,
+  DENSITY_HEAD_CLASS,
+  TableTools,
+} from "./table-tools";
+import {
+  applyColumnPrefs,
+  readTablePrefs,
+  writeTablePrefs,
+  type TableDensity,
+  type TablePrefs,
+} from "./table-prefs";
 import { AuditPasswordField, verifyAuditPassword } from "@/components/ui/audit-password";
 import { ScopePanel } from "./scope-panel";
 import { effectiveScopeValue, scopeCreateValue, scopePanelVisible } from "./scope";
@@ -148,6 +161,11 @@ interface CrudPageProps<T extends { id: string }> {
   title: string;
   subtitle?: ReactNode;
   prefix: string;
+  /**
+   * 表格工具（紧凑程度 / 列设置）的偏好键，默认取 `prefix`。
+   * 只有同一接口下存在两张结构不同的表时才需要显式区分。
+   */
+  tableId?: string;
   columns: CrudColumn<T>[];
   fields: CrudField[];
   itemLabel: (row: T) => string;
@@ -360,6 +378,7 @@ export function CrudPage<T extends { id: string }>({
   title,
   subtitle,
   prefix,
+  tableId,
   columns,
   fields,
   itemLabel,
@@ -399,6 +418,35 @@ export function CrudPage<T extends { id: string }>({
   const [keyword, setKeyword] = useState("");
   const [appliedKeyword, setAppliedKeyword] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
+
+  /** 表格工具偏好键：默认就是接口前缀，同一实体只有一张表时不必额外声明。 */
+  const tablePrefsKey = tableId ?? prefix;
+  const [tablePrefs, setTablePrefs] = useState<TablePrefs>(() => readTablePrefs(tablePrefsKey));
+  const [fullscreen, setFullscreen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const cellPad = DENSITY_CELL_CLASS[tablePrefs.density];
+  const actionCellPad = DENSITY_ACTION_CELL_CLASS[tablePrefs.density];
+  const headPad = DENSITY_HEAD_CLASS[tablePrefs.density];
+
+  // 同一路由切换实体（组件复用）时重新读偏好，避免把上一张表的列设置串过来。
+  useEffect(() => {
+    setTablePrefs(readTablePrefs(tablePrefsKey));
+    setFullscreen(false);
+  }, [tablePrefsKey]);
+
+  // 全屏用固定层实现（联邦 iframe 里浏览器全屏 API 不可靠）；Esc 退出，
+  // 有弹窗叠在上面时让弹窗先处理 Esc，这里不抢。
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fullscreen]);
+  useBodyScrollLock(fullscreen);
 
   const [filterValues, setFilterValues] = useState<CrudFilterValues>({});
 
@@ -627,9 +675,13 @@ export function CrudPage<T extends { id: string }>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageRows, sortable, collapsedTree, expandedTree, effectiveDefaultCollapsed]);
 
-  // 列顺序：排序 → 名称/普通列（首列左固定）→ 开关列（右固定）→ 操作列（右固定）。
+  // 列顺序：业务列（按用户保存的顺序、剔除隐藏列）→ 开关列（右固定）→ 操作列（右固定）。
   // 页面 columns 中开关列的位置不一，这里统一挪到操作列之前，不改各页面的声明顺序。
-  const regularColumns = columns.filter((column) => !column.toggle);
+  // 排序/序号列、状态列、操作列是表格结构，始终显示，不参与隐藏与排序。
+  const businessColumns = columns.filter((column) => !column.toggle);
+  const visibleBusinessColumns = applyColumnPrefs(businessColumns, tablePrefs);
+  /** 全部列被隐藏时的兜底：保留声明里的第一列，表格不能只剩操作列。 */
+  const regularColumns = visibleBusinessColumns.length > 0 ? visibleBusinessColumns : businessColumns.slice(0, 1);
   const toggleColumns = columns.filter((column) => column.toggle);
   const showActions = canEdit || canDelete || Boolean(rowActions);
   /** 越靠前的开关列离右边越远：最后一个紧贴操作列，其余依次往左叠 104px。 */
@@ -810,7 +862,10 @@ export function CrudPage<T extends { id: string }>({
     return (
       <td
         style={{ width: sortColumnWidth }}
-        className="sticky left-0 z-10 whitespace-nowrap border-r border-line bg-surface px-3 py-2.5 align-middle group-hover:bg-row-hover"
+        className={cn(
+          "sticky left-0 z-10 whitespace-nowrap border-r border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
+          cellPad,
+        )}
       >
         <div className={cn("flex items-center gap-1", !isTreeTable && "justify-end")}>
           {isTreeTable && <span className="shrink-0" style={{ width: depth * 8 }} aria-hidden />}
@@ -884,6 +939,37 @@ export function CrudPage<T extends { id: string }>({
   const reload = () => {
     invalidate();
     setReloadTick((tick) => tick + 1);
+  };
+
+  /** 表格工具「刷新」：只重取当前表（含排序用的全量列表），不整页重载。 */
+  const refreshTable = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: [prefix] });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  /** 紧凑程度即时生效并记住：面板里没有保存按钮，改完就走。 */
+  const changeDensity = (density: TableDensity) => {
+    const next = { ...tablePrefs, density };
+    setTablePrefs(next);
+    writeTablePrefs(tablePrefsKey, next);
+  };
+
+  const saveColumnPrefs = () => {
+    writeTablePrefs(tablePrefsKey, tablePrefs);
+    toast.success("列设置已保存", "下次打开这张表沿用当前列顺序与显示列");
+  };
+
+  const resetColumnPrefs = () => {
+    // 只重置列，保留用户已经选好的紧凑程度。
+    const next: TablePrefs = { density: tablePrefs.density, hidden: [], order: [] };
+    setTablePrefs(next);
+    writeTablePrefs(tablePrefsKey, next);
+    toast.success("已恢复默认列");
   };
 
   /** 行内状态开关：只提交该状态字段，避免把表单里的其它字段一起写回。 */
@@ -1168,81 +1254,100 @@ export function CrudPage<T extends { id: string }>({
           />
         )}
         {sidePanel}
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-panel">
-          {/* 搜索 / 筛选区：关键字输入即查（350ms 防抖、Enter 立即），所以这里不再
-              放「刷新」——它与查询打的是同一个接口，纯重复。整行不换行，
-              条件多到放不下时横向滚动，而不是把工具栏压成两三行。 */}
-          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-sunken/40 px-3 py-2.5">
-            <SearchInput
-              value={keyword}
-              onChange={setKeyword}
-              onEnter={applyKeywordNow}
-              onEscape={clearKeyword}
-              placeholder={keywordPlaceholder(filters, searchPlaceholder)}
-              ariaLabel="按关键字搜索"
-              className="w-[240px] shrink-0"
-            />
+        <section
+          aria-label={`${title}表格`}
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-line bg-surface",
+            // 全屏用固定层而不是浏览器 Fullscreen API：联邦 iframe 里后者需要宿主授权，
+            // 这里只要盖住当前应用即可，Esc 退出。
+            fullscreen ? "fixed inset-0 z-[55] rounded-none" : "rounded-[14px] shadow-panel",
+          )}
+        >
+          {/* 搜索 / 筛选区：左边条件可横向滚动，右边「条数 + 表格工具」常驻不滚走。
+              表格工具（刷新 / 紧凑程度 / 列设置 / 全屏）由 CrudPage 统一渲染，
+              所有列表页保持同一顺序与样式，页面不再各自维护。 */}
+          <div className="flex shrink-0 items-center gap-2 border-b border-line bg-sunken/40 px-3 py-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+              <SearchInput
+                value={keyword}
+                onChange={setKeyword}
+                onEnter={applyKeywordNow}
+                onEscape={clearKeyword}
+                placeholder={keywordPlaceholder(filters, searchPlaceholder)}
+                ariaLabel="按关键字搜索"
+                className="w-[240px] shrink-0"
+              />
 
-            {/* 扩展筛选器：select / boolean / date-range / entity 均由 schema 驱动 */}
-            {filters
-              ?.filter((f) => f.type !== "keyword")
-              .map((def) => (
-                <FilterControl
-                  key={def.name}
-                  def={def}
-                  value={filterValues[def.name]}
-                  prefix={prefix}
-                  onChange={(value) => updateFilter(def.name, value)}
-                />
-              ))}
+              {/* 扩展筛选器：select / boolean / date-range / entity 均由 schema 驱动 */}
+              {filters
+                ?.filter((f) => f.type !== "keyword")
+                .map((def) => (
+                  <FilterControl
+                    key={def.name}
+                    def={def}
+                    value={filterValues[def.name]}
+                    prefix={prefix}
+                    onChange={(value) => updateFilter(def.name, value)}
+                  />
+                ))}
 
-            {hasActiveFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  clearKeyword();
-                  clearFilters();
-                }}
-                title="清空关键字与全部筛选条件并回到第一页"
-              >
-                <X size={13} /> 重置
-              </Button>
-            )}
-
-            {isTreeTable && allTreeKeys.length > 0 && (
-              <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                <button
+              {hasActiveFilters && (
+                <Button
                   type="button"
-                  onClick={expandAllTree}
-                  disabled={allTreeOpen}
-                  aria-label="展开所有节点"
-                  title="展开所有节点"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    clearKeyword();
+                    clearFilters();
+                  }}
+                  title="清空关键字与全部筛选条件并回到第一页"
                 >
-                  <ChevronsUpDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={collapseAllTree}
-                  disabled={allTreeClosed}
-                  aria-label="收起所有节点"
-                  title="收起所有节点"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
-                >
-                  <ChevronsDownUp size={13} />
-                </button>
-              </div>
-            )}
-            <span
-              className={cn(
-                "shrink-0 whitespace-nowrap text-[11.5px] text-muted",
-                !isTreeTable && "ml-auto",
+                  <X size={13} /> 重置
+                </Button>
               )}
-            >
-              共 {total} 条
-            </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5 border-l border-line/70 pl-3">
+              {isTreeTable && allTreeKeys.length > 0 && (
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={expandAllTree}
+                    disabled={allTreeOpen}
+                    aria-label="展开所有节点"
+                    title="展开所有节点"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  >
+                    <ChevronsUpDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={collapseAllTree}
+                    disabled={allTreeClosed}
+                    aria-label="收起所有节点"
+                    title="收起所有节点"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  >
+                    <ChevronsDownUp size={13} />
+                  </button>
+                </div>
+              )}
+              <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-muted sm:inline">
+                共 {total} 条
+              </span>
+              <TableTools
+                columns={businessColumns.map((column) => ({ key: column.key, label: column.label }))}
+                prefs={tablePrefs}
+                onPrefsChange={setTablePrefs}
+                onDensityChange={changeDensity}
+                onSave={saveColumnPrefs}
+                onReset={resetColumnPrefs}
+                onRefresh={() => void refreshTable()}
+                refreshing={refreshing}
+                fullscreen={fullscreen}
+                onToggleFullscreen={() => setFullscreen((current) => !current)}
+              />
+            </div>
           </div>
 
           {query.isLoading ? (
@@ -1296,7 +1401,10 @@ export function CrudPage<T extends { id: string }>({
                     {sortable && (
                       <th
                         style={{ width: sortColumnWidth }}
-                        className="sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 py-2 text-right text-[11px] font-semibold text-ink-soft"
+                        className={cn(
+                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 text-right text-[11px] font-semibold text-ink-soft",
+                          headPad,
+                        )}
                       >
                         排序
                       </th>
@@ -1308,7 +1416,8 @@ export function CrudPage<T extends { id: string }>({
                           index === 0 && sortable ? { left: sortColumnWidth } : undefined
                         }
                         className={cn(
-                          "sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 py-2 text-[11px] font-semibold text-ink-soft",
+                          "sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 text-[11px] font-semibold text-ink-soft",
+                          headPad,
                           (column.align === "right" || column.type === "number") && "text-right",
                           // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
                           index === 0 && "z-[15] border-r border-line",
@@ -1323,7 +1432,8 @@ export function CrudPage<T extends { id: string }>({
                         key={column.key}
                         style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 py-2 text-[11px] font-semibold text-ink-soft",
+                          "sticky top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-[11px] font-semibold text-ink-soft",
+                          headPad,
                           PIN_RIGHT_SHADOW,
                         )}
                       >
@@ -1334,7 +1444,8 @@ export function CrudPage<T extends { id: string }>({
                       <th
                         style={{ width: ACTION_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 py-2 text-right text-[11px] font-semibold text-ink-soft",
+                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-right text-[11px] font-semibold text-ink-soft",
+                          headPad,
                           PIN_RIGHT_SHADOW,
                         )}
                       >
@@ -1367,7 +1478,8 @@ export function CrudPage<T extends { id: string }>({
                               : undefined
                         }
                         className={cn(
-                          "px-3 py-2.5 align-middle text-[12.5px] text-ink-soft",
+                          "px-3 align-middle text-[12.5px] text-ink-soft",
+                          cellPad,
                           (column.align === "right" || column.type === "number") && "text-right tabular-nums",
                           pinnedLeft && "sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
                           pinnedLeft && !sortable && "left-0",
@@ -1414,7 +1526,8 @@ export function CrudPage<T extends { id: string }>({
                         <td
                           style={{ width: ACTION_COLUMN_WIDTH }}
                           className={cn(
-                            "sticky right-0 z-[15] whitespace-nowrap border-l border-line bg-surface px-3 py-2 text-right group-hover:bg-row-hover",
+                            "sticky right-0 z-[15] whitespace-nowrap border-l border-line bg-surface px-3 text-right group-hover:bg-row-hover",
+                            actionCellPad,
                             PIN_RIGHT_SHADOW,
                           )}
                         >
