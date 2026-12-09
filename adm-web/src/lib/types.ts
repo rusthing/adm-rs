@@ -342,6 +342,8 @@ export interface AdmLoginLogVo extends AuditFields {
   userId?: string;
   loginMs: string;
   logoutMs?: string;
+  /** 结束原因：logout/replaced/timeout/revoked/expired/migration */
+  logoutReason?: string;
   loginIp: string;
 }
 

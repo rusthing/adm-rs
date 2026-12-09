@@ -15,6 +15,21 @@ function duration(row: AdmLoginLogVo): string {
   return `${minutes} 分 ${seconds % 60} 秒`;
 }
 
+/** 结束原因：服务端写入的枚举值转中文；未知值原样显示，便于发现新增口径。 */
+const LOGOUT_REASON_LABELS: Record<string, string> = {
+  logout: "主动登出",
+  replaced: "重复登录",
+  timeout: "空闲超时",
+  revoked: "强制下线",
+  expired: "令牌过期",
+  migration: "历史归并",
+};
+
+function logoutReason(row: AdmLoginLogVo): string {
+  if (!row.logoutReason) return row.logoutMs ? "--" : "进行中";
+  return LOGOUT_REASON_LABELS[row.logoutReason] ?? row.logoutReason;
+}
+
 export function LoginLogsPage() {
   const userName = useUserName();
 
@@ -35,6 +50,13 @@ export function LoginLogsPage() {
       render: (row) => <span className="text-[11.5px]">{duration(row)}</span>,
     },
     { key: "logoutMs", label: "登出时间", type: "datetime" },
+    {
+      key: "logoutReason",
+      label: "结束原因",
+      sortable: false,
+      className: "whitespace-nowrap",
+      render: (row) => <span className="text-[11.5px]">{logoutReason(row)}</span>,
+    },
     { key: "id", label: "日志编号", type: "id" },
   ];
 

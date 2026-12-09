@@ -18,3 +18,6 @@ coverage
 .idea
 .vscode/*
 !.vscode/extensions.json
+
+# Module Federation 构建缓存
+.mf
