@@ -478,15 +478,23 @@ export function ManagedPicker<T>({
                   </div>
 
                   <div className="min-h-0 flex-1 overflow-auto">
-                    <table className="w-full table-fixed border-collapse text-left">
-                      <thead className="sticky top-0 z-10 bg-sunken/95 text-[10.5px] font-medium text-muted">
+                    {/* 与 CrudPage 同一套表格规范：border-separate 才能让 th 的 sticky 在
+                        Safari 生效；行线落在单元格上，不落在 tr 上。 */}
+                    <table className="w-full table-fixed border-separate border-spacing-0 text-left">
+                      <thead>
                         <tr>
                           {columns.map((column) => (
-                            <th key={column.key} className={cn("px-2.5 py-1.5 font-medium", column.className)}>
+                            <th
+                              key={column.key}
+                              className={cn(
+                                "sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-sunken px-2.5 py-1.5 text-left text-[10.5px] font-medium text-muted",
+                                column.className,
+                              )}
+                            >
                               {column.label}
                             </th>
                           ))}
-                          <th className="w-8" />
+                          <th className="sticky top-0 z-20 w-8 border-b border-line-strong bg-sunken" />
                         </tr>
                       </thead>
                       <tbody>
@@ -498,16 +506,22 @@ export function ManagedPicker<T>({
                               key={id}
                               onClick={() => choose(row)}
                               className={cn(
-                                "cursor-pointer border-t border-line/60 text-[12px] transition-colors",
+                                "cursor-pointer text-[12px] transition-colors",
                                 active ? "bg-accent-soft/60" : "hover:bg-sunken/70",
                               )}
                             >
                               {columns.map((column) => (
-                                <td key={column.key} className={cn("truncate px-2.5 py-1.5 align-middle", column.className)}>
+                                <td
+                                  key={column.key}
+                                  className={cn(
+                                    "truncate border-b border-line/60 px-2.5 py-1.5 align-middle",
+                                    column.className,
+                                  )}
+                                >
                                   {column.render(row)}
                                 </td>
                               ))}
-                              <td className="px-1 py-1.5 text-center">
+                              <td className="border-b border-line/60 px-1 py-1.5 text-center">
                                 {active ? <Check className="mx-auto size-3.5 text-accent" /> : null}
                               </td>
                             </tr>

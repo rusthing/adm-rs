@@ -425,6 +425,15 @@ export function CrudPage<T extends { id: string }>({
   /** 树形表一次取全量、默认收起、不分页；分页只服务于平铺列表。 */
   const isTreeTable = sortable?.kind === "tree";
   const sortColumnWidth = isTreeTable ? TREE_SORT_COLUMN_WIDTH : SORT_COLUMN_WIDTH;
+  /**
+   * 操作列的实际宽度。
+   *
+   * 操作列写的是 160px，但表格是自动布局，按钮多时会按内容撑宽（角色 / 重置口令 /
+   * 编辑 / 删除 实测 349px）。开关列的 right 偏移必须跟真实宽度走，否则固定列会叠在
+   * 一起：开关列被操作列盖住，表头只剩一条缝。
+   */
+  const [actionColumnWidth, setActionColumnWidth] = useState(ACTION_COLUMN_WIDTH);
+  const actionHeadRef = useRef<HTMLTableCellElement | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
@@ -763,7 +772,26 @@ export function CrudPage<T extends { id: string }>({
   const showActions = canEdit || canDelete || Boolean(rowActions);
   /** 越靠前的开关列离右边越远：最后一个紧贴操作列，其余依次往左叠 104px。 */
   const toggleRight = (index: number) =>
-    ACTION_COLUMN_WIDTH + (toggleColumns.length - 1 - index) * TOGGLE_COLUMN_WIDTH;
+    (showActions ? actionColumnWidth : 0) + (toggleColumns.length - 1 - index) * TOGGLE_COLUMN_WIDTH;
+  /**
+   * 量操作列的真实宽度：自动布局下它会按按钮内容撑开，写死的 160 只能当初始值。
+   * rows.length 参与依赖，是因为表格要等首屏数据到位才挂载。
+   */
+  useEffect(() => {
+    const head = actionHeadRef.current;
+    if (!showActions || !head) {
+      setActionColumnWidth(0);
+      return;
+    }
+    const sync = () => {
+      const width = Math.round(head.getBoundingClientRect().width);
+      if (width > 0) setActionColumnWidth(width);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(head);
+    return () => observer.disconnect();
+  }, [showActions, rows.length]);
   /** 单元格渲染顺序与表头一致；附带的固定信息由列在渲染序列中的位置决定。 */
   const dataColumns = [
     ...regularColumns.map((column, index) => ({ column, pinnedLeft: index === 0, right: undefined as number | undefined })),
@@ -938,7 +966,7 @@ export function CrudPage<T extends { id: string }>({
     const disabledTitle = hasActiveFilters ? "清除搜索与筛选条件后可调整排序" : "排序数据加载中";
     return (
       <td
-        style={{ width: sortColumnWidth }}
+        style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
         className={cn(
           "sticky left-0 z-10 whitespace-nowrap border-r border-b border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
           cellPad,
@@ -1492,9 +1520,9 @@ export function CrudPage<T extends { id: string }>({
                   <tr className="bg-sunken">
                     {showSortColumn && (
                       <th
-                        style={{ width: sortColumnWidth }}
+                        style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
                         className={cn(
-                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky left-0 top-0 z-40 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                         )}
                       >
@@ -1522,10 +1550,10 @@ export function CrudPage<T extends { id: string }>({
                           }}
                           className={cn(
                             // 表头统一左对齐：数字列只让单元格右对齐，标题不跟着跑。
-                            "group/head sticky top-0 z-10 whitespace-nowrap border-b border-line-strong bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                            "group/head sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                             headPad,
-                            // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
-                            index === 0 && "z-[15] border-r border-line",
+                            // 首列即身份/名称列：无论有无排序列都左固定；与排序列同级，高于普通表头和固定单元格。
+                            index === 0 && "z-40 border-r border-line",
                             index === 0 && !showSortColumn && "left-0",
                           )}
                         >
@@ -1608,9 +1636,9 @@ export function CrudPage<T extends { id: string }>({
                     {toggleColumns.map((column, index) => (
                       <th
                         key={column.key}
-                        style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH }}
+                        style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH, minWidth: TOGGLE_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky top-0 z-[15] whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1620,9 +1648,10 @@ export function CrudPage<T extends { id: string }>({
                     ))}
                     {showActions && (
                       <th
+                        ref={actionHeadRef}
                         style={{ width: ACTION_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky right-0 top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1651,6 +1680,7 @@ export function CrudPage<T extends { id: string }>({
                         style={{
                           // 表头与单元格共用同一列宽偏好，避免只有表头变宽、内容列不动。
                           width: right !== undefined ? TOGGLE_COLUMN_WIDTH : widthOf(column.key),
+                          ...(right !== undefined ? { minWidth: TOGGLE_COLUMN_WIDTH } : {}),
                           ...(right !== undefined ? { right } : {}),
                           ...(pinnedLeft && showSortColumn ? { left: sortColumnWidth } : {}),
                         }}
