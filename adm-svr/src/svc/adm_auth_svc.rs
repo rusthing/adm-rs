@@ -54,8 +54,8 @@ use robotech::dao::{begin_transaction, commit_transaction};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
 use sea_orm::{
-    ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, Set,
+    ActiveValue, ColumnTrait, Condition, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, Set, Statement,
 };
 use tracing::warn;
 use validator::Validate;
@@ -129,7 +129,7 @@ impl AdmAuthSvc {
     ///
     /// ## 参数
     /// * `dto` - 登录请求（账号标识 + 前端一次摘要）
-    /// * `login_ip` - 客户端 IP，来自连接的 `SocketAddr`
+    /// * `login_ip` - 客户端 IP：经过网关时取 `X-Real-IP`，直连时为连接对端
     ///
     /// ## 返回值
     /// * `Ok(Ro<AdmLoginVo>)` - 成功带令牌；业务拒绝时 `Ro::is_err()` 为真并带编码
@@ -141,8 +141,15 @@ impl AdmAuthSvc {
         let tx = begin_transaction(db.as_ref()).await?;
         // 失败路径（口令错、锁定）也要落库，所以先把结果拿出来再统一提交；
         // 只有真出错才让 tx 在 `?` 上 drop 回滚
-        let ro = Self::login_in_tx(&dto, login_ip, &tx).await?;
+        let mut replaced_session_ids = Vec::new();
+        let ro = Self::login_in_tx(&dto, login_ip, &tx, &mut replaced_session_ids).await?;
         commit_transaction(tx).await?;
+        // 必须等旧会话结束时间提交后再吊销；Redis 失败只告警，不回滚已成功登录。
+        for old_id in replaced_session_ids {
+            if let Err(error) = AdmTokenUtils::revoke(old_id).await {
+                warn!("顶号后吊销旧会话 {old_id} 失败: {error}");
+            }
+        }
         Ok(ro)
     }
 
@@ -178,6 +185,8 @@ impl AdmAuthSvc {
                 None => {
                     let mut active: adm_login_log::ActiveModel = log.into();
                     active.logout_ms = Set(Some(now as i64));
+                    active.logout_reason = Set(Some("logout".to_string()));
+                    active.updater_id = Set(SYSTEM_OPERATOR_ID);
                     // 让 DAO 用服务端时间推进 update_ms
                     active.update_ms = ActiveValue::NotSet;
                     AdmLoginLogDao::update(active, db.as_ref()).await?;
@@ -758,6 +767,7 @@ impl AdmAuthSvc {
         dto: &AdmLoginDto,
         login_ip: &str,
         db: &C,
+        replaced_session_ids: &mut Vec<u64>,
     ) -> Result<Ro<AdmLoginVo>, SvcError>
     where
         C: ConnectionTrait,
@@ -827,7 +837,39 @@ impl AdmAuthSvc {
                 .code(Some(ADM_CODE_ACCOUNT_EXPIRED.to_string())));
         }
 
-        // 6. 成功：清零失败计数、记录本次登录
+        // 6. 成功：同用户、同 IP 的旧未结束会话由本次登录顶掉。
+        // advisory lock 在事务提交/回滚时自动释放，串行化同一组合的并发登录；
+        // 部分唯一索引仍是所有写入路径的最终兜底。
+        if db.get_database_backend() == DbBackend::Postgres {
+            let lock_key = format!("adm:login:{user_id}:{login_ip}", user_id = user.id);
+            let lock_stmt = Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+                [lock_key.into()],
+            );
+            // 原生 SQL 走 execute_raw：`execute` 只接受能渲染成 Statement 的查询构造器。
+            db.execute_raw(lock_stmt)
+                .await
+                .map_err(robotech::dao::DaoError::parse_db_err)?;
+        }
+        let previous = adm_login_log::Entity::find()
+            .filter(adm_login_log::Column::UserId.eq(user.id))
+            .filter(adm_login_log::Column::LoginIp.eq(login_ip))
+            .filter(adm_login_log::Column::LogoutMs.is_null())
+            .all(db)
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+        for old in previous {
+            replaced_session_ids.push(old.id as u64);
+            let mut old_active: adm_login_log::ActiveModel = old.into();
+            old_active.logout_ms = Set(Some(now as i64));
+            old_active.logout_reason = Set(Some("replaced".to_string()));
+            old_active.updater_id = Set(SYSTEM_OPERATOR_ID);
+            old_active.update_ms = ActiveValue::NotSet;
+            AdmLoginLogDao::update(old_active, db).await?;
+        }
+
+        // 清零失败计数、记录本次登录
         let mut active: adm_user::ActiveModel = user.clone().into();
         active.fail_count = Set(0);
         active.lock_until_ms = Set(None);
@@ -842,6 +884,7 @@ impl AdmAuthSvc {
             user_id: Set(Some(user.id)),
             login_ms: Set(now as i64),
             logout_ms: ActiveValue::NotSet,
+            logout_reason: ActiveValue::NotSet,
             login_ip: Set(login_ip.to_string()),
             creater_id: Set(user.id),
             create_ms: ActiveValue::NotSet,

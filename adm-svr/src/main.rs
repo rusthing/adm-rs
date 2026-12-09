@@ -1,5 +1,5 @@
 use adm_svr::config::{AppConfig, setup_app_config};
-use adm_svr::svc::AdmDataScope;
+use adm_svr::svc::{AdmDataScope, AdmLoginSessionSvc};
 use adm_svr::utils::{setup_adm_config, setup_adm_option_cache, setup_adm_perm_registry};
 // `db_migrate!` 展开后会用到 `anyhow!`，必须在调用点可见
 use anyhow::anyhow;
@@ -57,6 +57,9 @@ async fn setup(
     // 总表还依赖 app_config 里的 authz 模式（上面 setup_app_config 已就绪）
     setup_adm_option_cache(changed).await?;
     setup_adm_perm_registry(changed).await?;
+    // 超时/过期会话结算：扫库补写 logout_ms，依赖数据库与 Redis（读最后活跃元数据），
+    // 必须排在两个连接器之后。任务自带一次性标记，热更新重复调用不会重复启动。
+    AdmLoginSessionSvc::spawn();
     // 启动时写一次快照，保证新启动的网关能读到；写失败只告警，不影响启动。
     // 权限数据只从各仓 `data/` 经 `perm-sync` 写入，启动阶段不导入、不写库。
     adm_svr::utils::publish_authz_snapshot("启动");

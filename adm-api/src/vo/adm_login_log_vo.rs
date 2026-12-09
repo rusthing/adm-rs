@@ -18,6 +18,9 @@ pub struct AdmLoginLogVo {
     /// 为空表示未登出（会话超时或仍在线）
     /// @unit ms
     pub logout_ms: Option<u64>,
+    /// 结束原因：logout/replaced/timeout/revoked/expired/migration
+    #[builder(default, setter(into))]
+    pub logout_reason: Option<String>,
     /// 登录 IP
     /// IPv4 与 IPv6 都存，45 是 IPv6 带内嵌 IPv4 时的最长文本长度（如 ::ffff:192.168.1.10）
     /// @len 1..=45

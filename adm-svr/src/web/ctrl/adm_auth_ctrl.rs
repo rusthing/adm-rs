@@ -6,10 +6,14 @@
 //!
 //! ## 客户端 IP
 //!
-//! 取自连进来的 `SocketAddr`（服务端用 `into_make_service_with_connect_info`
-//! 启动），**不读** `X-Forwarded-For`：那个头客户端能随便写，写进 `login_ip`
-//! 等于让审计字段失真。部署在反向代理后面时这里记到的是代理的 IP，
-//! 要拿真实来源得先加「可信代理白名单」，属于网关侧的事。
+//! 优先取网关写入的 `X-Real-IP`：gatex 只有在 TCP 对端命中
+//! `[forwarded] trusted-proxies` 时才解析 nginx / Apache / SLB 等代理头，
+//! 并覆盖客户端伪造的同名头，所以经过网关时这里是还原后的真实来源。
+//!
+//! 没有这个头（本地直连调试）或值不是合法 IP 时，回退到连进来的
+//! `SocketAddr`（服务端用 `into_make_service_with_connect_info` 启动）。
+//! adm 自己**不直接解析** `X-Forwarded-For` / `Forwarded`：那些头客户端
+//! 也能写，信任边界应由网关的可信代理白名单统一判定。
 
 use crate::cst::ADM_CODE_TOKEN_INVALID;
 use crate::dto::{
@@ -54,9 +58,11 @@ use wheel_rs::time_utils::now_ms;
 #[allow(clippy::result_large_err)]
 pub async fn login(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(dto): Json<AdmLoginDto>,
 ) -> Result<impl IntoResponse, CtrlError> {
-    let ro = AdmAuthSvc::login(dto, &addr.ip().to_string()).await?;
+    let login_ip = request_client_ip(&headers, addr);
+    let ro = AdmAuthSvc::login(dto, &login_ip).await?;
     let mut headers = HeaderMap::new();
     // Web 六端靠这个 HttpOnly Cookie 免拼头；JSON 里的 token 仍保留给
     // Unity / 移动 App 走 Bearer。登录失败绝不下发 Cookie（否则会踢掉旧会话）。
@@ -140,6 +146,62 @@ pub async fn public_key() -> Json<Ro<AdmPublicKeyVo>> {
             })),
         ),
         None => Json(Ro::warn("签名密钥尚未就绪，请看服务日志".to_string())),
+    }
+}
+
+/// 登录审计使用的客户端 IP：优先网关还原并覆盖写入的 `X-Real-IP`，
+/// 缺失或不是合法 IP 时回退到 TCP 对端地址。
+///
+/// 只接受单个 `IpAddr`，不接受 `1.2.3.4:5678`、逗号拼接的代理链或域名：
+/// 审计字段应当是一个确定的地址，解析不了就退回连接地址。
+fn request_client_ip(headers: &HeaderMap, peer: SocketAddr) -> String {
+    headers
+        .get("x-real-ip")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .and_then(|value| value.parse::<std::net::IpAddr>().ok())
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| peer.ip().to_string())
+}
+
+#[cfg(test)]
+mod client_ip_tests {
+    use super::request_client_ip;
+    use axum::http::{HeaderMap, HeaderValue};
+    use std::net::SocketAddr;
+
+    fn peer() -> SocketAddr {
+        "10.0.0.9:54321".parse().unwrap()
+    }
+
+    #[test]
+    fn 优先使用网关写入的真实_ip() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", HeaderValue::from_static("203.0.113.8"));
+        assert_eq!(request_client_ip(&headers, peer()), "203.0.113.8");
+    }
+
+    #[test]
+    fn 缺失或非法时回退连接地址() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(request_client_ip(&headers, peer()), "10.0.0.9");
+
+        for invalid in ["not-an-ip", "1.2.3.4:5678", "1.2.3.4, 10.0.0.1"] {
+            headers.insert("x-real-ip", HeaderValue::from_str(invalid).unwrap());
+            assert_eq!(
+                request_client_ip(&headers, peer()),
+                "10.0.0.9",
+                "非法值 {invalid} 不能写进审计字段"
+            );
+        }
+    }
+
+    #[test]
+    fn 接受ipv6并规范化() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", HeaderValue::from_static("2001:db8::1234"));
+        assert_eq!(request_client_ip(&headers, peer()), "2001:db8::1234");
     }
 }
 
