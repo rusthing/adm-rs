@@ -4,6 +4,7 @@ mod adm_auth_router;
 mod adm_dashboard_router;
 mod adm_lock_log_router;
 mod adm_login_log_router;
+mod adm_login_user_directory_router;
 mod adm_menu_perm_router;
 mod adm_menu_ref_router;
 mod adm_menu_router;

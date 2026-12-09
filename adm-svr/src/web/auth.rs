@@ -97,7 +97,18 @@ pub async fn require_auth(mut request: Request, next: Next) -> Response {
             return response;
         }
     }
-    with_scope(ctx, next.run(request)).await
+    let audit_urn = request
+        .extensions()
+        .get::<MatchedPath>()
+        .cloned()
+        .map(|matched| request_urn(request.method(), matched.as_str()));
+    let audit_write = crate::web::op_log_audit::should_audit(request.method());
+    let response = with_scope(ctx, next.run(request)).await;
+    if audit_write {
+        crate::web::op_log_audit::audit_response(user_id, audit_urn, response).await
+    } else {
+        response
+    }
 }
 
 /// # 开发环境免登录
