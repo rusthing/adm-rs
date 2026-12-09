@@ -940,7 +940,7 @@ export function CrudPage<T extends { id: string }>({
       <td
         style={{ width: sortColumnWidth }}
         className={cn(
-          "sticky left-0 z-10 whitespace-nowrap border-r border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
+          "sticky left-0 z-10 whitespace-nowrap border-r border-b border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
           cellPad,
         )}
       >
@@ -1385,30 +1385,6 @@ export function CrudPage<T extends { id: string }>({
             </div>
 
             <div className="flex shrink-0 items-center gap-2.5 border-l border-line/70 pl-3">
-              {isTreeTable && allTreeKeys.length > 0 && (
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={expandAllTree}
-                    disabled={allTreeOpen}
-                    aria-label="展开所有节点"
-                    title="展开所有节点"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
-                  >
-                    <ChevronsUpDown size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={collapseAllTree}
-                    disabled={allTreeClosed}
-                    aria-label="收起所有节点"
-                    title="收起所有节点"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
-                  >
-                    <ChevronsDownUp size={13} />
-                  </button>
-                </div>
-              )}
               {columnSort && (
                 <button
                   type="button"
@@ -1427,6 +1403,30 @@ export function CrudPage<T extends { id: string }>({
               <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-muted sm:inline">
                 共 {total} 条
               </span>
+              {isTreeTable && allTreeKeys.length > 0 && (
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={expandAllTree}
+                    disabled={allTreeOpen}
+                    aria-label="展开所有节点"
+                    title="展开所有节点"
+                    className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  >
+                    <ChevronsUpDown size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={collapseAllTree}
+                    disabled={allTreeClosed}
+                    aria-label="收起所有节点"
+                    title="收起所有节点"
+                    className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
+                  >
+                    <ChevronsDownUp size={14} />
+                  </button>
+                </div>
+              )}
               <TableTools
                 columns={businessColumns.map((column) => ({ key: column.key, label: column.label }))}
                 prefs={tablePrefs}
@@ -1487,14 +1487,14 @@ export function CrudPage<T extends { id: string }>({
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">
-              <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-collapse text-left">
+              <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="border-b border-line-strong bg-sunken">
+                  <tr className="bg-sunken">
                     {showSortColumn && (
                       <th
                         style={{ width: sortColumnWidth }}
                         className={cn(
-                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                         )}
                       >
@@ -1522,7 +1522,7 @@ export function CrudPage<T extends { id: string }>({
                           }}
                           className={cn(
                             // 表头统一左对齐：数字列只让单元格右对齐，标题不跟着跑。
-                            "group/head sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                            "group/head sticky top-0 z-10 whitespace-nowrap border-b border-line-strong bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                             headPad,
                             // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
                             index === 0 && "z-[15] border-r border-line",
@@ -1534,9 +1534,9 @@ export function CrudPage<T extends { id: string }>({
                               type="button"
                               onClick={() => toggleColumnSort(column)}
                               title={`按「${column.label}」${active === "asc" ? "降序" : "升序"}排列`}
-                              className="-mx-1 inline-flex max-w-full items-center gap-1 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                              className="flex w-full items-center justify-between gap-2 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                             >
-                              <span className="truncate">{column.label}</span>
+                              <span className="min-w-0 truncate">{column.label}</span>
                               {active === "asc" ? (
                                 <ArrowUp size={11} className="shrink-0 text-accent-strong" />
                               ) : active === "desc" ? (
@@ -1610,7 +1610,7 @@ export function CrudPage<T extends { id: string }>({
                         key={column.key}
                         style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky top-0 z-[15] whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1622,7 +1622,7 @@ export function CrudPage<T extends { id: string }>({
                       <th
                         style={{ width: ACTION_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1638,7 +1638,7 @@ export function CrudPage<T extends { id: string }>({
                       key={row.id}
                       data-sort-row-id={row.id}
                       className={cn(
-                        "group border-b border-line/80 last:border-b-0 transition-colors duration-150 hover:bg-row-hover",
+                        "group transition-colors duration-150 hover:bg-row-hover",
                         dragState?.id === row.id && "bg-sunken/70 opacity-70",
                       )}
                     >
@@ -1655,7 +1655,7 @@ export function CrudPage<T extends { id: string }>({
                           ...(pinnedLeft && showSortColumn ? { left: sortColumnWidth } : {}),
                         }}
                         className={cn(
-                          "px-3 align-middle text-[12.5px] text-ink-soft",
+                          "border-b border-line/80 px-3 align-middle text-[12.5px] text-ink-soft",
                           cellPad,
                           (column.align === "right" || column.type === "number") && "text-right tabular-nums",
                           pinnedLeft && "sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
@@ -1703,7 +1703,7 @@ export function CrudPage<T extends { id: string }>({
                         <td
                           style={{ width: ACTION_COLUMN_WIDTH }}
                           className={cn(
-                            "sticky right-0 z-[15] whitespace-nowrap border-l border-line bg-surface px-3 text-right group-hover:bg-row-hover",
+                            "sticky right-0 z-[15] whitespace-nowrap border-l border-b border-line bg-surface px-3 text-right group-hover:bg-row-hover",
                             actionCellPad,
                             PIN_RIGHT_SHADOW,
                           )}
