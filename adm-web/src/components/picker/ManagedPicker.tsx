@@ -54,6 +54,8 @@ export interface ManagedPickerProps<T> {
   loading?: boolean;
   disabled?: boolean;
   allowClear?: boolean;
+  /** 筛选栏等紧凑场景：触发框高 32px、字号 12px；默认仍为表单高度。 */
+  compact?: boolean;
   className?: string;
   pageSize?: number;
   emptyText?: string;
@@ -108,6 +110,7 @@ export function ManagedPicker<T>({
   loading = false,
   disabled = false,
   allowClear = true,
+  compact = false,
   className,
   pageSize = PAGE_SIZE,
   emptyText = "没有匹配的选项",
@@ -309,7 +312,8 @@ export function ManagedPicker<T>({
         disabled={disabled || loading}
         onClick={() => (open ? closePanel() : openPanel())}
         className={cn(
-          "flex h-9 w-full items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-left text-[13px] text-ink transition-colors hover:border-line-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted",
+          "flex w-full items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-left text-ink transition-colors hover:border-line-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted",
+          compact ? "h-8 text-[12px]" : "h-9 text-[13px]",
           className,
         )}
       >

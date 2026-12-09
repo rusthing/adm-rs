@@ -32,59 +32,76 @@ impl AdmLoginSessionSvc {
         let db = get_db_conn()?;
         let now = now_ms();
         let token_ttl_ms = get_token_ttl_ms();
-        let logs = adm_login_log::Entity::find()
-            .filter(adm_login_log::Column::LogoutMs.is_null())
-            .order_by_asc(adm_login_log::Column::LoginMs)
-            .limit(BATCH_SIZE)
-            .all(db.as_ref())
-            .await
-            .map_err(robotech::dao::DaoError::parse_db_err)?;
-
         let mut settled = 0;
-        for log in logs {
-            let jti = log.id as u64;
-            let activity = AdmTokenUtils::get_activity(jti).await;
-            let (logout_ms, reason) = match activity {
-                Some(activity) => {
-                    let expires_at = activity.last_active_ms.saturating_add(activity.idle_ms);
-                    if expires_at > now {
-                        continue;
-                    }
-                    (expires_at, "timeout")
-                }
-                None => {
-                    // 登录后尚未经过网关请求的新会话，由 activate 写入元数据；
-                    // 完全没有元数据的只可能是历史会话、Redis 数据丢失或写入失败。
-                    let absolute_end = historical_absolute_end(log.login_ms, token_ttl_ms);
-                    if absolute_end > now {
-                        continue;
-                    }
-                    (absolute_end, "expired")
-                }
-            };
+        let mut last_id = 0_i64;
 
-            // 条件更新而不是先查后改：主动登出可能刚好在本轮读取后发生。
-            let updated = adm_login_log::Entity::update_many()
-                .col_expr(
-                    adm_login_log::Column::LogoutMs,
-                    sea_orm::sea_query::Expr::value(logout_ms as i64),
-                )
-                .col_expr(
-                    adm_login_log::Column::LogoutReason,
-                    sea_orm::sea_query::Expr::value(reason),
-                )
-                .col_expr(
-                    adm_login_log::Column::UpdaterId,
-                    sea_orm::sea_query::Expr::value(0),
-                )
-                .filter(adm_login_log::Column::Id.eq(log.id))
+        // 以 id 为游标遍历全部未结束记录。不能每轮只取最旧的固定一页：
+        // 若这些会话都仍活跃，后面的已超时记录会一直被挡住。
+        loop {
+            let logs = adm_login_log::Entity::find()
                 .filter(adm_login_log::Column::LogoutMs.is_null())
-                .exec(db.as_ref())
+                .filter(adm_login_log::Column::Id.gt(last_id))
+                .order_by_asc(adm_login_log::Column::Id)
+                .limit(BATCH_SIZE)
+                .all(db.as_ref())
                 .await
                 .map_err(robotech::dao::DaoError::parse_db_err)?;
-            if updated.rows_affected > 0 {
-                settled += 1;
-                AdmTokenUtils::clear_activity(jti).await;
+            let batch_len = logs.len() as u64;
+            let Some(last) = logs.last() else { break };
+            last_id = last.id;
+
+            for log in logs {
+                let jti = log.id as u64;
+                let activity = AdmTokenUtils::get_activity(jti).await;
+                let (logout_ms, reason) = match activity {
+                    Some(activity) => {
+                        let expires_at = activity.last_active_ms.saturating_add(activity.idle_ms);
+                        if expires_at > now {
+                            continue;
+                        }
+                        (expires_at, "timeout")
+                    }
+                    None => {
+                        // 登录后尚未经过网关请求的新会话，由 activate 写入元数据；
+                        // 完全没有元数据的只可能是历史会话、Redis 数据丢失或写入失败。
+                        let absolute_end = historical_absolute_end(log.login_ms, token_ttl_ms);
+                        if absolute_end > now {
+                            continue;
+                        }
+                        (absolute_end, "expired")
+                    }
+                };
+
+                // 条件更新而不是先查后改：主动登出可能刚好在本轮读取后发生。
+                let updated = adm_login_log::Entity::update_many()
+                    .col_expr(
+                        adm_login_log::Column::LogoutMs,
+                        sea_orm::sea_query::Expr::value(logout_ms as i64),
+                    )
+                    .col_expr(
+                        adm_login_log::Column::LogoutReason,
+                        sea_orm::sea_query::Expr::value(reason),
+                    )
+                    .col_expr(
+                        adm_login_log::Column::UpdaterId,
+                        sea_orm::sea_query::Expr::value(0),
+                    )
+                    .col_expr(
+                        adm_login_log::Column::UpdateMs,
+                        sea_orm::sea_query::Expr::value(now as i64),
+                    )
+                    .filter(adm_login_log::Column::Id.eq(log.id))
+                    .filter(adm_login_log::Column::LogoutMs.is_null())
+                    .exec(db.as_ref())
+                    .await
+                    .map_err(robotech::dao::DaoError::parse_db_err)?;
+                if updated.rows_affected > 0 {
+                    settled += 1;
+                    AdmTokenUtils::clear_activity(jti).await;
+                }
+            }
+            if batch_len < BATCH_SIZE {
+                break;
             }
         }
         Ok(settled)

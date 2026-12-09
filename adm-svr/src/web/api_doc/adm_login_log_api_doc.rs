@@ -21,5 +21,6 @@ use robotech::macros::api_doc;
     search_ex_by_condition,
     search_list_ex,
     search_page_ex,
+    user_directory
 )]
 pub struct AdmLoginLogApiDoc;

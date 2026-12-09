@@ -391,6 +391,7 @@ create table adm_login_log (
    user_id              INT8                 null,
    login_ms             INT8                 not null,
    logout_ms            INT8                 null,
+   logout_reason        VARCHAR(20)          null,
    login_ip             VARCHAR(45)          not null,
    creater_id           INT8                 not null,
    create_ms            INT8                 not null,
@@ -419,6 +420,11 @@ comment on column adm_login_log.logout_ms is
 '登出时间戳
 为空表示未登出（会话超时或仍在线）
 @unit ms';
+
+comment on column adm_login_log.logout_reason is
+'会话结束原因
+logout=主动登出，replaced=同用户同 IP 新登录顶号，timeout=空闲超时，revoked=改密等撤销，expired=超过令牌绝对有效期，migration=历史数据收敛
+为空且 logout_ms 为空表示尚未结算';
 
 comment on column adm_login_log.login_ip is
 '登录 IP

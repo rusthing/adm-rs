@@ -62,6 +62,8 @@ import {
   hasActiveFilterValues,
   keywordParamName,
   keywordPlaceholder,
+  normalizeDateTimeInput,
+  isValidDateRange,
 } from "./filters";
 import type { CrudDateRange, CrudFilterDef, CrudFilterValue, CrudFilterValues } from "./filters";
 import {
@@ -223,6 +225,14 @@ interface CrudPageProps<T extends { id: string }> {
   tabs?: CrudTabsDef;
   /** 自定义左侧面板（如用户页的组织树）。与 `scope` 一样占据主体左侧，渲染内容由页面决定。 */
   sidePanel?: ReactNode;
+  /** 可选行选中：不传时保持普通表格行为。登录日志等联动页使用。 */
+  selectedRowId?: string | null;
+  /** 传 null 表示当前页已没有原选中行；仍在当前页时回传刷新后的行。 */
+  onRowSelect?: (row: T | null) => void;
+  /** 筛选行末尾的业务扩展控件（如领域/组织/用户选择器）。 */
+  filterBarExtra?: ReactNode;
+  /** 表格与分页之下的详情/联动区域；不影响其他页面布局。 */
+  footerPanel?: ReactNode;
   /** 新建表单的额外预填值（如当前 tab 选中的应用），优先级低于行内「添加子级」带来的预填。 */
   createDefaults?: FormValues;
   /**
@@ -254,25 +264,37 @@ function FilterControl({
     // 精度跟业务走：日期列选到天；毫秒时间戳列选到时分，避免日志类查询被整天放大。
     const datetime = def.precision === "datetime";
     const inputType = datetime ? "datetime-local" : "date";
-    const inputClass = cn("h-8 text-[12px]", datetime ? "w-[178px]" : "w-[132px]");
+    const inputClass = cn("h-8 text-[12px]", datetime ? "w-[190px]" : "w-[132px]");
     return (
       <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
         <span className="whitespace-nowrap">{def.label}</span>
         <Input
           type={inputType}
+          step={datetime ? 1 : undefined}
           aria-label={`${def.label}开始`}
           value={range.start ?? ""}
           max={range.end || undefined}
-          onChange={(event) => onChange({ ...range, start: event.target.value })}
+          onChange={(event) =>
+            onChange({
+              ...range,
+              start: datetime ? normalizeDateTimeInput(event.target.value) : event.target.value,
+            })
+          }
           className={inputClass}
         />
         <span>~</span>
         <Input
           type={inputType}
+          step={datetime ? 1 : undefined}
           aria-label={`${def.label}结束`}
           value={range.end ?? ""}
           min={range.start || undefined}
-          onChange={(event) => onChange({ ...range, end: event.target.value })}
+          onChange={(event) =>
+            onChange({
+              ...range,
+              end: datetime ? normalizeDateTimeInput(event.target.value) : event.target.value,
+            })
+          }
           className={inputClass}
         />
       </div>
@@ -418,6 +440,10 @@ export function CrudPage<T extends { id: string }>({
   sortable,
   tabs,
   sidePanel,
+  selectedRowId,
+  onRowSelect,
+  filterBarExtra,
+  footerPanel,
   createDefaults,
   treeDefaultCollapsed = true,
 }: CrudPageProps<T>) {
@@ -641,6 +667,15 @@ export function CrudPage<T extends { id: string }>({
   });
 
   const rows = query.data?.list ?? [];
+  useEffect(() => {
+    if (!onRowSelect || selectedRowId == null || query.isLoading) return;
+    const current = rows.find((row) => row.id === selectedRowId);
+    // 列表自动刷新后把新行（例如刚回填的 logoutMs）同步给详情；
+    // 选中行已不在当前页时清空，避免拿旧记录继续联动。
+    onRowSelect(current ?? null);
+    // 只在当前页数据或选中 id 变化时校正；回调由页面 useCallback 保持稳定。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, selectedRowId, query.isLoading]);
   const hasActiveFilters = Boolean(appliedKeyword) || hasActiveFilterValues(filters, filterValues);
 
   // tab / 左侧面板等外部收窄（extraQuery）变化时回到第一页，避免停在旧范围的越界页码上。
@@ -1265,6 +1300,13 @@ export function CrudPage<T extends { id: string }>({
 
   /** 更新单个筛选；空值从状态里删除，避免把 `""` / 空日期当成激活条件。 */
   const updateFilter = (name: string, value: CrudFilterValue) => {
+    const dateDef = filters?.find((def) => def.name === name && def.type === "date-range");
+    if (dateDef?.type === "date-range" && value && typeof value === "object") {
+      if (!isValidDateRange(value, dateDef.precision ?? "date")) {
+        toast.error("时间范围不完整或开始时间晚于结束时间，请检查后再查询");
+        return;
+      }
+    }
     setFilterValues((current) => {
       const next = { ...current };
       const emptyRange =
@@ -1395,6 +1437,8 @@ export function CrudPage<T extends { id: string }>({
                     onChange={(value) => updateFilter(def.name, value)}
                   />
                 ))}
+
+              {filterBarExtra}
 
               {hasActiveFilters && (
                 <Button
@@ -1666,9 +1710,25 @@ export function CrudPage<T extends { id: string }>({
                     <tr
                       key={row.id}
                       data-sort-row-id={row.id}
+                      aria-selected={onRowSelect ? selectedRowId === row.id : undefined}
+                      onClick={onRowSelect ? () => onRowSelect(row) : undefined}
+                      onKeyDown={
+                        onRowSelect
+                          ? (event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                onRowSelect(row);
+                              }
+                            }
+                          : undefined
+                      }
+                      tabIndex={onRowSelect ? 0 : undefined}
                       className={cn(
                         "group transition-colors duration-150 hover:bg-row-hover",
                         dragState?.id === row.id && "bg-sunken/70 opacity-70",
+                        onRowSelect && "cursor-pointer outline-none focus-visible:bg-accent-soft/60",
+                        selectedRowId === row.id && "bg-accent-soft/70 hover:bg-accent-soft",
                       )}
                     >
                       {renderSortCell(row)}
@@ -1789,6 +1849,7 @@ export function CrudPage<T extends { id: string }>({
             </div>
           )}
         </section>
+        {footerPanel}
       </div>
 
       <Modal

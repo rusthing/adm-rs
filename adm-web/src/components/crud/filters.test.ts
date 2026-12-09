@@ -7,6 +7,8 @@ import {
   keywordPlaceholder,
   startOfDayMs,
   endOfDayMs,
+  isValidDateRange,
+  normalizeDateTimeInput,
 } from "./filters";
 import type { CrudFilterDef } from "./filters";
 
@@ -79,6 +81,37 @@ describe("buildFilterParams", () => {
     ).toEqual({ "login_ms-op": "le", "login_ms-0": new Date(2026, 11, 9, 8, 5, 0, 59999).getTime() });
     expect(buildFilterParams(datetimeFilters, { login_ms: { start: "2026-12-09" } })).toEqual({});
     expect(buildFilterParams(datetimeFilters, { login_ms: { start: "2026-13-09T10:00" } })).toEqual({});
+  });
+
+  it("datetime 带秒时按精确秒查询，结束包含该秒最后 999ms", () => {
+    const datetimeFilters: CrudFilterDef[] = [
+      { type: "date-range", name: "create_ms", label: "操作时间", precision: "datetime" },
+    ];
+    expect(
+      buildFilterParams(datetimeFilters, {
+        create_ms: {
+          start: "2026-12-09T09:30:15",
+          end: "2026-12-09T18:00:42",
+        },
+      }),
+    ).toEqual({
+      "create_ms-op": "bt",
+      "create_ms-0": new Date(2026, 11, 9, 9, 30, 15, 0).getTime(),
+      "create_ms-1": new Date(2026, 11, 9, 18, 0, 42, 999).getTime(),
+    });
+  });
+
+  it("范围校验识别非法日期、溢出时分秒和倒置区间", () => {
+    expect(isValidDateRange({ start: "2026-12-09T10:00:00", end: "2026-12-09T11:00:00" })).toBe(true);
+    expect(isValidDateRange({ start: "2026-12-09T11:00:00", end: "2026-12-09T10:00:00" })).toBe(false);
+    expect(isValidDateRange({ start: "2026-13-09T10:00:00" })).toBe(false);
+    expect(isValidDateRange({ end: "2026-12-09T24:00:00" })).toBe(false);
+    expect(isValidDateRange({ end: "2026-12-09T10:00:60" })).toBe(false);
+  });
+
+  it("datetime-local 省略秒时规范为 :00", () => {
+    expect(normalizeDateTimeInput("2026-12-09T09:30")).toBe("2026-12-09T09:30:00");
+    expect(normalizeDateTimeInput("2026-12-09T09:30:15")).toBe("2026-12-09T09:30:15");
   });
 
   it("keyword 类型不产生额外参数（由搜索框单独拼装）", () => {

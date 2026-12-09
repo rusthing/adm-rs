@@ -124,6 +124,7 @@
 {"m":"GET","p":"/adm/login-log/search/page","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/search/page-ex","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/search/{id}","a":"authz","g":"001004001"}
+{"m":"GET","p":"/adm/login-log/user-directory","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/{id}","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/menu","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu-perm","a":"authz","g":"001003005"}

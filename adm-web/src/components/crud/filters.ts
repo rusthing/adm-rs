@@ -23,6 +23,7 @@ export interface CrudFilterOption {
 
 /** 日期范围控件的 UI 状态：两端都可单独留空。 */
 export interface CrudDateRange {
+  /** `YYYY-MM-DDTHH:mm:ss`；兼容旧状态里的 `YYYY-MM-DD`。 */
   start?: string;
   end?: string;
 }
@@ -139,54 +140,27 @@ export function hasActiveFilterValues(
   );
 }
 
-/** 解析并校验 `YYYY-MM-DD`，拒绝 2026-13-01 这类溢出日期。 */
-function parseDate(date: string | undefined): { year: number; month: number; day: number } | undefined {
-  if (!date) return undefined;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return undefined;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const check = new Date(year, month - 1, day);
-  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
-    return undefined;
-  }
-  return { year, month, day };
-}
-
-/** 把 `YYYY-MM-DD` 解析成本地时区当天 00:00:00.000 的毫秒数。 */
-export function startOfDayMs(date: string | undefined): number | undefined {
-  const parts = parseDate(date);
-  if (!parts) return undefined;
-  return new Date(parts.year, parts.month - 1, parts.day).getTime();
-}
-
-/** 把 `YYYY-MM-DD` 解析成本地时区当天 23:59:59.999 的毫秒数。 */
-export function endOfDayMs(date: string | undefined): number | undefined {
-  const parts = parseDate(date);
-  if (!parts) return undefined;
-  return new Date(parts.year, parts.month - 1, parts.day, 23, 59, 59, 999).getTime();
-}
-
 /**
- * 解析 `datetime-local` 的值（`YYYY-MM-DDTHH:mm` 或带 `:ss`）。
+ * 解析本地日期/日期时间。支持：
+ * - `YYYY-MM-DD`（旧筛选状态或纯日期字段）
+ * - `YYYY-MM-DDTHH:mm`（兼容省略秒的浏览器值）
+ * - `YYYY-MM-DDTHH:mm:ss`（秒级筛选）
  *
- * 返回起始毫秒与是否带秒，供结束端决定补到「整分」还是「整秒」。
- * 非法值（2026-13-01、25:00）返回 undefined。
+ * 非法日期、24 点、60 秒均返回 undefined，避免 Date 自动进位后悄悄扩大范围。
  */
 function parseDateTime(
   value: string | undefined,
-): { ms: number; hasSeconds: boolean } | undefined {
+): { ms: number; hasSeconds: boolean; dateOnly: boolean } | undefined {
   if (!value) return undefined;
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
   if (!match) return undefined;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = match[6] === undefined ? 0 : Number(match[6]);
-  const check = new Date(year, month - 1, day, hour, minute, second);
+  const hour = Number(match[4] ?? 0);
+  const minute = Number(match[5] ?? 0);
+  const second = Number(match[6] ?? 0);
+  const check = new Date(year, month - 1, day, hour, minute, second, 0);
   if (
     check.getFullYear() !== year ||
     check.getMonth() !== month - 1 ||
@@ -197,23 +171,57 @@ function parseDateTime(
   ) {
     return undefined;
   }
-  return { ms: check.getTime(), hasSeconds: match[6] !== undefined };
+  return { ms: check.getTime(), hasSeconds: match[6] !== undefined, dateOnly: match[4] === undefined };
 }
 
-/** 日期范围起点：date 取当天 00:00:00.000，datetime 取所选时刻。 */
+/** 日期起点：当天 00:00:00.000；若传入完整时间则取所选时刻。 */
+export function startOfDayMs(date: string | undefined): number | undefined {
+  return parseDateTime(date)?.ms;
+}
+
+/** 日期终点：纯日期取当天 23:59:59.999；完整时间取该秒末尾 999ms。 */
+export function endOfDayMs(date: string | undefined): number | undefined {
+  const parsed = parseDateTime(date);
+  if (!parsed) return undefined;
+  if (parsed.dateOnly) return parsed.ms + 24 * 60 * 60 * 1000 - 1;
+  return parsed.ms + 999;
+}
+
+/** 把 input 的值规范成带秒形式；空值保留空串。 */
+export function normalizeDateTimeInput(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return `${value}:00`;
+  return value;
+}
+
+/** 日期范围起点：date 与 datetime 均取所选日期/时刻的 00.000。 */
 function rangeStart(value: string | undefined, precision: "date" | "datetime"): number | undefined {
-  return precision === "datetime" ? parseDateTime(value)?.ms : startOfDayMs(value);
+  const parsed = parseDateTime(value);
+  if (!parsed || (precision === "datetime" && parsed.dateOnly)) return undefined;
+  return parsed.ms;
 }
 
 /**
- * 日期范围终点：date 取当天 23:59:59.999；
- * datetime 未选秒时补到该分钟末（59.999 秒），选了秒则补到该秒末，避免「到 10:30」漏掉 10:30:30 的记录。
+ * 日期范围终点：纯日期取当天末尾；datetime 未选秒时补到该分钟末，
+ * 选了秒则补到该秒末，避免「到 10:30:30」漏掉同一秒内的毫秒记录。
  */
 function rangeEnd(value: string | undefined, precision: "date" | "datetime"): number | undefined {
-  if (precision !== "datetime") return endOfDayMs(value);
   const parsed = parseDateTime(value);
-  if (!parsed) return undefined;
+  if (!parsed || (precision === "datetime" && parsed.dateOnly)) return undefined;
+  if (parsed.dateOnly) return parsed.ms + 24 * 60 * 60 * 1000 - 1;
+  if (precision === "date") return parsed.ms + 999;
   return parsed.ms + (parsed.hasSeconds ? 999 : 59_999);
+}
+
+/** 校验范围：两端都合法且开始不晚于结束。空端不参与比较。 */
+export function isValidDateRange(
+  range: CrudDateRange,
+  precision: "date" | "datetime" = "datetime",
+): boolean {
+  const start = rangeStart(range.start, precision);
+  const end = rangeEnd(range.end, precision);
+  if (range.start && start === undefined) return false;
+  if (range.end && end === undefined) return false;
+  return start === undefined || end === undefined || start <= end;
 }
 
 /**

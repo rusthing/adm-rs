@@ -284,6 +284,10 @@ export interface AdmAppVo extends AuditFields {
   homeUrl?: string;
   /** 图标地址；为空时桌面用名称首字兜底 */
   icon?: string;
+  /** 联邦远程模块坐标：三者同时有值时 uiam 按 module federation 动态加载，否则按 homeUrl 打开 */
+  remoteName?: string;
+  remoteModule?: string;
+  remoteEntry?: string;
   sortOrder: number;
   remark?: string;
   enabled: boolean;
@@ -345,6 +349,17 @@ export interface AdmLoginLogVo extends AuditFields {
   /** 结束原因：logout/replaced/timeout/revoked/expired/migration */
   logoutReason?: string;
   loginIp: string;
+}
+
+/** 登录日志页专用最小目录；不含手机号、邮箱、证件号等账号资料。 */
+export interface AdmLoginUserDirectory {
+  users: Array<{ id: string; personId?: string; name: string; nickName?: string; enabled: boolean }>;
+  persons: Array<{ id: string; name: string; code?: string }>;
+  realms: Array<{ id: string; name: string }>;
+  orgs: Array<{ id: string; name: string; treeCode: string }>;
+  realmUsers: Array<{ realmId: string; userId: string }>;
+  realmOrgs: Array<{ realmId: string; orgId: string }>;
+  orgUsers: Array<{ realmId: string; orgId: string; userId: string }>;
 }
 
 export interface AdmOpLogVo extends AuditFields {

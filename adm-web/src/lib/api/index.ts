@@ -5,7 +5,10 @@ import type {
   AdmDashboardSaveInput,
   AdmDashboardVo,
   AdmDashboardWidgetVo,
+  AdmLoginLogVo,
+  AdmLoginUserDirectory,
   AdmLoginVo,
+  AdmOpLogVo,
   AdmLogoutVo,
   AdmMeVo,
   AdmMenuRefImportVo,
@@ -143,6 +146,13 @@ export async function uploadAvatar(file: File): Promise<string> {
   if (!preview) throw new Error("头像已上传，但对象存储没有返回预览地址");
   return `/oss-rs-svr${preview}`;
 }
+
+export const loginLogApi = {
+  ...crudApi<AdmLoginLogVo>("/adm/login-log"),
+  userDirectory: () => request<AdmLoginUserDirectory>("/adm/login-log/user-directory"),
+};
+
+export const opLogApi = crudApi<AdmOpLogVo>("/adm/op-log");
 
 export const userApi = {
   ...crudApi<AdmUserVo>("/adm/user"),

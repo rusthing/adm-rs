@@ -35,3 +35,74 @@ pub struct AdmLoginLogVo {
     /// 最后修改时间戳（毫秒）
     pub update_ms: u64,
 }
+
+/// 登录日志页所需的最小用户/人员目录。
+///
+/// 有意不复用完整用户 VO：该接口归登录日志查看权限使用，只提供名称、人员
+/// 关联和组织/领域筛选所需字段，不输出手机号、邮箱、证件号、口令等资料。
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginUserDirectoryVo {
+    pub users: Vec<AdmLoginUserOptionVo>,
+    pub persons: Vec<AdmLoginPersonOptionVo>,
+    pub realms: Vec<AdmLoginRealmOptionVo>,
+    pub orgs: Vec<AdmLoginOrgOptionVo>,
+    pub realm_users: Vec<AdmLoginRealmUserOptionVo>,
+    pub realm_orgs: Vec<AdmLoginRealmOrgOptionVo>,
+    pub org_users: Vec<AdmLoginOrgUserOptionVo>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginUserOptionVo {
+    pub id: U64,
+    pub person_id: Option<U64>,
+    pub name: String,
+    pub nick_name: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginPersonOptionVo {
+    pub id: U64,
+    pub name: String,
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginRealmOptionVo {
+    pub id: U64,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginOrgOptionVo {
+    pub id: U64,
+    pub name: String,
+    pub tree_code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginRealmUserOptionVo {
+    pub realm_id: U64,
+    pub user_id: U64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginRealmOrgOptionVo {
+    pub realm_id: U64,
+    pub org_id: U64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLoginOrgUserOptionVo {
+    pub realm_id: U64,
+    pub org_id: U64,
+    pub user_id: U64,
+}

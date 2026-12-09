@@ -19023,6 +19023,21 @@ DAT 1793541529</a:History>
 <a:Length>8</a:Length>
 <a:GlobalObjectID/>
 </o:Column>
+<o:Column Id="o9102">
+<a:ObjectID>A19B7C82-6D4E-4F8A-9B21-2C7E5F609301</a:ObjectID>
+<a:Name>结束原因</a:Name>
+<a:Code>logout_reason</a:Code>
+<a:CreationDate>1796803200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796803200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>会话结束原因
+logout=主动登出，replaced=同用户同 IP 新登录顶号，timeout=空闲超时，revoked=改密等撤销，expired=超过令牌绝对有效期，migration=历史数据收敛
+为空且 logout_ms 为空表示尚未结算</a:Comment>
+<a:DataType>VARCHAR(20)</a:DataType>
+<a:Length>20</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
 <o:Column Id="o584">
 <a:ObjectID>7137B7D8-C1EC-4953-9607-C8DA316EA0C1</a:ObjectID>
 <a:Name>登录IP</a:Name>

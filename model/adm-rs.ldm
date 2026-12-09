@@ -11026,6 +11026,21 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:DataType>LI</a:DataType>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
+<o:EntityAttribute Id="o9101">
+<a:ObjectID>A19B7C82-6D4E-4F8A-9B21-2C7E5F609301</a:ObjectID>
+<a:Name>结束原因</a:Name>
+<a:Code>logout_reason</a:Code>
+<a:CreationDate>1796803200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796803200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>会话结束原因
+logout=主动登出，replaced=同用户同 IP 新登录顶号，timeout=空闲超时，revoked=改密等撤销，expired=超过令牌绝对有效期，migration=历史数据收敛
+为空且 logout_ms 为空表示尚未结算</a:Comment>
+<a:DataType>VA20</a:DataType>
+<a:Length>20</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
 <o:EntityAttribute Id="o421">
 <a:ObjectID>97301920-0654-4E4C-A4C5-8044E81AC034</a:ObjectID>
 <a:Name>登录IP</a:Name>

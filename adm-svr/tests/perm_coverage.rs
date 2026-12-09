@@ -490,6 +490,15 @@ fn perm_urns() -> Vec<PermUrn> {
         perm_id: 58,
         urn: "GET:/adm/app/directory".to_string(),
     });
+    let login_directory = read_migration("20261209123000_add-login-user-directory-urn.sql");
+    assert!(
+        login_directory.contains("'GET:/adm/login-log/user-directory'") && login_directory.contains("where not exists"),
+        "增量迁移必须幂等补登录日志用户目录 URN"
+    );
+    urns.push(PermUrn {
+        perm_id: 122,
+        urn: "GET:/adm/login-log/user-directory".to_string(),
+    });
     urns
 }
 
@@ -583,7 +592,7 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    assert_eq!(urns.len(), 650, "URN 数量应为 650");
+    assert_eq!(urns.len(), 651, "URN 数量应为 651");
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns
