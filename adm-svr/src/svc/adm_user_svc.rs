@@ -318,10 +318,23 @@ pub async fn seal_passwords_on_save(mut dto: AdmUserSaveDto) -> Result<AdmUserSa
     Ok(dto)
 }
 
-/// # 同步用户前校验身份证
+/// # 同步用户前处理身份证
 ///
-/// 用户表的 `real_name` / `id_card` 必须成对；格式不对的号码在这里拒绝，
-/// 让同步任务按 fatal 进死信，而不是落库后再人工清理。
+/// 旧 ADM 里有三类人：身份证合法、身份证校验位不对、压根没有身份证。前一类
+/// 原样迁入；后两类**不能因为一张身份证就把账号卡在死信里**，按下面的口径降级：
+///
+/// - `id_card` 置空（`Some(None)`）：脏号码不许进库，`adm_user.id_card` 还挂着
+///   唯一约束和 `is_id_card_cn` 域校验；
+/// - `real_name` 一起置空：`ck_adm_user_real_name_paired` 要求姓名与身份证成对，
+///   只留姓名会直接撞约束；
+/// - `person_id` 置空：人员档案只收身份证合格的人（见 syn 侧 `ADM -> admrs person`
+///   的 guard），这里再回指一个不存在或已被跳过的人员就是 FK 违例；
+/// - 姓名挪进 `nick_name`（仅当源端没给昵称）：登录名是拼音/工号，界面上没昵称
+///   就只剩一串字母，人认不出来。
+///
+/// 这三条都是「宁可少一份实名，也不能少一个账号」的取舍，写在这里而不是 DTO 上，
+/// 是因为 add / modify / save 三个入口要保持严格校验，只有 CDC 复制口需要软化。
+#[allow(clippy::result_large_err)]
 pub async fn validate_user_id_card_on_sync<C>(
     mut dto: AdmUserSyncDto,
     _db: &C,
@@ -329,6 +342,48 @@ pub async fn validate_user_id_card_on_sync<C>(
 where
     C: ConnectionTrait,
 {
-    dto.id_card = normalize_id_card(dto.id_card)?;
+    let incoming_name = dto
+        .real_name
+        .clone()
+        .flatten()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty());
+
+    match normalize_id_card(dto.id_card.clone()) {
+        // 号码合格：原样落库，人员档案正常关联
+        Ok(Some(Some(id_card))) => {
+            dto.id_card = Some(Some(id_card));
+        }
+        // 源端没有身份证：只保留账号
+        Ok(other) => {
+            dto.id_card = other;
+            degrade_to_account_only(&mut dto, incoming_name);
+        }
+        // 号码不合格：丢掉号码，只保留账号
+        Err(_) => {
+            dto.id_card = Some(None);
+            degrade_to_account_only(&mut dto, incoming_name);
+        }
+    }
+
     Ok(dto)
+}
+
+/// # 把一条「实名不全」的同步记录降级成纯账号
+///
+/// 清掉姓名与人员关联，并把姓名顶到昵称上（昵称留空才顶，不覆盖源端昵称）。
+fn degrade_to_account_only(dto: &mut AdmUserSyncDto, name: Option<String>) {
+    dto.real_name = Some(None);
+    dto.person_id = Some(None);
+
+    let nick_blank = dto
+        .nick_name
+        .as_ref()
+        .map(|nick| nick.as_ref().map(|v| v.trim().is_empty()).unwrap_or(true))
+        .unwrap_or(true);
+    if nick_blank {
+        if let Some(name) = name {
+            dto.nick_name = Some(Some(name));
+        }
+    }
 }
