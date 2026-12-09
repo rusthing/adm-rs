@@ -75,6 +75,7 @@ export function PermissionGroupsPage() {
     {
       key: "level",
       label: "层级",
+      sortable: false,
       className: "whitespace-nowrap",
       render: (row) => {
         const depth = Math.max(0, row.treeCode.length / 3 - 1);
@@ -85,6 +86,7 @@ export function PermissionGroupsPage() {
     {
       key: "permCount",
       label: "权限点",
+      sortable: false,
       className: "whitespace-nowrap",
       align: "right",
       render: (row) => {

@@ -54,6 +54,33 @@ describe("buildFilterParams", () => {
     expect(buildFilterParams(undefined, { status: "1" })).toEqual({});
   });
 
+  it("datetime 精度按所选时刻下发，结束补到整分末", () => {
+    const datetimeFilters: CrudFilterDef[] = [
+      { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
+    ];
+    const startMs = new Date(2026, 11, 9, 9, 30, 0, 0).getTime();
+    const endMs = new Date(2026, 11, 9, 18, 0, 59, 999).getTime();
+    expect(
+      buildFilterParams(datetimeFilters, {
+        login_ms: { start: "2026-12-09T09:30", end: "2026-12-09T18:00" },
+      }),
+    ).toEqual({ "login_ms-op": "bt", "login_ms-0": startMs, "login_ms-1": endMs });
+  });
+
+  it("datetime 只选一端时仍降级为 ge / le，非法值不写参数", () => {
+    const datetimeFilters: CrudFilterDef[] = [
+      { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
+    ];
+    expect(
+      buildFilterParams(datetimeFilters, { login_ms: { start: "2026-12-09T08:05" } }),
+    ).toEqual({ "login_ms-op": "ge", "login_ms-0": new Date(2026, 11, 9, 8, 5).getTime() });
+    expect(
+      buildFilterParams(datetimeFilters, { login_ms: { end: "2026-12-09T08:05" } }),
+    ).toEqual({ "login_ms-op": "le", "login_ms-0": new Date(2026, 11, 9, 8, 5, 0, 59999).getTime() });
+    expect(buildFilterParams(datetimeFilters, { login_ms: { start: "2026-12-09" } })).toEqual({});
+    expect(buildFilterParams(datetimeFilters, { login_ms: { start: "2026-13-09T10:00" } })).toEqual({});
+  });
+
   it("keyword 类型不产生额外参数（由搜索框单独拼装）", () => {
     expect(
       buildFilterParams(

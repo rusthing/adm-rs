@@ -1011,7 +1011,7 @@ export function UsersPage() {
         filters={[
           { type: "boolean", name: "locked", label: "锁定" },
           { type: "boolean", name: "enabled", label: "启用" },
-          { type: "date-range", name: "create_ms", label: "创建时间" },
+          { type: "date-range", name: "create_ms", label: "创建时间", precision: "datetime" },
         ]}
         emptyDescription="种子带 admin（系统管理员）、super（平台管理员）、owl（审计员）、system（纯账号）四个账号；都在这里维护。"
         toForm={toForm}

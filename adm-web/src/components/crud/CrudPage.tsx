@@ -41,11 +41,16 @@ import {
 } from "./table-tools";
 import {
   applyColumnPrefs,
+  COLUMN_WIDTH_MAX,
+  COLUMN_WIDTH_MIN,
   readTablePrefs,
+  setColumnWidth,
   writeTablePrefs,
   type TableDensity,
   type TablePrefs,
 } from "./table-prefs";
+import { formatOrderBy, nextColumnSort, toSnakeCase } from "./column-sort";
+import type { ColumnSort } from "./column-sort";
 import { AuditPasswordField, verifyAuditPassword } from "@/components/ui/audit-password";
 import { ScopePanel } from "./scope-panel";
 import { effectiveScopeValue, scopeCreateValue, scopePanelVisible } from "./scope";
@@ -90,6 +95,15 @@ export type { CrudScopeDef, CrudScopeOption } from "./scope";
 export interface CrudColumn<T> {
   key: string;
   label: string;
+  /**
+   * 是否允许点表头排序，默认允许。
+   *
+   * 计算列（URN 列表、权限数、登录时长等）不是数据库列，后端会静默忽略排序字段，
+   * 必须显式设 `false`；手动排序的树形表整表关闭表头排序（按列重排会打乱层级）。
+   */
+  sortable?: boolean;
+  /** 服务端排序字段，默认把 key 由 camelCase 转 snake_case（`updateMs` → `update_ms`）。 */
+  sortKey?: string;
   /** 不写时走统一单元格渲染；需要自定义徽标/组合展示时再使用 render。 */
   render?: (row: T) => ReactNode;
   /** 统一格式化类型，默认 text。日期毫秒、布尔、长 ID 一律声明类型，不要每页手写 formatMs。 */
@@ -237,25 +251,29 @@ function FilterControl({
 }) {
   if (def.type === "date-range") {
     const range = typeof value === "object" && value !== null ? value : {};
+    // 精度跟业务走：日期列选到天；毫秒时间戳列选到时分，避免日志类查询被整天放大。
+    const datetime = def.precision === "datetime";
+    const inputType = datetime ? "datetime-local" : "date";
+    const inputClass = cn("h-8 text-[12px]", datetime ? "w-[178px]" : "w-[132px]");
     return (
       <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
         <span className="whitespace-nowrap">{def.label}</span>
         <Input
-          type="date"
+          type={inputType}
           aria-label={`${def.label}开始`}
           value={range.start ?? ""}
           max={range.end || undefined}
           onChange={(event) => onChange({ ...range, start: event.target.value })}
-          className="h-8 w-[132px] text-[12px]"
+          className={inputClass}
         />
         <span>~</span>
         <Input
-          type="date"
+          type={inputType}
           aria-label={`${def.label}结束`}
           value={range.end ?? ""}
           min={range.start || undefined}
           onChange={(event) => onChange({ ...range, end: event.target.value })}
-          className="h-8 w-[132px] text-[12px]"
+          className={inputClass}
         />
       </div>
     );
@@ -428,11 +446,36 @@ export function CrudPage<T extends { id: string }>({
   const actionCellPad = DENSITY_ACTION_CELL_CLASS[tablePrefs.density];
   const headPad = DENSITY_HEAD_CLASS[tablePrefs.density];
 
+  /** 表头点击排序状态；null 表示按页面声明的 defaultOrderBy 排。 */
+  const [columnSort, setColumnSort] = useState<ColumnSort | null>(null);
+  /** 列宽拖拽：拖拽中只走本地状态，松手才落 localStorage，避免每一帧都写存储。 */
+  const [resizing, setResizing] = useState<{
+    key: string;
+    startX: number;
+    startWidth: number;
+    width: number;
+  } | null>(null);
+
   // 同一路由切换实体（组件复用）时重新读偏好，避免把上一张表的列设置串过来。
   useEffect(() => {
     setTablePrefs(readTablePrefs(tablePrefsKey));
+    setColumnSort(null);
     setFullscreen(false);
   }, [tablePrefsKey]);
+
+  // 拖拽列宽时禁用文本选择，松手恢复；否则横扫表头会选中一片文字。
+  useEffect(() => {
+    if (!resizing) return;
+    const previous = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    return () => {
+      document.body.style.userSelect = previous;
+    };
+  }, [resizing]);
+
+  /** 列宽优先取拖拽中的临时值，其次取已保存偏好；都没有则交给内容自适应。 */
+  const widthOf = (key: string): number | undefined =>
+    resizing?.key === key ? resizing.width : tablePrefs.widths[key];
 
   // 全屏用固定层实现（联邦 iframe 里浏览器全屏 API 不可靠）；Esc 退出，
   // 有弹窗叠在上面时让弹窗先处理 Esc，这里不抢。
@@ -521,11 +564,40 @@ export function CrudPage<T extends { id: string }>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyword]);
 
+  /**
+   * 表头排序对平铺表开放；树形表关闭——行序承载层级，按列重排会让子节点排到父节点前面。
+   * number 型手动排序表照常开放：按列排序期间隐藏「排序」列，避免序号与展示顺序互相矛盾。
+   */
+  const headerSortEnabled = sortable?.kind !== "tree";
+  /** 列排序激活时收起手动排序列；清掉排序（再点一次表头）后恢复。 */
+  const showSortColumn = Boolean(sortable) && !columnSort;
+
+  /** 实际下发的 `_orderBy`：点了表头用列排序，并把页面默认排序作为次级键保证分页稳定。 */
+  const orderBy = useMemo(() => {
+    if (!columnSort) return defaultOrderBy;
+    const column = columns.find((item) => item.key === columnSort.key);
+    if (!column || column.sortable === false) return defaultOrderBy;
+    return formatOrderBy(columnSort, column.sortKey ?? toSnakeCase(column.key), defaultOrderBy);
+  }, [columnSort, columns, defaultOrderBy]);
+
+  const toggleColumnSort = (column: CrudColumn<T>) => {
+    if (!headerSortEnabled || column.sortable === false) return;
+    setColumnSort((current) => nextColumnSort(current, column.key));
+    setPage(1);
+  };
+
+  /** 提交列宽偏好（松手 / 双击复位时调用一次）。 */
+  const changeColumnWidth = (key: string, width?: number) => {
+    const next: TablePrefs = { ...tablePrefs, widths: setColumnWidth(tablePrefs.widths, key, width) };
+    setTablePrefs(next);
+    writeTablePrefs(tablePrefsKey, next);
+  };
+
   const buildQuery = (): PageQuery => ({
     _page: page,
     _size: size,
     [keywordName]: appliedKeyword || undefined,
-    _orderBy: defaultOrderBy,
+    _orderBy: orderBy,
     ...(extraQuery ?? {}),
     ...filterParams,
     // 分组栏的选择优先级最高：页面不该再声明同名的普通筛选项。
@@ -535,7 +607,7 @@ export function CrudPage<T extends { id: string }>({
   /** 树形表取全量命中行：不带 _page/_size，后端同一套检索运算符。 */
   const buildListQuery = (): PageQuery => ({
     [keywordName]: appliedKeyword || undefined,
-    _orderBy: defaultOrderBy,
+    _orderBy: orderBy,
     ...(extraQuery ?? {}),
     ...filterParams,
     ...scopeParams,
@@ -545,7 +617,7 @@ export function CrudPage<T extends { id: string }>({
     queryKey: [
       prefix, isTreeTable ? "tree-list" : "page",
       ...(isTreeTable ? [] : [page, size]),
-      appliedKeyword, defaultOrderBy,
+      appliedKeyword, orderBy,
       extraKey, filterKey, scopeKey, reloadTick,
     ],
     // search/page 与 search/list 是后端已暴露的检索接口，支持 `字段-op` 运算符（日期范围等）。
@@ -578,6 +650,11 @@ export function CrudPage<T extends { id: string }>({
     startY: number;
     moved: boolean;
   } | null>(null);
+
+  // 列排序切换时丢弃未提交的拖拽预览：两种顺序不能同时生效。
+  useEffect(() => {
+    setSortPreview({});
+  }, [columnSort]);
 
   const sortListQuery = useQuery({
     queryKey: [prefix, "sort-all", sortable?.kind, sortable?.listOrderBy ?? defaultOrderBy],
@@ -723,8 +800,8 @@ export function CrudPage<T extends { id: string }>({
     else setCollapsedTree(new Set(allTreeKeys));
   };
 
-  // 有筛选条件时禁止排序：避免只对筛选后的子集提交完整顺序。
-  const sortEnabled = Boolean(sortable) && !hasActiveFilters && !sortSaving;
+  // 有筛选条件或正在按列排序时禁止手动排序：避免只对子集提交完整顺序、或与列排序互相覆盖。
+  const sortEnabled = Boolean(sortable) && !columnSort && !hasActiveFilters && !sortSaving;
 
   const orderOf = (group: string): string[] => sortPreview[group] ?? baseOrderMap.get(group) ?? [];
 
@@ -834,7 +911,7 @@ export function CrudPage<T extends { id: string }>({
    * 排序值不在这里编辑，只提交顺序；拖拽使用 Pointer Events，鼠标与触摸都可用。
    */
   const renderSortCell = (row: T) => {
-    if (!sortable) return null;
+    if (!sortable || !showSortColumn) return null;
     const group = sortGroupKey(row, sortable);
     const ids = orderOf(group);
     const index = ids.indexOf(row.id);
@@ -966,7 +1043,7 @@ export function CrudPage<T extends { id: string }>({
 
   const resetColumnPrefs = () => {
     // 只重置列，保留用户已经选好的紧凑程度。
-    const next: TablePrefs = { density: tablePrefs.density, hidden: [], order: [] };
+    const next: TablePrefs = { density: tablePrefs.density, hidden: [], order: [], widths: {} };
     setTablePrefs(next);
     writeTablePrefs(tablePrefsKey, next);
     toast.success("已恢复默认列");
@@ -1332,6 +1409,21 @@ export function CrudPage<T extends { id: string }>({
                   </button>
                 </div>
               )}
+              {columnSort && (
+                <button
+                  type="button"
+                  onClick={() => setColumnSort(null)}
+                  title="取消列排序，回到页面默认顺序"
+                  className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] text-accent-strong transition-colors hover:border-accent/50"
+                >
+                  {columnSort.direction === "asc" ? <ArrowUp size={10} /> : <ArrowDown size={10} />}
+                  <span className="truncate">
+                    按「{columns.find((column) => column.key === columnSort.key)?.label ?? columnSort.key}」
+                    {columnSort.direction === "asc" ? "升序" : "降序"}
+                  </span>
+                  <X size={10} className="shrink-0 opacity-60" />
+                </button>
+              )}
               <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-muted sm:inline">
                 共 {total} 条
               </span>
@@ -1398,41 +1490,127 @@ export function CrudPage<T extends { id: string }>({
               <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-line-strong bg-sunken">
-                    {sortable && (
+                    {showSortColumn && (
                       <th
                         style={{ width: sortColumnWidth }}
                         className={cn(
-                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 text-right text-[11px] font-semibold text-ink-soft",
+                          "sticky left-0 top-0 z-20 whitespace-nowrap border-r border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                         )}
                       >
                         排序
                       </th>
                     )}
-                    {regularColumns.map((column, index) => (
-                      <th
-                        key={column.key}
-                        style={
-                          index === 0 && sortable ? { left: sortColumnWidth } : undefined
-                        }
-                        className={cn(
-                          "sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 text-[11px] font-semibold text-ink-soft",
-                          headPad,
-                          (column.align === "right" || column.type === "number") && "text-right",
-                          // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
-                          index === 0 && "z-[15] border-r border-line",
-                          index === 0 && !sortable && "left-0",
-                        )}
-                      >
-                        {column.label}
-                      </th>
-                    ))}
+                    {regularColumns.map((column, index) => {
+                      const active = columnSort?.key === column.key ? columnSort.direction : null;
+                      const canSort = headerSortEnabled && column.sortable !== false;
+                      return (
+                        <th
+                          key={column.key}
+                          aria-sort={
+                            canSort
+                              ? active === "asc"
+                                ? "ascending"
+                                : active === "desc"
+                                  ? "descending"
+                                  : "none"
+                              : undefined
+                          }
+                          style={{
+                            width: widthOf(column.key),
+                            ...(index === 0 && showSortColumn ? { left: sortColumnWidth } : {}),
+                          }}
+                          className={cn(
+                            // 表头统一左对齐：数字列只让单元格右对齐，标题不跟着跑。
+                            "group/head sticky top-0 z-10 whitespace-nowrap bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                            headPad,
+                            // 首列即身份/名称列：无论有无排序列都左固定，层级低于排序列、高于普通表头。
+                            index === 0 && "z-[15] border-r border-line",
+                            index === 0 && !showSortColumn && "left-0",
+                          )}
+                        >
+                          {canSort ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleColumnSort(column)}
+                              title={`按「${column.label}」${active === "asc" ? "降序" : "升序"}排列`}
+                              className="-mx-1 inline-flex max-w-full items-center gap-1 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            >
+                              <span className="truncate">{column.label}</span>
+                              {active === "asc" ? (
+                                <ArrowUp size={11} className="shrink-0 text-accent-strong" />
+                              ) : active === "desc" ? (
+                                <ArrowDown size={11} className="shrink-0 text-accent-strong" />
+                              ) : (
+                                <ChevronsUpDown
+                                  size={11}
+                                  className="shrink-0 opacity-0 transition-opacity group-hover/head:opacity-50"
+                                />
+                              )}
+                            </button>
+                          ) : (
+                            column.label
+                          )}
+                          <span
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label={`调整「${column.label}」列宽`}
+                            title="拖拽调整列宽，双击恢复自适应"
+                            onPointerDown={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              const th = event.currentTarget.parentElement;
+                              if (!th) return;
+                              const startWidth =
+                                tablePrefs.widths[column.key] ?? th.getBoundingClientRect().width;
+                              event.currentTarget.setPointerCapture(event.pointerId);
+                              setResizing({
+                                key: column.key,
+                                startX: event.clientX,
+                                startWidth,
+                                width: Math.round(startWidth),
+                              });
+                            }}
+                            onPointerMove={(event) => {
+                              setResizing((current) => {
+                                if (!current || current.key !== column.key) return current;
+                                const width = Math.round(
+                                  Math.min(
+                                    COLUMN_WIDTH_MAX,
+                                    Math.max(
+                                      COLUMN_WIDTH_MIN,
+                                      current.startWidth + event.clientX - current.startX,
+                                    ),
+                                  ),
+                                );
+                                return width === current.width ? current : { ...current, width };
+                              });
+                            }}
+                            onPointerUp={(event) => {
+                              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                                event.currentTarget.releasePointerCapture(event.pointerId);
+                              }
+                              if (resizing?.key === column.key) {
+                                changeColumnWidth(column.key, resizing.width);
+                              }
+                              setResizing(null);
+                            }}
+                            onPointerCancel={() => setResizing(null)}
+                            onDoubleClick={(event) => {
+                              event.stopPropagation();
+                              changeColumnWidth(column.key, undefined);
+                            }}
+                            className="absolute right-0 top-0 z-20 h-full w-1.5 cursor-col-resize touch-none select-none hover:bg-accent/40"
+                          />
+                        </th>
+                      );
+                    })}
                     {toggleColumns.map((column, index) => (
                       <th
                         key={column.key}
                         style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-[11px] font-semibold text-ink-soft",
+                          "sticky top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1444,7 +1622,7 @@ export function CrudPage<T extends { id: string }>({
                       <th
                         style={{ width: ACTION_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-right text-[11px] font-semibold text-ink-soft",
+                          "sticky right-0 top-0 z-[15] whitespace-nowrap border-l border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1470,19 +1648,18 @@ export function CrudPage<T extends { id: string }>({
                         return (
                       <td
                         key={column.key}
-                        style={
-                          right !== undefined
-                            ? { right, width: TOGGLE_COLUMN_WIDTH }
-                            : pinnedLeft && sortable
-                              ? { left: sortColumnWidth }
-                              : undefined
-                        }
+                        style={{
+                          // 表头与单元格共用同一列宽偏好，避免只有表头变宽、内容列不动。
+                          width: right !== undefined ? TOGGLE_COLUMN_WIDTH : widthOf(column.key),
+                          ...(right !== undefined ? { right } : {}),
+                          ...(pinnedLeft && showSortColumn ? { left: sortColumnWidth } : {}),
+                        }}
                         className={cn(
                           "px-3 align-middle text-[12.5px] text-ink-soft",
                           cellPad,
                           (column.align === "right" || column.type === "number") && "text-right tabular-nums",
                           pinnedLeft && "sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
-                          pinnedLeft && !sortable && "left-0",
+                          pinnedLeft && !showSortColumn && "left-0",
                               right !== undefined &&
                                 cn(
                                   "sticky z-[15] border-l border-line bg-surface group-hover:bg-row-hover",

@@ -250,6 +250,7 @@ export function PermissionsPage() {
     {
       key: "urns",
       label: "URN",
+      sortable: false,
       className: "max-w-[28rem]",
       render: (row) => (
         <code

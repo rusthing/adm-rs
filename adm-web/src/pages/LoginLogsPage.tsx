@@ -30,6 +30,7 @@ export function LoginLogsPage() {
     {
       key: "duration",
       label: "会话时长",
+      sortable: false,
       className: "whitespace-nowrap",
       render: (row) => <span className="text-[11.5px]">{duration(row)}</span>,
     },
@@ -48,7 +49,7 @@ export function LoginLogsPage() {
       defaultOrderBy="login_ms:desc"
       filters={[
         { type: "keyword", placeholder: "搜索登录 IP" },
-        { type: "date-range", name: "login_ms", label: "登录时间" },
+        { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
         { type: "entity", name: "user_id", label: "用户", loadOptions: loadUserOptions },
       ]}
       canCreate={false}

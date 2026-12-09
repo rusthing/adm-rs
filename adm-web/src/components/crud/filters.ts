@@ -41,6 +41,8 @@ export type CrudFilterValues = Record<string, CrudFilterValue>;
  * - `boolean`：后端布尔列，发出 `true` / `false`。
  * - `date-range`：按 `name` 指定的毫秒时间戳列发出 `bt` / `ge` / `le`
  *   （两端都选 → `bt`，只选开始 → `ge`，只选结束 → `le`）。
+ *   `precision` 决定控件与边界：`date`（默认）选到天，结束按当天 23:59:59.999；
+ *   `datetime` 选到时分，结束按该分钟的末毫秒，适配 `*_ms` 这类毫秒时间戳业务。
  * - `entity`：关联实体选择，等值查询；选项可静态给 `options`，也可给异步 `loadOptions`。
  *
  * 新增页面照抄示例：
@@ -78,6 +80,11 @@ export type CrudFilterDef =
       /** 后端毫秒时间戳字段名。 */
       name: string;
       label: string;
+      /**
+       * 业务时间精度，默认 `date`。
+       * 纯日期字段（生日、生效日）用 `date`；`create_ms` / `login_ms` 这类毫秒时间戳用 `datetime`。
+       */
+      precision?: "date" | "datetime";
     }
   | {
       type: "entity";
@@ -162,6 +169,54 @@ export function endOfDayMs(date: string | undefined): number | undefined {
 }
 
 /**
+ * 解析 `datetime-local` 的值（`YYYY-MM-DDTHH:mm` 或带 `:ss`）。
+ *
+ * 返回起始毫秒与是否带秒，供结束端决定补到「整分」还是「整秒」。
+ * 非法值（2026-13-01、25:00）返回 undefined。
+ */
+function parseDateTime(
+  value: string | undefined,
+): { ms: number; hasSeconds: boolean } | undefined {
+  if (!value) return undefined;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!match) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  const check = new Date(year, month - 1, day, hour, minute, second);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day ||
+    check.getHours() !== hour ||
+    check.getMinutes() !== minute ||
+    check.getSeconds() !== second
+  ) {
+    return undefined;
+  }
+  return { ms: check.getTime(), hasSeconds: match[6] !== undefined };
+}
+
+/** 日期范围起点：date 取当天 00:00:00.000，datetime 取所选时刻。 */
+function rangeStart(value: string | undefined, precision: "date" | "datetime"): number | undefined {
+  return precision === "datetime" ? parseDateTime(value)?.ms : startOfDayMs(value);
+}
+
+/**
+ * 日期范围终点：date 取当天 23:59:59.999；
+ * datetime 未选秒时补到该分钟末（59.999 秒），选了秒则补到该秒末，避免「到 10:30」漏掉 10:30:30 的记录。
+ */
+function rangeEnd(value: string | undefined, precision: "date" | "datetime"): number | undefined {
+  if (precision !== "datetime") return endOfDayMs(value);
+  const parsed = parseDateTime(value);
+  if (!parsed) return undefined;
+  return parsed.ms + (parsed.hasSeconds ? 999 : 59_999);
+}
+
+/**
  * 把筛选状态序列化成后端可识别的 query 参数。
  *
  * - 未激活的筛选不写参数（不会把 `""` 传给后端）。
@@ -189,8 +244,9 @@ export function buildFilterParams(
       }
       case "date-range": {
         if (!isDateRange(value)) break;
-        const start = startOfDayMs(value.start);
-        const end = endOfDayMs(value.end);
+        const precision = def.precision ?? "date";
+        const start = rangeStart(value.start, precision);
+        const end = rangeEnd(value.end, precision);
         if (start !== undefined && end !== undefined) {
           params[`${def.name}-op`] = "bt";
           params[`${def.name}-0`] = start;

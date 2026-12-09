@@ -8,6 +8,7 @@ import {
   normalizeTablePrefs,
   orderColumns,
   readTablePrefs,
+  setColumnWidth,
   toggleHidden,
   type TablePrefs,
 } from "./table-prefs";
@@ -22,12 +23,13 @@ const prefs = (patch: Partial<TablePrefs> = {}): TablePrefs => ({
   ...DEFAULT_TABLE_PREFS,
   hidden: [],
   order: [],
+  widths: {},
   ...patch,
 });
 
 describe("normalizeTablePrefs", () => {
   it("缺省与非法密度回落到 default", () => {
-    expect(normalizeTablePrefs(null)).toEqual({ density: "default", hidden: [], order: [] });
+    expect(normalizeTablePrefs(null)).toEqual({ density: "default", hidden: [], order: [], widths: {} });
     expect(normalizeTablePrefs({ density: "huge" }).density).toBe("default");
     expect(normalizeTablePrefs({ density: "compact" }).density).toBe("compact");
   });
@@ -35,7 +37,7 @@ describe("normalizeTablePrefs", () => {
   it("数组去重、去空、只收字符串", () => {
     expect(
       normalizeTablePrefs({ hidden: ["name", "name", "", 3, " remark "], order: ["code"] }),
-    ).toEqual({ density: "default", hidden: ["name", "remark"], order: ["code"] });
+    ).toEqual({ density: "default", hidden: ["name", "remark"], order: ["code"], widths: {} });
   });
 
   it("结构损坏的字段按空数组处理", () => {
@@ -43,6 +45,7 @@ describe("normalizeTablePrefs", () => {
       density: "default",
       hidden: [],
       order: [],
+      widths: {},
     });
   });
 });
@@ -98,9 +101,37 @@ describe("hasCustomPrefs / readTablePrefs", () => {
     expect(hasCustomPrefs(prefs())).toBe(false);
     expect(hasCustomPrefs(prefs({ density: "compact" }))).toBe(true);
     expect(hasCustomPrefs(prefs({ hidden: ["name"] }))).toBe(true);
+    expect(hasCustomPrefs(prefs({ widths: { name: 180 } }))).toBe(true);
   });
 
   it("无 localStorage（测试 / 无痕禁用）时安全返回默认值", () => {
-    expect(readTablePrefs("adm/user")).toEqual({ density: "default", hidden: [], order: [] });
+    expect(readTablePrefs("adm/user")).toEqual({ density: "default", hidden: [], order: [], widths: {} });
+  });
+});
+describe("setColumnWidth", () => {
+  it("写入时取整并夹在上下限之间", () => {
+    expect(setColumnWidth({}, "name", 180.4)).toEqual({ name: 180 });
+    expect(setColumnWidth({}, "name", 10)).toEqual({ name: 72 });
+    expect(setColumnWidth({}, "name", 9999)).toEqual({ name: 720 });
+  });
+
+  it("传 undefined 删除该列，回到内容自适应", () => {
+    expect(setColumnWidth({ name: 180, code: 120 }, "name", undefined)).toEqual({ code: 120 });
+    expect(setColumnWidth({ name: 180 }, "ghost", undefined)).toEqual({ name: 180 });
+  });
+
+  it("不修改入参，返回新对象", () => {
+    const widths = { name: 180 };
+    const next = setColumnWidth(widths, "code", 140);
+    expect(next).not.toBe(widths);
+    expect(widths).toEqual({ name: 180 });
+  });
+
+  it("normalize 会丢弃非法列宽并对越界值收敛", () => {
+    expect(normalizeTablePrefs({ widths: { name: 200, bad: "x", "": 100 } }).widths).toEqual({
+      name: 200,
+    });
+    expect(normalizeTablePrefs({ widths: { name: -5 } }).widths).toEqual({ name: 72 });
+    expect(normalizeTablePrefs({ widths: "200" }).widths).toEqual({});
   });
 });

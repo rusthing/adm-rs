@@ -1,10 +1,12 @@
 /**
- * 表格工具的用户偏好：紧凑程度、隐藏列、列顺序。
+ * 表格工具的用户偏好：紧凑程度、隐藏列、列顺序、列宽。
  *
  * 规范（与 `table-tools.tsx` 的工具栏一起构成统一表格风格）：
  * - 只管理「业务列」。排序/序号列、状态开关列、操作列属于表格结构，始终显示，不参与隐藏与排序。
  * - 偏好按表格 id 存本机 localStorage；换浏览器 / 清缓存后回到默认，服务端不感知。
  * - 保存的是 key 而不是索引：页面增删列后，未知 key 自动忽略，新列按声明顺序补在末尾。
+ * - 列宽是像素建议值（`min/max` 见 {@link COLUMN_WIDTH_MIN} / {@link COLUMN_WIDTH_MAX}），
+ *   只作用于业务列；表格仍是 auto 布局，超长不可断内容仍可能把列撑开。
  */
 
 export type TableDensity = "default" | "middle" | "compact";
@@ -15,9 +17,21 @@ export interface TablePrefs {
   hidden: string[];
   /** 业务列展示顺序；未出现在这里的列按声明顺序排在后面 */
   order: string[];
+  /** 用户拖拽后的业务列宽（px），未设置的列保持自适应 */
+  widths: Record<string, number>;
 }
 
-export const DEFAULT_TABLE_PREFS: TablePrefs = { density: "default", hidden: [], order: [] };
+/** 列宽下限：再窄表头和内容都放不下，拖拽到此为止。 */
+export const COLUMN_WIDTH_MIN = 72;
+/** 列宽上限：避免一次拖拽把表格撑到需要横向滚动好几屏。 */
+export const COLUMN_WIDTH_MAX = 720;
+
+/** 每次返回新对象，避免调用方直接改到模块级常量。 */
+function defaultPrefs(): TablePrefs {
+  return { density: "default", hidden: [], order: [], widths: {} };
+}
+
+export const DEFAULT_TABLE_PREFS: TablePrefs = defaultPrefs();
 
 /** 存储键前缀；v1 便于以后改结构时不误读旧数据。 */
 const STORAGE_PREFIX = "adm.table.prefs.v1:";
@@ -48,11 +62,21 @@ function uniqueKeys(value: unknown): string[] {
   return keys;
 }
 
+function normalizeWidths(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const widths: Record<string, number> = {};
+  for (const [rawKey, rawWidth] of Object.entries(value as Record<string, unknown>)) {
+    const key = rawKey.trim();
+    const width = typeof rawWidth === "number" ? rawWidth : Number(rawWidth);
+    if (!key || !Number.isFinite(width)) continue;
+    widths[key] = Math.round(Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width)));
+  }
+  return widths;
+}
+
 /** 把任意来源（本地存储、旧版本结构）的数据收敛成合法偏好。 */
 export function normalizeTablePrefs(raw: unknown): TablePrefs {
-  if (!raw || typeof raw !== "object") {
-    return { density: "default", hidden: [], order: [] };
-  }
+  if (!raw || typeof raw !== "object") return defaultPrefs();
   const record = raw as Record<string, unknown>;
   const density = DENSITIES.includes(record.density as TableDensity)
     ? (record.density as TableDensity)
@@ -61,18 +85,19 @@ export function normalizeTablePrefs(raw: unknown): TablePrefs {
     density,
     hidden: uniqueKeys(record.hidden),
     order: uniqueKeys(record.order),
+    widths: normalizeWidths(record.widths),
   };
 }
 
 export function readTablePrefs(tableId: string): TablePrefs {
   const store = storage();
-  if (!store) return { ...DEFAULT_TABLE_PREFS, hidden: [], order: [] };
+  if (!store) return defaultPrefs();
   try {
     const raw = store.getItem(`${STORAGE_PREFIX}${tableId}`);
-    return raw ? normalizeTablePrefs(JSON.parse(raw)) : { ...DEFAULT_TABLE_PREFS, hidden: [], order: [] };
+    return raw ? normalizeTablePrefs(JSON.parse(raw)) : defaultPrefs();
   } catch {
     // 存储被禁用或内容损坏：按默认渲染，不影响表格可用性
-    return { ...DEFAULT_TABLE_PREFS, hidden: [], order: [] };
+    return defaultPrefs();
   }
 }
 
@@ -143,7 +168,31 @@ export function moveColumn<T extends { key: string }>(
   return keys;
 }
 
+/**
+ * 设置 / 清除单列宽度。
+ *
+ * `width` 为 `undefined` 或超出范围时删除该列偏好，回到内容自适应；返回新对象，方便直接进 state。
+ */
+export function setColumnWidth(
+  widths: Record<string, number>,
+  key: string,
+  width: number | undefined,
+): Record<string, number> {
+  const next = { ...widths };
+  if (width === undefined || !Number.isFinite(width)) {
+    delete next[key];
+    return next;
+  }
+  next[key] = Math.round(Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width)));
+  return next;
+}
+
 /** 是否有任何非默认设置：用于在工具栏上给「列设置」加个提示点。 */
 export function hasCustomPrefs(prefs: TablePrefs): boolean {
-  return prefs.density !== "default" || prefs.hidden.length > 0 || prefs.order.length > 0;
+  return (
+    prefs.density !== "default" ||
+    prefs.hidden.length > 0 ||
+    prefs.order.length > 0 ||
+    Object.keys(prefs.widths).length > 0
+  );
 }

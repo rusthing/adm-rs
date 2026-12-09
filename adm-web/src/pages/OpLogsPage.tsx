@@ -72,7 +72,7 @@ export function OpLogsPage() {
       defaultOrderBy="create_ms:desc"
       filters={[
         { type: "keyword", placeholder: "搜索操作标题、访问路径或备注" },
-        { type: "date-range", name: "create_ms", label: "操作时间" },
+        { type: "date-range", name: "create_ms", label: "操作时间", precision: "datetime" },
         { type: "entity", name: "op_type_code", label: "类型", loadOptions: loadOpTypeOptions },
         { type: "entity", name: "user_id", label: "用户", loadOptions: loadUserOptions },
       ]}

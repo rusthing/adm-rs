@@ -42,7 +42,7 @@ export function LockLogsPage() {
       defaultOrderBy="lock_ms:desc"
       filters={[
         { type: "keyword", placeholder: "搜索锁定 / 解锁原因" },
-        { type: "date-range", name: "lock_ms", label: "锁定时间" },
+        { type: "date-range", name: "lock_ms", label: "锁定时间", precision: "datetime" },
         { type: "entity", name: "user_id", label: "用户", loadOptions: loadUserOptions },
       ]}
       canCreate={false}

@@ -250,7 +250,7 @@ export function PersonsPage() {
           })),
         },
         { type: "boolean", name: "enabled", label: "启用" },
-        { type: "date-range", name: "create_ms", label: "创建时间" },
+        { type: "date-range", name: "create_ms", label: "创建时间", precision: "datetime" },
       ]}
       createLabel="新建人员"
       emptyDescription="还没有人员档案。先录人员，再在「用户管理」里给他建登录账号。"
