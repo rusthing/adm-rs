@@ -5,6 +5,7 @@ pub use super::adm_dashboard::Entity as AdmDashboard;
 pub use super::adm_dashboard_widget::Entity as AdmDashboardWidget;
 pub use super::adm_lock_log::Entity as AdmLockLog;
 pub use super::adm_login_log::Entity as AdmLoginLog;
+pub use super::adm_login_fail_log::Entity as AdmLoginFailLog;
 pub use super::adm_menu::Entity as AdmMenu;
 pub use super::adm_menu_perm::Entity as AdmMenuPerm;
 pub use super::adm_op_log::Entity as AdmOpLog;

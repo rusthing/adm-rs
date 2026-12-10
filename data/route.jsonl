@@ -109,6 +109,7 @@
 {"m":"GET","p":"/adm/lock-log/search/page-ex","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/search/{id}","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/{id}","a":"authz","g":"001004003"}
+{"m":"GET","p":"/adm/login-fail-log/search/page","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/ex","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/ex/{id}","a":"authz","g":"001004001"}

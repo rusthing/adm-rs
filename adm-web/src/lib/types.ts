@@ -351,6 +351,18 @@ export interface AdmLoginLogVo extends AuditFields {
   loginIp: string;
 }
 
+export interface AdmLoginFailLogVo extends AuditFields {
+  id: string;
+  /** 已知用户；账号不存在或请求无法解析时为空。 */
+  userId?: string;
+  loginAccount: string;
+  /** bad_credentials/locked/disabled/expired/ambiguous_account/invalid_request/invalid_json/internal_error/rejected */
+  failReason: string;
+  failDetail?: string;
+  loginIp: string;
+  loginMs: string;
+}
+
 /** 登录日志页专用最小目录；不含手机号、邮箱、证件号等账号资料。 */
 export interface AdmLoginUserDirectory {
   users: Array<{ id: string; personId?: string; name: string; nickName?: string; enabled: boolean }>;

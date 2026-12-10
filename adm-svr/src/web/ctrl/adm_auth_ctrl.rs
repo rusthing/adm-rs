@@ -59,9 +59,25 @@ use wheel_rs::time_utils::now_ms;
 pub async fn login(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Json(dto): Json<AdmLoginDto>,
+    payload: Result<Json<AdmLoginDto>, axum::extract::rejection::JsonRejection>,
 ) -> Result<impl IntoResponse, CtrlError> {
     let login_ip = request_client_ip(&headers, addr);
+    let Json(dto) = match payload {
+        Ok(payload) => payload,
+        Err(rejection) => {
+            crate::svc::AdmLoginFailLogSvc::record_best_effort(crate::svc::LoginFailRecord {
+                user_id: None,
+                account: "",
+                reason: "invalid_json",
+                detail: Some(rejection.body_text()),
+                login_ip: &login_ip,
+                login_ms: now_ms() as i64,
+            })
+            .await;
+            // 保持 Axum 原有的 JSON 提取错误响应，不把拒绝类型包装成 CtrlError。
+            return Ok(rejection.into_response());
+        }
+    };
     let ro = AdmAuthSvc::login(dto, &login_ip).await?;
     let mut headers = HeaderMap::new();
     // Web 六端靠这个 HttpOnly Cookie 免拼头；JSON 里的 token 仍保留给
@@ -74,7 +90,7 @@ pub async fn login(
             headers.insert(SET_COOKIE, value);
         }
     }
-    Ok((headers, Json(ro)))
+    Ok((headers, Json(ro)).into_response())
 }
 
 /// # 登出

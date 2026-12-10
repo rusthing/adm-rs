@@ -5,6 +5,7 @@ import type {
   AdmDashboardSaveInput,
   AdmDashboardVo,
   AdmDashboardWidgetVo,
+  AdmLoginFailLogVo,
   AdmLoginLogVo,
   AdmLoginUserDirectory,
   AdmLoginVo,
@@ -152,6 +153,10 @@ export const loginLogApi = {
   userDirectory: () => request<AdmLoginUserDirectory>("/adm/login-log/user-directory"),
 };
 
+export const loginFailLogApi = {
+  ...crudApi<AdmLoginFailLogVo>("/adm/login-fail-log"),
+};
+
 export const opLogApi = crudApi<AdmOpLogVo>("/adm/op-log");
 
 export const userApi = {
@@ -195,8 +200,7 @@ export const personCodeTypeApi = crudApi<AdmPersonCodeTypeVo>("/adm/person-code-
 export const personTypeApi = crudApi<AdmPersonTypeVo>("/adm/person-type");
 export const personTagTypeApi = crudApi<AdmPersonTagTypeVo>("/adm/person-tag-type");
 export const opTypeApi = crudApi<AdmOpTypeVo>("/adm/op-type");
-export const roleUserApi = crudApi<AdmRoleUserVo>("/adm/role-user");
-export const roleMenuApi = crudApi<AdmRoleMenuVo>("/adm/role-menu");
+export const roleUserApi = crudApi<AdmRoleUserVo>("/adm/role-user");export const roleMenuApi = crudApi<AdmRoleMenuVo>("/adm/role-menu");
 export const rolePermApi = crudApi<AdmRolePermVo>("/adm/role-perm");
 export const realmOrgApi = crudApi<AdmRealmOrgVo>("/adm/realm-org");
 export const realmUserApi = crudApi<AdmRealmUserVo>("/adm/realm-user");

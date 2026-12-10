@@ -135,15 +135,67 @@ impl AdmAuthSvc {
     /// * `Ok(Ro<AdmLoginVo>)` - 成功带令牌；业务拒绝时 `Ro::is_err()` 为真并带编码
     /// * `Err(SvcError)` - 数据库 / Redis / 配置层面的故障
     pub async fn login(dto: AdmLoginDto, login_ip: &str) -> Result<Ro<AdmLoginVo>, SvcError> {
-        dto.validate()?;
+        let login_ms = now_ms() as i64;
+        if let Err(error) = dto.validate() {
+            crate::svc::AdmLoginFailLogSvc::record_best_effort(crate::svc::LoginFailRecord {
+                user_id: None,
+                account: &dto.account,
+                reason: "invalid_request",
+                detail: Some(error.to_string()),
+                login_ip,
+                login_ms,
+            })
+            .await;
+            return Err(error.into());
+        }
 
         let db = get_db_conn()?;
         let tx = begin_transaction(db.as_ref()).await?;
-        // 失败路径（口令错、锁定）也要落库，所以先把结果拿出来再统一提交；
-        // 只有真出错才让 tx 在 `?` 上 drop 回滚
+        // 失败路径（口令错、锁定）也要更新失败计数/锁定日志，所以先把结果拿出来
+        // 再统一提交；只有真出错才让 tx 在 `?` 上 drop 回滚。
         let mut replaced_session_ids = Vec::new();
-        let ro = Self::login_in_tx(&dto, login_ip, &tx, &mut replaced_session_ids).await?;
+        let mut known_user_id = None;
+        let ro = match Self::login_in_tx(
+            &dto,
+            login_ip,
+            &tx,
+            &mut replaced_session_ids,
+            &mut known_user_id,
+        )
+        .await
+        {
+            Ok(ro) => ro,
+            Err(error) => {
+                // 系统异常会回滚事务，但审计不能随事务一起丢；用独立连接尽力写入。
+                // 具体错误可能含数据库连接信息，只写服务端日志，不放进面向审计列表的详情。
+                warn!("[adm] 登录处理异常: {error}");
+                crate::svc::AdmLoginFailLogSvc::record_best_effort(crate::svc::LoginFailRecord {
+                    user_id: known_user_id,
+                    account: dto.account.trim(),
+                    reason: "internal_error",
+                    detail: Some("登录处理异常，详情见服务端日志".to_string()),
+                    login_ip,
+                    login_ms,
+                })
+                .await;
+                return Err(error);
+            }
+        };
         commit_transaction(tx).await?;
+
+        if ro.is_err() {
+            let reason = Self::login_failure_kind(&ro);
+            crate::svc::AdmLoginFailLogSvc::record_best_effort(crate::svc::LoginFailRecord {
+                user_id: known_user_id,
+                account: dto.account.trim(),
+                reason,
+                detail: Some(ro.msg.clone()),
+                login_ip,
+                login_ms,
+            })
+            .await;
+        }
+
         // 必须等旧会话结束时间提交后再吊销；Redis 失败只告警，不回滚已成功登录。
         for old_id in replaced_session_ids {
             if let Err(error) = AdmTokenUtils::revoke(old_id).await {
@@ -768,6 +820,7 @@ impl AdmAuthSvc {
         login_ip: &str,
         db: &C,
         replaced_session_ids: &mut Vec<u64>,
+        known_user_id: &mut Option<i64>,
     ) -> Result<Ro<AdmLoginVo>, SvcError>
     where
         C: ConnectionTrait,
@@ -802,6 +855,7 @@ impl AdmAuthSvc {
                 .code(Some(ADM_CODE_ACCOUNT_AMBIGUOUS.to_string())));
             }
         };
+        *known_user_id = Some(user.id);
 
         // 2/3. 锁定检查；已到期的定时锁当场解开
         match Self::lock_state(&user, now) {
@@ -909,6 +963,19 @@ impl AdmAuthSvc {
             audit_pswd_set: !user.audit_pswd.trim().is_empty(),
             login_log_id: login_log.id as u64,
         })))
+    }
+
+    /// 把登录业务码映射为失败日志原因；未知业务拒绝统一为 `rejected`，
+    /// 避免因为新增拒绝分支而漏记。
+    fn login_failure_kind(ro: &Ro<AdmLoginVo>) -> &'static str {
+        match ro.code.as_deref() {
+            Some(ADM_CODE_LOGIN_FAILED) => "bad_credentials",
+            Some(ADM_CODE_ACCOUNT_LOCKED) => "locked",
+            Some(ADM_CODE_ACCOUNT_DISABLED) => "disabled",
+            Some(ADM_CODE_ACCOUNT_EXPIRED) => "expired",
+            Some(ADM_CODE_ACCOUNT_AMBIGUOUS) => "ambiguous_account",
+            _ => "rejected",
+        }
     }
 
     /// 统一的「登录失败」响应
@@ -1048,6 +1115,23 @@ fn format_ms(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 登录业务码必须稳定映射到失败原因，前端据此显示中文。
+    #[test]
+    fn login_failure_reason_mapping() {
+        let cases = [
+            (ADM_CODE_LOGIN_FAILED, "bad_credentials"),
+            (ADM_CODE_ACCOUNT_LOCKED, "locked"),
+            (ADM_CODE_ACCOUNT_DISABLED, "disabled"),
+            (ADM_CODE_ACCOUNT_EXPIRED, "expired"),
+            (ADM_CODE_ACCOUNT_AMBIGUOUS, "ambiguous_account"),
+            ("ADM_UNKNOWN", "rejected"),
+        ];
+        for (code, expected) in cases {
+            let ro = Ro::warn("失败".to_string()).code(Some(code.to_string()));
+            assert_eq!(AdmAuthSvc::login_failure_kind(&ro), expected);
+        }
+    }
 
     /// 模拟服务端的口令选择与比较：
     /// 审核口令为空回退登录口令，否则只认审核口令

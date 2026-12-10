@@ -8,6 +8,7 @@ pub mod adm_dashboard;
 pub mod adm_dashboard_widget;
 pub mod adm_lock_log;
 pub mod adm_login_log;
+pub mod adm_login_fail_log;
 pub mod adm_menu;
 pub mod adm_menu_perm;
 pub mod adm_op_log;

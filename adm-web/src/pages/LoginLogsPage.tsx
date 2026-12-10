@@ -4,11 +4,17 @@ import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
-import { Button, EmptyState, ErrorBlock, Spinner } from "@/components/ui/primitives";
+import { Button, EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
 import { useAuth } from "@/auth/AuthContext";
 import { loginLogApi, opLogApi } from "@/lib/api";
 import { useOpTypeOptions } from "@/lib/queries";
-import type { AdmLoginLogVo, AdmLoginUserDirectory, AdmOpLogVo, PageQuery } from "@/lib/types";
+import type {
+  AdmLoginFailLogVo,
+  AdmLoginLogVo,
+  AdmLoginUserDirectory,
+  AdmOpLogVo,
+  PageQuery,
+} from "@/lib/types";
 import { cn, formatMs, shortId } from "@/lib/utils";
 
 /** 进行中会话的联动窗口随当前时间向前扩展；已结束会话固定到登出时间。 */
@@ -213,8 +219,119 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
   );
 }
 
+const FAIL_REASON_LABELS: Record<string, string> = {
+  bad_credentials: "账号或口令错误",
+  locked: "账号锁定",
+  disabled: "账号停用",
+  expired: "账号过期",
+  ambiguous_account: "账号标识不唯一",
+  invalid_request: "参数校验失败",
+  invalid_json: "请求内容无法解析",
+  internal_error: "系统异常",
+  rejected: "其他业务拒绝",
+};
+
+const FAIL_REASON_OPTIONS = Object.entries(FAIL_REASON_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+type LoginLogTab = "success" | "failure";
+
+const LOGIN_LOG_TABS: { value: LoginLogTab; label: string }[] = [
+  { value: "success", label: "成功会话" },
+  { value: "failure", label: "失败尝试" },
+];
+
+function LoginFailLogsTable({
+  userById,
+  personById,
+}: {
+  userById: Map<string, AdmLoginUserDirectory["users"][number]>;
+  personById: Map<string, AdmLoginUserDirectory["persons"][number]>;
+}) {
+  const columns: CrudColumn<AdmLoginFailLogVo>[] = [
+    { key: "loginMs", label: "尝试时间", type: "datetime", className: "whitespace-nowrap" },
+    {
+      key: "loginAccount",
+      label: "登录账号",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <span className="inline-flex flex-col leading-tight">
+          <span className="text-ink-soft">{row.loginAccount || "--"}</span>
+          {row.userId && (
+            <code className="font-mono text-[10.5px] text-muted">{shortId(row.userId)}</code>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "userId",
+      label: "关联用户 / 人员",
+      sortable: false,
+      render: (row) => {
+        const user = userById.get(row.userId ?? "");
+        const person = personById.get(user?.personId ?? "");
+        if (!user) return <span className="text-muted">账号不存在或无法关联</span>;
+        return (
+          <span className="inline-flex flex-col leading-tight">
+            <span className="text-ink-soft">{user.name}</span>
+            <span className="text-[10.5px] text-muted">
+              {person ? `${person.name}${person.code ? `（${person.code}）` : ""}` : "未关联人员"}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      key: "failReason",
+      label: "失败原因",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <span className="inline-flex rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger">
+          {FAIL_REASON_LABELS[row.failReason] ?? row.failReason}
+        </span>
+      ),
+    },
+    {
+      key: "failDetail",
+      label: "详情",
+      sortable: false,
+      truncate: true,
+      render: (row) => row.failDetail || "--",
+    },
+    { key: "loginIp", label: "登录 IP", type: "code" },
+    { key: "id", label: "日志编号", type: "id" },
+  ];
+
+  return (
+    <CrudPage<AdmLoginFailLogVo>
+      title="登录失败日志"
+      showHeader={false}
+      prefix="/adm/login-fail-log"
+      tableId="login-fail-log"
+      columns={columns}
+      fields={[]}
+      itemLabel={(row) => row.id}
+      defaultOrderBy="login_ms:desc"
+      canCreate={false}
+      canEdit={false}
+      canDelete={false}
+      filters={[
+        { type: "keyword", placeholder: "搜索账号 / IP / 详情" },
+        { type: "select", name: "fail_reason", label: "失败原因", options: FAIL_REASON_OPTIONS },
+        { type: "date-range", name: "login_ms", label: "尝试时间", precision: "datetime" },
+      ]}
+      emptyDescription="还没有失败登录记录。"
+      toForm={() => ({})}
+      toPayload={() => ({})}
+    />
+  );
+}
+
 export function LoginLogsPage() {
   const { hasPerm } = useAuth();
+  const [activeTab, setActiveTab] = useState<LoginLogTab>("success");
   const [selected, setSelected] = useState<AdmLoginLogVo | null>(null);
   const [userId, setUserId] = useState("");
   useEffect(() => setSelected(null), [userId]);
@@ -319,72 +436,107 @@ export function LoginLogsPage() {
   const users = directory?.users ?? [];
 
   return (
-    <CrudPage<AdmLoginLogVo>
-      title="登录日志"
-      subtitle="选择一条登录记录，下方联动查看账号人员与该时段的操作审计。「未结束」不等于当前在线。"
-      prefix="/adm/login-log"
-      columns={columns}
-      fields={[]}
-      itemLabel={(row) => row.id}
-      defaultOrderBy="login_ms:desc"
-      extraQuery={extraQuery}
-      selectedRowId={selected?.id ?? null}
-      onRowSelect={setSelected}
-      filterBarExtra={
-        <div className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
-          <span className="whitespace-nowrap">用户</span>
-          <ManagedPicker<DirectoryUser>
-            compact
-            className="w-[210px]"
-            value={userId}
-            onChange={setUserId}
-            items={users}
-            rowId={(user) => user.id}
-            rowLabel={(user) => user.nickName ? `${user.name}（${user.nickName}）` : user.name}
-            rowSearchText={(user) => {
-              const person = personById.get(user.personId ?? "");
-              return [user.name, user.nickName, user.id, person?.name, person?.code].filter(Boolean).join(" ");
-            }}
-            rowGroups={(user) => userOrgIds.get(user.id) ?? []}
-            realms={(directory?.realms ?? []).map((realm) => ({ id: realm.id, label: realm.name }))}
-            rowRealms={rowRealms}
-            treeNodeRealms={(node) => [...(orgRealmIds.get(node.id) ?? [])]}
-            tree={(directory?.orgs ?? []).map((org) => ({ id: org.id, label: org.name, treeCode: org.treeCode }))}
-            treeTitle="组织"
-            title="选择用户"
-            placeholder="全部用户"
-            loading={directoryQuery.isLoading}
-            emptyText="暂无可选用户"
-            columns={[
-              { key: "name", label: "用户", render: (user) => <span className="font-medium text-ink">{user.name}</span> },
-              {
-                key: "person",
-                label: "人员",
-                render: (user) => {
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="登录日志"
+        subtitle="成功会话可联动查看账号人员与操作审计；失败尝试单独记录账号不存在、口令错误、锁定等结果。「未结束」不等于当前在线。"
+      />
+      <div role="tablist" aria-label="登录日志类型" className="mb-4 flex shrink-0 items-center gap-1 border-b border-line">
+        {LOGIN_LOG_TABS.map((option) => {
+          const active = activeTab === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(option.value)}
+              className={cn(
+                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+                active
+                  ? "border-accent text-accent-strong"
+                  : "border-transparent text-muted hover:text-ink",
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", activeTab === "success" ? "flex" : "hidden")}>
+        <CrudPage<AdmLoginLogVo>
+          title="登录日志"
+          showHeader={false}
+          prefix="/adm/login-log"
+          columns={columns}
+          fields={[]}
+          itemLabel={(row) => row.id}
+          defaultOrderBy="login_ms:desc"
+          extraQuery={extraQuery}
+          selectedRowId={selected?.id ?? null}
+          onRowSelect={setSelected}
+          filterBarExtra={
+            <div className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
+              <span className="whitespace-nowrap">用户</span>
+              <ManagedPicker<DirectoryUser>
+                compact
+                className="w-[210px]"
+                value={userId}
+                onChange={setUserId}
+                items={users}
+                rowId={(user) => user.id}
+                rowLabel={(user) => user.nickName ? `${user.name}（${user.nickName}）` : user.name}
+                rowSearchText={(user) => {
                   const person = personById.get(user.personId ?? "");
-                  return person ? `${person.name}${person.code ? ` · ${person.code}` : ""}` : "--";
-                },
-              },
-            ]}
-          />
-        </div>
-      }
-      filters={[
-        { type: "keyword", placeholder: "搜索登录 IP" },
-        { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
-      ]}
-      canCreate={false}
-      canEdit={false}
-      canDelete={false}
-      emptyDescription="还没有登录记录。登录一次后这里会出现一条。"
-      toForm={() => ({})}
-      toPayload={() => ({})}
-      footerPanel={
-        <div className="grid shrink-0 grid-cols-1 gap-4 lg:h-[286px] lg:grid-cols-[300px_minmax(0,1fr)]">
-          <UserPersonDetail row={selected} directory={directory} />
-          <SessionOps row={selected} canRead={canReadOps} />
-        </div>
-      }
-    />
+                  return [user.name, user.nickName, user.id, person?.name, person?.code].filter(Boolean).join(" ");
+                }}
+                rowGroups={(user) => userOrgIds.get(user.id) ?? []}
+                realms={(directory?.realms ?? []).map((realm) => ({ id: realm.id, label: realm.name }))}
+                rowRealms={rowRealms}
+                treeNodeRealms={(node) => [...(orgRealmIds.get(node.id) ?? [])]}
+                tree={(directory?.orgs ?? []).map((org) => ({ id: org.id, label: org.name, treeCode: org.treeCode }))}
+                treeTitle="组织"
+                title="选择用户"
+                placeholder="全部用户"
+                loading={directoryQuery.isLoading}
+                emptyText="暂无可选用户"
+                columns={[
+                  { key: "name", label: "用户", render: (user) => <span className="font-medium text-ink">{user.name}</span> },
+                  {
+                    key: "person",
+                    label: "人员",
+                    render: (user) => {
+                      const person = personById.get(user.personId ?? "");
+                      return person ? `${person.name}${person.code ? ` · ${person.code}` : ""}` : "--";
+                    },
+                  },
+                ]}
+              />
+            </div>
+          }
+          filters={[
+            { type: "keyword", placeholder: "搜索登录 IP" },
+            { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
+          ]}
+          canCreate={false}
+          canEdit={false}
+          canDelete={false}
+          emptyDescription="还没有登录记录。登录一次后这里会出现一条。"
+          toForm={() => ({})}
+          toPayload={() => ({})}
+          footerPanel={
+            <div className="grid shrink-0 grid-cols-1 gap-4 lg:h-[286px] lg:grid-cols-[300px_minmax(0,1fr)]">
+              <UserPersonDetail row={selected} directory={directory} />
+              <SessionOps row={selected} canRead={canReadOps} />
+            </div>
+          }
+        />
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", activeTab === "failure" ? "flex" : "hidden")}>
+        <LoginFailLogsTable userById={userById} personById={personById} />
+      </div>
+    </div>
   );
 }

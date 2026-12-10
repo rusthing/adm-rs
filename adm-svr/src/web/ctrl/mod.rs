@@ -4,6 +4,7 @@ pub mod adm_auth_ctrl;
 pub mod adm_dashboard_ctrl;
 pub mod adm_lock_log_ctrl;
 pub mod adm_login_log_ctrl;
+pub mod adm_login_fail_log_ctrl;
 pub mod adm_menu_ctrl;
 pub mod adm_menu_perm_ctrl;
 pub mod adm_menu_ref_ctrl;

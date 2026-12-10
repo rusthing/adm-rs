@@ -1,6 +1,7 @@
 mod adm_app_dao;
 mod adm_lock_log_dao;
 mod adm_login_log_dao;
+mod adm_login_fail_log_dao;
 mod adm_menu_dao;
 mod adm_menu_perm_dao;
 mod adm_op_log_dao;
@@ -29,6 +30,7 @@ mod adm_user_dao;
 pub use adm_app_dao::*;
 pub use adm_lock_log_dao::*;
 pub use adm_login_log_dao::*;
+pub use adm_login_fail_log_dao::*;
 pub use adm_menu_dao::*;
 pub use adm_menu_perm_dao::*;
 pub use adm_op_log_dao::*;

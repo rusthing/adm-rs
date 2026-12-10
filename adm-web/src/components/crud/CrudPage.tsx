@@ -218,6 +218,8 @@ interface CrudPageProps<T extends { id: string }> {
    * 日志类实体不要声明。
    */
   sortable?: CrudSortable<T>;
+  /** 是否显示页头；外层需要在多个常驻 Tab 间共享一个标题时设为 false。 */
+  showHeader?: boolean;
   /**
    * 顶部 tab 栏（领域 / 应用）。仅在选项数 > 1 时由页面传入；第一个 tab 固定为「全部」。
    * 与 `scope` 二选一：tab 的收窄条件由页面折进 `extraQuery`，这里只管渲染与切换。
@@ -416,6 +418,7 @@ function EntityFilterControl({
 
 export function CrudPage<T extends { id: string }>({
   title,
+  showHeader = true,
   subtitle,
   prefix,
   tableId,
@@ -1333,20 +1336,22 @@ export function CrudPage<T extends { id: string }>({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader
-        title={title}
-        subtitle={subtitle}
-        actions={
-          <>
-            {toolbarExtra}
-            {canCreate && (
-              <Button variant="primary" onClick={() => openCreate()}>
-                <Plus size={15} /> {createLabel}
-              </Button>
-            )}
-          </>
-        }
-      />
+      {showHeader && (
+        <PageHeader
+          title={title}
+          subtitle={subtitle}
+          actions={
+            <>
+              {toolbarExtra}
+              {canCreate && (
+                <Button variant="primary" onClick={() => openCreate()}>
+                  <Plus size={15} /> {createLabel}
+                </Button>
+              )}
+            </>
+          }
+        />
+      )}
 
       {tabs && tabs.options.length > 0 && (
         <div
