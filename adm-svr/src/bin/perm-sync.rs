@@ -1458,7 +1458,6 @@ async fn sync_apps(
                             app.so.into(),
                             app.en.into(),
                             app.k.into(),
-                            app.k.into(),
                             now.into(),
                             current.id.into(),
                         ],
