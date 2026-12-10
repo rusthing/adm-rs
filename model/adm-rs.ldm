@@ -6035,6 +6035,26 @@ Entity.Comment 0</a:SymbolContent>
 <o:Entity Ref="o59"/>
 </c:Object>
 </o:EntitySymbol>
+<o:EntitySymbol Id="o9230">
+<a:CreationDate>1796899200</a:CreationDate>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:IconMode>-1</a:IconMode>
+<a:Rect>((-12000,26000), (-7000,36000))</a:Rect>
+<a:LineColor>11881048</a:LineColor>
+<a:FillColor>16759472</a:FillColor>
+<a:ShadowColor>12632256</a:ShadowColor>
+<a:FontList>STRN 0 新宋体,8,N
+DISPNAME 0 新宋体,8,N
+Attributes 0 新宋体,8,N
+EntityPrimaryAttribute 0 新宋体,8,U
+EntityForeignAttribute 0 新宋体,8,N
+Identifiers 0 新宋体,8,N
+LABL 0 新宋体,8,N</a:FontList>
+<a:BrushStyle>6</a:BrushStyle>
+<a:GradientFillMode>65</a:GradientFillMode>
+<a:GradientEndColor>16777215</a:GradientEndColor>
+<c:Object><o:Entity Ref="o9200"/></c:Object>
+</o:EntitySymbol>
 </c:Symbols>
 </o:LogicalDiagram>
 </c:LogicalDiagrams>
@@ -9956,6 +9976,59 @@ uiam 按端拉取应用目录，移动端 App 只消费自己那一端
 <a:Length>200</a:Length>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
+<o:EntityAttribute Id="o9010">
+<a:ObjectID>7DB92E40-E92F-436E-B745-139CEF63E3A2</a:ObjectID>
+<a:Name>联邦远程模块名</a:Name>
+<a:Code>remote_name</a:Code>
+<a:CreationDate>1796385600</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796385600</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>联邦远程模块名
+与子应用 vite.config 的 federation.name 一致，如 msg-web / adm-web
+与 remote_module / remote_entry 同生共死：三列全填才按联邦加载，否则按 home_url 打开
+@len 0..=100</a:Comment>
+<a:History>ORG {7DB92E40-E92F-436E-B745-139CEF63E3A2}
+DAT 1796385600</a:History>
+<a:DataType>VA100</a:DataType>
+<a:Length>100</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9011">
+<a:ObjectID>9D778F2C-1A67-4A65-A20C-CCDDA3A8F5D6</a:ObjectID>
+<a:Name>联邦导出模块名</a:Name>
+<a:Code>remote_module</a:Code>
+<a:CreationDate>1796385600</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796385600</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>联邦导出模块名
+子应用 exposes 里的键，如 msg-app（完整 id 为 remote_name/remote_module）
+@len 0..=100</a:Comment>
+<a:History>ORG {9D778F2C-1A67-4A65-A20C-CCDDA3A8F5D6}
+DAT 1796385600</a:History>
+<a:DataType>VA100</a:DataType>
+<a:Length>100</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9012">
+<a:ObjectID>CD95420E-1AE4-4786-B1C6-3FC8F70D5A3D</a:ObjectID>
+<a:Name>联邦模块入口地址</a:Name>
+<a:Code>remote_entry</a:Code>
+<a:CreationDate>1796385600</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796385600</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>联邦模块入口地址
+remoteEntry.js 的站内路径（以 / 开头）或完整 http(s) 地址
+@len 0..=200</a:Comment>
+<a:History>ORG {CD95420E-1AE4-4786-B1C6-3FC8F70D5A3D}
+DAT 1796385600</a:History>
+<a:DataType>VA200</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+
 <o:EntityAttribute Id="o9003">
 <a:ObjectID>2BE76410-3B4A-4977-98AC-B4AC0E29BEBC</a:ObjectID>
 <a:Name>图标</a:Name>
@@ -10948,8 +11021,8 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:Creator>张柏子</a:Creator>
 <a:ModificationDate>1793550000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:Comment>登录日志
-每次登录尝试一行（含失败），用于安全审计与异常登录排查</a:Comment>
+<a:Comment>登录成功会话日志
+每次成功登录一行，主键同时作为会话 jti；登出、顶号、超时结算都更新本表。失败尝试见 adm_login_fail_log</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o416">
@@ -10993,7 +11066,7 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:ModificationDate>1793550000</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>用户 ID
-关联 user；为空表示登录名不存在（失败的尝试也要留痕）</a:Comment>
+成功会话一定有用户；保留为空的历史脏数据不参与顶号与数据范围展示</a:Comment>
 <a:DataType>LI</a:DataType>
 <a:GlobalObjectID/>
 <a:AutoMigrated>1</a:AutoMigrated>
@@ -13290,6 +13363,206 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 </o:EntityAttribute>
 </c:Attributes>
 </o:Entity>
+<o:Entity Id="o9200">
+<a:ObjectID>D87B1B33-9D3C-49C3-BE5B-284C9E0F220C</a:ObjectID>
+<a:Name>登录失败日志</a:Name>
+<a:Code>login_fail_log</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>登录失败日志
+记录未成功的登录尝试；成功会话见 login_log</a:Comment>
+<a:GlobalObjectID/>
+<c:Identifiers>
+<o:Identifier Id="o9212">
+<a:ObjectID>7094C0FA-5DB1-4366-A3F3-503D3C718E3C</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>Identifier_1</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Identifier.Attributes><o:EntityAttribute Ref="o9201"/></c:Identifier.Attributes>
+</o:Identifier>
+</c:Identifiers>
+<c:PrimaryIdentifier><o:Identifier Ref="o9212"/></c:PrimaryIdentifier>
+<c:Attributes>
+<o:EntityAttribute Id="o9201">
+<a:ObjectID>D18393BE-CD56-4823-AA42-F4EE6DAF1D9D</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9202">
+<a:ObjectID>F07FD25E-49B0-4D20-A14F-19E62708B2E0</a:ObjectID>
+<a:Name>用户ID</a:Name>
+<a:Code>user_id</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>已知用户 ID
+账号不存在或请求无法解析时为空；关联用户，删除采用 Restrict</a:Comment>
+<a:DataType>LI</a:DataType>
+
+
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9203">
+<a:ObjectID>571C06A4-9018-4AAD-B316-D041492B29C6</a:ObjectID>
+<a:Name>登录账号</a:Name>
+<a:Code>login_account</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>登录账号标识
+登录名 / 手机号 / 邮箱 / 证件号；只记录输入，不记录口令或口令摘要
+@len 0..=50</a:Comment>
+<a:DataType>VA50</a:DataType>
+<a:Length>50</a:Length>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9204">
+<a:ObjectID>3C712F7A-14A8-47D7-BE5B-1E2EE3DCE331</a:ObjectID>
+<a:Name>失败原因</a:Name>
+<a:Code>fail_reason</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>失败原因代码
+bad_credentials=账号或口令错误，locked=锁定，disabled=停用，expired=过期，ambiguous_account=多账号歧义，invalid_request=参数校验失败，invalid_json=请求体无法解析，internal_error=系统异常，rejected=其他业务拒绝
+@len 1..=32</a:Comment>
+<a:DataType>VA32</a:DataType>
+<a:Length>32</a:Length>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9205">
+<a:ObjectID>826727BA-A43F-48C0-8EE5-F800B260FD83</a:ObjectID>
+<a:Name>失败详情</a:Name>
+<a:Code>fail_detail</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>失败详情
+仅保存面向用户的公开提示或校验信息，不含口令、口令摘要与服务端堆栈
+@len 0..=255</a:Comment>
+<a:DataType>VA255</a:DataType>
+<a:Length>255</a:Length>
+
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9206">
+<a:ObjectID>D9FEADE8-9416-4ED5-A8F6-C16530017E2B</a:ObjectID>
+<a:Name>登录IP</a:Name>
+<a:Code>login_ip</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>登录 IP
+IPv4 与 IPv6 都存，45 是 IPv6 带内嵌 IPv4 时的最长文本长度（如 ::ffff:192.168.1.10）
+@len 1..=45
+@check is_ip</a:Comment>
+<a:DataType>VA45</a:DataType>
+<a:Length>45</a:Length>
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9207">
+<a:ObjectID>E92D89A1-316E-4FE9-99C5-450F4D87302F</a:ObjectID>
+<a:Name>登录时间戳</a:Name>
+<a:Code>login_ms</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>登录尝试时间戳
+@unit ms</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9208">
+<a:ObjectID>6BC55BAB-10DB-4938-8A22-9C36D04E3D83</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建人 ID
+匿名登录失败固定写 0</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9209">
+<a:ObjectID>B3D2A442-8199-48D6-A018-EF462DB59262</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9210">
+<a:ObjectID>8FC7C853-D9A0-43D1-B035-007271826539</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改人 ID
+失败日志只读，固定写 0</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9211">
+<a:ObjectID>D3AA9B73-3CFD-4D98-8337-329BD77FCD48</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改时间戳
+由框架写入服务端时间；失败日志不允许修改
+@unit ms</a:Comment>
+<a:DataType>LI</a:DataType>
+
+<a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+</c:Attributes>
+</o:Entity>
 </c:Entities>
 <c:Relationships>
 <o:Relationship Id="o8">
@@ -14624,6 +14897,33 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <c:ParentIdentifier>
 <o:Identifier Ref="o329"/>
 </c:ParentIdentifier>
+</o:Relationship>
+<o:Relationship Id="o9220">
+<a:ObjectID>64DE21FA-E871-4D1F-894A-EE321E2201B8</a:ObjectID>
+<a:Name>Relationship_LoginFailLog_User</a:Name>
+<a:Code>Relationship_LoginFailLog_User</a:Code>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Entity1ToEntity2RoleCardinality>0,n</a:Entity1ToEntity2RoleCardinality>
+<a:Entity2ToEntity1RoleCardinality>0,1</a:Entity2ToEntity1RoleCardinality>
+<c:Object1><o:Entity Ref="o9200"/></c:Object1>
+<c:Object2><o:Entity Ref="o36"/></c:Object2>
+<c:Joins>
+<o:RelationshipJoin Id="o9221">
+<a:ObjectID>AD85DCE6-10DA-4718-BE55-79018234CDBC</a:ObjectID>
+<a:CreationDate>1796899200</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1796899200</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Object1><o:EntityAttribute Ref="o205"/></c:Object1>
+<c:Object2><o:EntityAttribute Ref="o9202"/></c:Object2>
+</o:RelationshipJoin>
+</c:Joins>
+<c:ParentIdentifier><o:Identifier Ref="o204"/></c:ParentIdentifier>
 </o:Relationship>
 </c:Relationships>
 <c:TargetModels>

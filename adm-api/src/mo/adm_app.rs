@@ -17,6 +17,12 @@ pub struct Model {
     pub kind: i16,
     pub home_url: Option<String>,
     pub icon: Option<String>,
+    /// 联邦远程模块名（如 `msg-web`），与 `remote_module` / `remote_entry` 同生共死
+    pub remote_name: Option<String>,
+    /// 联邦导出模块名（如 `msg-app`）
+    pub remote_module: Option<String>,
+    /// `remoteEntry.js` 地址，站内路径或完整 http(s)
+    pub remote_entry: Option<String>,
     pub sort_order: i32,
     pub remark: Option<String>,
     pub enabled: bool,

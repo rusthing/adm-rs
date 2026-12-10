@@ -45,6 +45,20 @@ pub struct AdmAppDto {
     /// 图片地址（http(s) 或 / 开头的站内路径）；为空时前端用名称首字兜底
     /// @len 0..=200
     pub icon: Option<String>,
+    /// 联邦远程模块名
+    /// 与子应用 vite.config 的 federation.name 一致（如 msg-web / adm-web）
+    /// 三列（remote_name / remote_module / remote_entry）要么全填、要么全空：
+    /// 全填时 uiam 桌面按 module federation 动态加载，留空时按 home_url 开 iframe / 新标签页
+    /// @len 0..=100
+    pub remote_name: Option<String>,
+    /// 联邦导出模块名
+    /// 子应用 exposes 里的键，如 msg-app（完整 id 为 remote_name/remote_module）
+    /// @len 0..=100
+    pub remote_module: Option<String>,
+    /// 联邦模块入口地址
+    /// remoteEntry.js 的站内路径（以 / 开头）或完整 http(s) 地址；带 -rs 前缀的按实际填
+    /// @len 0..=200
+    pub remote_entry: Option<String>,
     /// 排序值
     /// 全局排序，越小越靠前；由服务端自动分配，前端不可提交
     /// @range 0..=9999

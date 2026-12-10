@@ -44,6 +44,9 @@ impl AdmAppSvc {
                 kind: row.kind,
                 home_url: row.home_url,
                 icon: row.icon,
+                remote_name: row.remote_name,
+                remote_module: row.remote_module,
+                remote_entry: row.remote_entry,
                 sort_order: row.sort_order,
                 remark: row.remark,
             })

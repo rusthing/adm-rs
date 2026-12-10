@@ -146,6 +146,40 @@ export function AppsPage() {
       },
       hint: "留空时桌面用应用名首字兜底。",
     },
+    {
+      name: "remoteName",
+      label: "联邦远程模块名",
+      placeholder: "msg-web",
+      validate: (_value, values) => {
+        const parts = [values.remoteName, values.remoteModule, values.remoteEntry].map((v) =>
+          String(v ?? "").trim(),
+        );
+        const filled = parts.filter(Boolean).length;
+        return filled === 0 || filled === 3
+          ? null
+          : "联邦三列（远程模块名 / 导出模块 / 入口地址）要么全填、要么全空";
+      },
+      hint: "与子应用 vite.config 的 federation.name 一致。三列（远程模块名 / 导出模块 / 入口）要么全填、要么全空：全填后 uiam 桌面按联邦应用动态加载，留空则按入口地址开 iframe / 新标签页。",
+    },
+    {
+      name: "remoteModule",
+      label: "联邦导出模块",
+      placeholder: "msg-app",
+      hint: "子应用 exposes 里的键，完整模块 id 为「远程模块名/导出模块」，如 msg-web/msg-app。",
+    },
+    {
+      name: "remoteEntry",
+      label: "联邦入口地址",
+      placeholder: "/msg-web/remoteEntry.js 或 https://…/remoteEntry.js",
+      validate: (value) => {
+        const url = String(value ?? "").trim();
+        if (!url) return null;
+        if (url.length > 200) return "联邦入口地址不超过 200 个字符";
+        if (url.startsWith("/")) return null;
+        return /^https?:\/\//i.test(url) ? null : "填站内路径（以 / 开头）或完整 http(s) 地址";
+      },
+      hint: "remoteEntry.js 的地址。生产同源前缀带 -rs 的按实际填（adm-rs-web / dtw-rs-web）。",
+    },
     { name: "remark", label: "备注", type: "textarea", hint: "应用目录里作为一句话简介展示。" },
   ];
 
@@ -156,6 +190,9 @@ export function AppsPage() {
     kind: String(row.kind ?? 1),
     homeUrl: row.homeUrl ?? "",
     icon: row.icon ?? "",
+    remoteName: row.remoteName ?? "",
+    remoteModule: row.remoteModule ?? "",
+    remoteEntry: row.remoteEntry ?? "",
     remark: row.remark ?? "",
   });
 
@@ -166,6 +203,9 @@ export function AppsPage() {
     kind: Number(values.kind ?? 1),
     homeUrl: optionalText(values.homeUrl),
     icon: optionalText(values.icon),
+    remoteName: optionalText(values.remoteName),
+    remoteModule: optionalText(values.remoteModule),
+    remoteEntry: optionalText(values.remoteEntry),
     remark: optionalText(values.remark),
   });
 

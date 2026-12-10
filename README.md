@@ -56,6 +56,12 @@ adm-rs/
 - 领域是**数据域**：只决定「账号 / 组织属于哪个域」，靠 `adm_realm_user` / `adm_realm_org`
   多对多绑定，表上不存领域列。
 - 应用是**功能域**：菜单树按应用隔离，应用、菜单、角色、权限都是全局配置，与领域无关。
+- `adm_app` 同时是**应用目录**：`GET /adm/app/directory` 只返启用行，uiam 桌面壳据此
+  渲染 Dock / 启动台。`client_type` 决定哪一端看得见；`home_url` 是入口地址。
+- 联邦应用：`remote_name` / `remote_module` / `remote_entry` 三列全填时，uiam 按
+  Module Federation 动态加载该应用（不用改前端代码），留空则按 `home_url` 开 iframe /
+  新标签页。三列要么全填要么全空，地址只接受站内路径或 http(s)。存量 10 个联邦应用
+  由迁移回填真实坐标，值与 uiam-web 的静态注册表对应。
 - 种子：领域 `platform`（平台）、应用 `adm`（平台管理）。
 
 ### 角色与授权

@@ -15,6 +15,9 @@ create table adm_app (
    kind                 INT2                 not null default 1,
    home_url             VARCHAR(200)         null,
    icon                 VARCHAR(200)         null,
+   remote_name          VARCHAR(100)         null,
+   remote_module        VARCHAR(100)         null,
+   remote_entry         VARCHAR(200)         null,
    sort_order           INT4                 not null,
    remark               VARCHAR(50)          null,
    enabled              BOOL                 not null default true,
@@ -71,6 +74,22 @@ comment on column adm_app.home_url is
 comment on column adm_app.icon is
 '图标
 图片地址（http(s) 或 / 开头的站内路径）；为空时前端用名称首字兜底
+@len 0..=200';
+
+comment on column adm_app.remote_name is
+'联邦远程模块名
+与子应用 vite.config 的 federation.name 一致，如 msg-web / adm-web
+与 remote_module / remote_entry 同生共死：三列全填才按联邦加载，否则按 home_url 打开
+@len 0..=100';
+
+comment on column adm_app.remote_module is
+'联邦导出模块名
+子应用 exposes 里的键，如 msg-app（完整 id 为 remote_name/remote_module）
+@len 0..=100';
+
+comment on column adm_app.remote_entry is
+'联邦模块入口地址
+remoteEntry.js 的站内路径（以 / 开头）或完整 http(s) 地址
 @len 0..=200';
 
 comment on column adm_app.sort_order is
@@ -401,8 +420,8 @@ create table adm_login_log (
 );
 
 comment on table adm_login_log is
-'登录日志
-每次登录尝试一行（含失败），用于安全审计与异常登录排查';
+'登录成功会话日志
+每次成功登录一行，主键同时作为会话 jti；登出、顶号、超时结算都更新本表。失败尝试见 adm_login_fail_log';
 
 comment on column adm_login_log.id is
 '主键
@@ -410,7 +429,7 @@ comment on column adm_login_log.id is
 
 comment on column adm_login_log.user_id is
 '用户 ID
-关联 user；为空表示登录名不存在（失败的尝试也要留痕）';
+成功会话一定有用户；保留为空的历史脏数据不参与顶号与数据范围展示';
 
 comment on column adm_login_log.login_ms is
 '登录时间戳
@@ -462,6 +481,100 @@ id
 /*==============================================================*/
 create  index Relationship_29_FK on adm_login_log (
 user_id
+);
+
+/*==============================================================*/
+/* Table: adm_login_fail_log                                    */
+/*==============================================================*/
+create table adm_login_fail_log (
+   id                   INT8                 not null,
+   user_id              INT8                 null,
+   login_account        VARCHAR(50)          not null,
+   fail_reason          VARCHAR(32)          not null,
+   fail_detail          VARCHAR(255)         null,
+   login_ip             VARCHAR(45)          not null,
+   login_ms             INT8                 not null,
+   creater_id           INT8                 not null,
+   create_ms            INT8                 not null,
+   updater_id           INT8                 not null,
+   update_ms            INT8                 not null,
+   constraint PK_ADM_LOGIN_FAIL_LOG primary key (id),
+   constraint CK_ADM_LOGIN_FAIL_LOG_REASON check (fail_reason in (
+      'bad_credentials', 'locked', 'disabled', 'expired',
+      'ambiguous_account', 'invalid_request', 'invalid_json',
+      'internal_error', 'rejected'
+   ))
+);
+
+comment on table adm_login_fail_log is
+'登录失败日志
+记录未成功的登录尝试；成功会话见 adm_login_log';
+
+comment on column adm_login_fail_log.id is
+'主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值';
+
+comment on column adm_login_fail_log.user_id is
+'已知用户 ID
+账号不存在或请求无法解析时为空；关联用户，删除采用 Restrict';
+
+comment on column adm_login_fail_log.login_account is
+'登录账号标识
+登录名 / 手机号 / 邮箱 / 证件号；只记录输入，不记录口令或口令摘要
+@len 0..=50';
+
+comment on column adm_login_fail_log.fail_reason is
+'失败原因代码
+bad_credentials=账号或口令错误，locked=锁定，disabled=停用，expired=过期，ambiguous_account=多账号歧义，invalid_request=参数校验失败，invalid_json=请求体无法解析，internal_error=系统异常，rejected=其他业务拒绝
+@len 1..=32';
+
+comment on column adm_login_fail_log.fail_detail is
+'失败详情
+仅保存面向用户的公开提示或校验信息，不含口令、口令摘要与服务端堆栈
+@len 0..=255';
+
+comment on column adm_login_fail_log.login_ip is
+'登录 IP
+IPv4 与 IPv6 都存，45 是 IPv6 带内嵌 IPv4 时的最长文本长度（如 ::ffff:192.168.1.10）
+@len 1..=45
+@check is_ip';
+
+comment on column adm_login_fail_log.login_ms is
+'登录尝试时间戳
+@unit ms';
+
+comment on column adm_login_fail_log.creater_id is
+'创建人 ID
+匿名登录失败固定写 0';
+
+comment on column adm_login_fail_log.create_ms is
+'创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms';
+
+comment on column adm_login_fail_log.updater_id is
+'最后修改人 ID
+失败日志只读，固定写 0';
+
+comment on column adm_login_fail_log.update_ms is
+'最后修改时间戳
+由框架写入服务端时间；失败日志不允许修改
+@unit ms';
+
+create unique index adm_login_fail_log_PK on adm_login_fail_log (
+id
+);
+
+create index idx_adm_login_fail_log_login_ms on adm_login_fail_log (
+login_ms
+);
+
+create index idx_adm_login_fail_log_user_id on adm_login_fail_log (
+user_id
+);
+
+create index idx_adm_login_fail_log_login_ip on adm_login_fail_log (
+login_ip
 );
 
 /*==============================================================*/
@@ -3056,6 +3169,11 @@ alter table adm_login_log
    add constraint fk_user_id__from__adm_user foreign key (user_id)
       references adm_user (id)
       on delete set null on update restrict;
+
+alter table adm_login_fail_log
+   add constraint fk_user_id__from__adm_login_fail_log foreign key (user_id)
+      references adm_user (id)
+      on delete restrict on update restrict;
 
 alter table adm_menu
    add constraint fk_app_id__from__adm_app foreign key (app_id)

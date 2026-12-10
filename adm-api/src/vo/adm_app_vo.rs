@@ -37,6 +37,15 @@ pub struct AdmAppVo {
     /// 图片地址；为空时前端用名称首字兜底
     /// @len 0..=200
     pub icon: Option<String>,
+    /// 联邦远程模块名（如 msg-web）；与 remote_module / remote_entry 同生共死
+    /// @len 0..=100
+    pub remote_name: Option<String>,
+    /// 联邦导出模块名（如 msg-app）
+    /// @len 0..=100
+    pub remote_module: Option<String>,
+    /// 联邦模块入口地址（remoteEntry.js）
+    /// @len 0..=200
+    pub remote_entry: Option<String>,
     /// 排序值
     /// 全局排序，越小越靠前
     /// @range 0..=9999
@@ -83,6 +92,11 @@ pub struct AdmAppDirectoryVo {
     pub home_url: Option<String>,
     /// 图标地址；为 null 时前端用名称首字兜底
     pub icon: Option<String>,
+    /// 联邦远程模块坐标：三者同时有值时按 module federation 动态加载，
+    /// 否则按 home_url 决定 iframe / 新标签页。消费方（uiam 桌面壳）据此注册 remote。
+    pub remote_name: Option<String>,
+    pub remote_module: Option<String>,
+    pub remote_entry: Option<String>,
     /// 排序值，越小越靠前
     pub sort_order: i32,
     /// 一句话简介
