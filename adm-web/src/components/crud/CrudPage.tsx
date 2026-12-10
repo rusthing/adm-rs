@@ -1616,7 +1616,8 @@ export function CrudPage<T extends { id: string }>({
                               ) : (
                                 <ChevronsUpDown
                                   size={11}
-                                  className="shrink-0 opacity-0 transition-opacity group-hover/head:opacity-50"
+                                  // 未激活也常显淡箭头：只在 hover 出现时，用户会以为这一列不能排序。
+                                  className="shrink-0 opacity-40 transition-opacity group-hover/head:opacity-100"
                                 />
                               )}
                             </button>
