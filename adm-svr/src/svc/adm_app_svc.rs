@@ -1,9 +1,10 @@
 use crate::mo::adm_app;
+use crate::svc::adm_data_scope::AdmDataScope;
 use crate::vo::AdmAppDirectoryVo;
-use robotech::dao::DaoError;
+use robotech::dao::{DaoError, DataScope};
 use robotech::db::get_db_conn;
 use robotech::macros::sortable;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select};
 
 /// # 应用服务
 ///
@@ -13,6 +14,22 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 #[sortable(kind = "flat", spec = "crate::svc::SORT_APP")]
 pub struct AdmAppSvc;
 
+/// # 目录查询构造器
+///
+/// `require_auth` 已把当前用户的角色可见范围算好放进 task_local；目录是裸
+/// SeaORM 查询，不经过 `#[dao]` 的自动条件注入，所以这里显式叠加一次
+/// `adm_app` 轴的数据范围。没配应用白名单时条件为 `None`，行为与以前一致。
+fn directory_query(client_type: Option<i16>) -> Select<adm_app::Entity> {
+    let mut query = adm_app::Entity::find().filter(adm_app::Column::Enabled.eq(true));
+    if let Some(client_type) = client_type {
+        query = query.filter(adm_app::Column::ClientType.eq(client_type));
+    }
+    if let Some(condition) = AdmDataScope.condition("adm_app") {
+        query = query.filter(condition);
+    }
+    query
+}
+
 impl AdmAppSvc {
     /// # 应用目录
     ///
@@ -21,15 +38,14 @@ impl AdmAppSvc {
     ///
     /// `client_type` 不传返回全部端：uiam 桌面壳要先按端分组再渲染，
     /// 一次拉全量比按端发四次请求省事，也避免各端数据不同步。
+    ///
+    /// 同时按当前角色的 `adm_role_app_scope` 收窄：没配白名单的角色拿到全部
+    /// 启用应用，配了的只拿白名单内的应用，多个角色取并集。
     pub async fn directory(
         client_type: Option<i16>,
     ) -> Result<Vec<AdmAppDirectoryVo>, ::robotech::svc::SvcError> {
         let db = get_db_conn()?;
-        let mut query = adm_app::Entity::find().filter(adm_app::Column::Enabled.eq(true));
-        if let Some(client_type) = client_type {
-            query = query.filter(adm_app::Column::ClientType.eq(client_type));
-        }
-        let rows = query
+        let rows = directory_query(client_type)
             .order_by_asc(adm_app::Column::SortOrder)
             .order_by_asc(adm_app::Column::Id)
             .all(db.as_ref())
@@ -51,5 +67,53 @@ impl AdmAppSvc {
                 remark: row.remark,
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::svc::{AdmScopeCtx, AdmScopeSets, with_scope};
+    use sea_orm::{DatabaseBackend, QueryTrait};
+
+    fn ctx(app_ids: Option<Vec<i64>>) -> AdmScopeCtx {
+        AdmScopeCtx {
+            user_id: 1,
+            role_ids: vec![2],
+            sets: AdmScopeSets {
+                app_ids,
+                ..Default::default()
+            },
+        }
+    }
+
+    async fn sql(app_ids: Option<Vec<i64>>, client_type: Option<i16>) -> String {
+        with_scope(ctx(app_ids), async {
+            directory_query(client_type)
+                .build(DatabaseBackend::Postgres)
+                .to_string()
+        })
+        .await
+    }
+
+    fn predicate(statement: &str) -> &str {
+        statement.split(" WHERE ").nth(1).unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn directory_has_no_app_predicate_without_scope() {
+        let statement = sql(None, Some(1)).await;
+        let where_clause = predicate(&statement);
+        assert!(where_clause.contains("enabled"), "{statement}");
+        assert!(where_clause.contains("client_type"), "{statement}");
+        assert!(!where_clause.contains("\"adm_app\".\"id\""), "{statement}");
+    }
+
+    #[tokio::test]
+    async fn directory_is_filtered_by_app_scope() {
+        let statement = sql(Some(vec![7, 8]), None).await;
+        let where_clause = predicate(&statement);
+        assert!(where_clause.contains("\"adm_app\".\"id\" IN (7, 8)"), "{statement}");
+        assert!(!where_clause.contains("client_type"), "{statement}");
     }
 }

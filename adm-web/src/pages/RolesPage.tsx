@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { roleApi, roleMenuApi, rolePermApi } from "@/lib/api";
+import { roleApi, roleAppScopeApi, roleMenuApi, rolePermApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
-import { Button, Spinner } from "@/components/ui/primitives";
+import { Button, Checkbox, Spinner } from "@/components/ui/primitives";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import type { AdmRoleVo, FormValues } from "@/lib/types";
 import {
+  useAllAppOptions,
   useAllRoleGroupOptions,
   useAppOptions,
   useMenuOptions,
@@ -19,7 +20,7 @@ import {
   useRoleGroupOptions,
 } from "@/lib/queries";
 import { shortId } from "@/lib/utils";
-import { Menu as MenuIcon, ShieldCheck } from "lucide-react";
+import { AppWindow, Menu as MenuIcon, ShieldCheck } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -281,10 +282,146 @@ function RoleMenusDrawer({
   );
 }
 
+/**
+ * 应用范围抽屉：维护角色的应用白名单（adm_role_app_scope）。
+ *
+ * 白名单语义：一个都不勾表示全量可见，勾了才收窄；多角色取并集。
+ * 这里只保存绑定差异；可见结果由 adm 的目录接口与 `/me` 菜单共同决定。
+ */
+function RoleAppsDrawer({
+  role,
+  onClose,
+  onSaved,
+}: {
+  role: AdmRoleVo | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const open = Boolean(role);
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { refreshAuthz } = useAuth();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  const bindingsQuery = useQuery({
+    queryKey: ["role-app-scope", "by-role", role?.id],
+    queryFn: () => roleAppScopeApi.list({ roleId: role!.id }),
+    enabled: open,
+  });
+  // 用全量应用：停用应用的历史绑定也要能在这里取消，否则保存时会误删。
+  const appsQuery = useAllAppOptions(open);
+  const apps = appsQuery.data ?? [];
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [role?.id]);
+
+  useEffect(() => {
+    if (!bindingsQuery.data) return;
+    setSelected(new Set(bindingsQuery.data.map((binding) => binding.appId)));
+  }, [bindingsQuery.data]);
+
+  const save = async () => {
+    if (!role) return;
+    setSaving(true);
+    try {
+      const bindings = bindingsQuery.data ?? [];
+      const original = new Set(bindings.map((binding) => binding.appId));
+      const added = [...selected].filter((id) => !original.has(id));
+      const removed = bindings.filter((binding) => !selected.has(binding.appId));
+      await Promise.all([
+        ...added.map((appId) => roleAppScopeApi.add({ roleId: role.id, appId })),
+        ...removed.map((binding) => roleAppScopeApi.remove(binding.id)),
+      ]);
+      toast.success(
+        `已更新「${role.name}」的可见应用（新增 ${added.length}，移除 ${removed.length}）`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["role-app-scope"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await refreshAuthz();
+      // 联邦内嵌时与 uiam 桌面共享 window；独立站没有监听者，事件自然无人消费。
+      window.dispatchEvent(new CustomEvent("adm:app-directory-changed"));
+      onSaved();
+      onClose();
+    } catch (error) {
+      await bindingsQuery.refetch();
+      toast.error(error instanceof Error ? error.message : "保存应用范围失败，已重新读取当前绑定");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const loading = bindingsQuery.isLoading || appsQuery.isLoading;
+  const allSelected = apps.length > 0 && apps.every((app) => selected.has(app.id));
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={`应用范围 · ${role?.name ?? ""}`}
+      description="勾选后该角色只能看到这些应用；一个都不勾表示不限制。"
+      width="w-full max-w-[620px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button variant="primary" onClick={() => void save()} disabled={saving || loading}>
+            {saving ? "保存中…" : `保存（${selected.size} 应用）`}
+          </Button>
+        </>
+      }
+    >
+      {loading ? (
+        <Spinner />
+      ) : apps.length === 0 ? (
+        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+          还没有应用。请先到「应用管理」创建，再回来配置可见范围。
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
+            <Checkbox
+              checked={allSelected}
+              onChange={(checked) =>
+                setSelected(checked ? new Set(apps.map((app) => app.id)) : new Set())
+              }
+              label="全选应用"
+            />
+            <span className="text-[11px] text-muted">空集合 = 全量可见</span>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+            {apps.map((app) => (
+              <div
+                key={app.id}
+                className="flex items-center rounded-lg px-2 py-1.5 hover:bg-row-hover"
+              >
+                <Checkbox
+                  checked={selected.has(app.id)}
+                  onChange={(checked) => setManyIn(setSelected, [app.id], checked)}
+                  label={
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      {app.name}
+                      <code className="font-mono text-[11px] text-muted">{app.code}</code>
+                      {!app.enabled && <span className="text-[11px] text-muted">已停用</span>}
+                    </span>
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
 export function RolesPage() {
   const toast = useToast();
   const [permRole, setPermRole] = useState<AdmRoleVo | null>(null);
   const [menuRole, setMenuRole] = useState<AdmRoleVo | null>(null);
+  const [appRole, setAppRole] = useState<AdmRoleVo | null>(null);
   const queryClient = useQueryClient();
 
   // 左侧分组栏只列启用分组；列表的分组列与表单下拉用全量：分组停用后角色行仍要能翻出分组名，
@@ -371,6 +508,15 @@ export function RolesPage() {
     }
   };
 
+  const openApps = async (row: AdmRoleVo) => {
+    try {
+      const detail = await roleApi.get(row.id);
+      setAppRole(detail ?? row);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "读取角色详情失败");
+    }
+  };
+
   return (
     <>
       <CrudPage<AdmRoleVo>
@@ -408,6 +554,9 @@ export function RolesPage() {
             <Button size="sm" variant="ghost" onClick={() => void openMenus(row)}>
               <MenuIcon size={13} /> 菜单
             </Button>
+            <Button size="sm" variant="ghost" onClick={() => void openApps(row)}>
+              <AppWindow size={13} /> 应用范围
+            </Button>
           </>
         )}
       />
@@ -420,6 +569,11 @@ export function RolesPage() {
       <RoleMenusDrawer
         role={menuRole}
         onClose={() => setMenuRole(null)}
+        onSaved={() => void queryClient.invalidateQueries({ queryKey: ["role"] })}
+      />
+      <RoleAppsDrawer
+        role={appRole}
+        onClose={() => setAppRole(null)}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ["role"] })}
       />
     </>

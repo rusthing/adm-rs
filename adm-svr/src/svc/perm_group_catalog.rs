@@ -67,6 +67,7 @@ const LEGACY_GROUPS: &str = "\
 2013|001003004|角色菜单
 2012|001003005|菜单绑定
 2015|001003006|角色用户
+4046|001003007|角色应用范围
 2024|001004001|登录日志
 2025|001004002|操作日志
 2026|001004003|锁定日志
@@ -137,6 +138,11 @@ const LEGACY_GROUPS: &str = "\
 3082|001003006003|删除
 3083|001003006004|查询
 3084|001003006005|同步
+4047|001003007001|新增
+4048|001003007002|修改
+4049|001003007003|删除
+4050|001003007004|查询
+4051|001003007005|同步
 3122|001004001001|查询
 3123|001004002001|查询
 3124|001004003001|查询
@@ -217,17 +223,37 @@ const LEGACY_GROUPS: &str = "\
 /// `20261204120000_add-external-route-perm-groups.sql` 写入种子；这里的定义
 /// 供运行时补缺与路径解析使用，两处必须保持一致。
 const EXTERNAL_GROUPS: &[(i64, &str, &str, &str)] = &[
-    (4001, "001007", "外部服务路由", "历史外部服务分组，仅保留迁移覆盖"),
-    (4002, "001007001", "认证", "adm_svr：登录、登出、口令与身份自助接口"),
+    (
+        4001,
+        "001007",
+        "外部服务路由",
+        "历史外部服务分组，仅保留迁移覆盖",
+    ),
+    (
+        4002,
+        "001007001",
+        "认证",
+        "adm_svr：登录、登出、口令与身份自助接口",
+    ),
     (4011, "001007001001", "新增", ""),
     (4014, "001007001004", "查询", ""),
-    (4003, "001007002", "任务计划", "jobx_svr：任务定义、手动触发与总览"),
+    (
+        4003,
+        "001007002",
+        "任务计划",
+        "jobx_svr：任务定义、手动触发与总览",
+    ),
     (4021, "001007002001", "新增", ""),
     (4022, "001007002002", "修改", ""),
     (4023, "001007002003", "删除", ""),
     (4024, "001007002004", "查询", ""),
     (4025, "001007002005", "同步", ""),
-    (4004, "001007003", "任务记录", "jobx_svr：执行记录与 worker 领取"),
+    (
+        4004,
+        "001007003",
+        "任务记录",
+        "jobx_svr：执行记录与 worker 领取",
+    ),
     (4031, "001007003001", "新增", ""),
     (4032, "001007003002", "修改", ""),
     (4033, "001007003003", "删除", ""),
@@ -248,8 +274,18 @@ const EXTERNAL_GROUPS: &[(i64, &str, &str, &str)] = &[
 const APP_GROUPS: &[(i64, &str, &str, &str)] = &[
     (4101, "002", "计划任务", "jobx 应用根"),
     (4102, "002001", "任务调度", "jobx 领域"),
-    (4103, "002001001", "任务计划", "jobx_svr：任务定义、手动触发与总览"),
-    (4104, "002001002", "任务记录", "jobx_svr：执行记录与 worker 领取"),
+    (
+        4103,
+        "002001001",
+        "任务计划",
+        "jobx_svr：任务定义、手动触发与总览",
+    ),
+    (
+        4104,
+        "002001002",
+        "任务记录",
+        "jobx_svr：执行记录与 worker 领取",
+    ),
     (4105, "002001003", "任务分组", "jobx_svr：任务分组树"),
 ];
 
@@ -428,10 +464,7 @@ pub async fn ensure_groups_in_tx(
 ///
 /// 历史库已有行不动；新库即使没有任何分组种子，也会按代码定义长出完整的
 /// 158 + 22 棵分组树。重复调用不增行。
-pub async fn ensure_all_groups_in_tx(
-    tx: &DatabaseTransaction,
-    now: i64,
-) -> Result<(), SvcError> {
+pub async fn ensure_all_groups_in_tx(tx: &DatabaseTransaction, now: i64) -> Result<(), SvcError> {
     ensure_groups_in_tx(tx, catalog().groups.iter(), now).await
 }
 
@@ -482,7 +515,11 @@ mod tests {
         let mut paths = std::collections::BTreeSet::new();
         for group in groups {
             assert!(ids.insert(group.id), "id 重复：{}", group.id);
-            assert!(codes.insert(group.tree_code.clone()), "tree_code 重复：{}", group.tree_code);
+            assert!(
+                codes.insert(group.tree_code.clone()),
+                "tree_code 重复：{}",
+                group.tree_code
+            );
             assert!(paths.insert(group.path.clone()), "路径重复：{}", group.path);
             assert!(
                 !group.path.contains('?'),
@@ -490,10 +527,20 @@ mod tests {
                 group.tree_code,
                 group.path
             );
-            assert_eq!(group.tree_code.len() % 3, 0, "编码必须 3 位一层：{}", group.tree_code);
+            assert_eq!(
+                group.tree_code.len() % 3,
+                0,
+                "编码必须 3 位一层：{}",
+                group.tree_code
+            );
             if group.tree_code.len() > 3 {
                 let parent = &group.tree_code[..group.tree_code.len() - 3];
-                assert!(codes.contains(parent), "父节点缺失：{} -> {}", group.tree_code, parent);
+                assert!(
+                    codes.contains(parent),
+                    "父节点缺失：{} -> {}",
+                    group.tree_code,
+                    parent
+                );
             }
         }
     }
@@ -510,18 +557,17 @@ mod tests {
         assert_eq!(subject.name, "任务计划");
 
         // 无根路径不再默认挂到 `001`，必须报错。
-        assert!(resolve_leaf(
-            &["任务调度".to_string(), "任务计划".to_string()],
-            "query"
-        )
-        .is_none());
+        assert!(resolve_leaf(&["任务调度".to_string(), "任务计划".to_string()], "query").is_none());
         // 历史 `001007` 主体仍可解析，但只到 9 位主体。
         let legacy = vec![
             "平台管理".to_string(),
             "外部服务路由".to_string(),
             "任务计划".to_string(),
         ];
-        assert_eq!(resolve_leaf(&legacy, "query").unwrap().tree_code, "001007002");
+        assert_eq!(
+            resolve_leaf(&legacy, "query").unwrap().tree_code,
+            "001007002"
+        );
         // 四级操作分组已废弃。
         let four = vec![
             "平台管理".to_string(),

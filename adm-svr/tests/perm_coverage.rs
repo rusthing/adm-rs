@@ -512,6 +512,50 @@ fn perm_urns() -> Vec<PermUrn> {
         );
         urns.push(PermUrn { perm_id, urn: urn.to_string() });
     }
+    let login_fail = read_migration("20261210100000_add-login-fail-log.sql");
+    assert!(
+        login_fail.contains("'GET:/adm/login-fail-log/search/page'")
+            && login_fail.contains("where not exists"),
+        "登录失败日志迁移必须幂等补充分页查询 URN"
+    );
+    urns.push(PermUrn {
+        perm_id: 122,
+        urn: "GET:/adm/login-fail-log/search/page".to_string(),
+    });
+    let role_app_scope = read_migration("20261210110000_add-role-app-scope-perms.sql");
+    for (perm_id, urn) in [
+        (650, "GET:/adm/role-app-scope"),
+        (650, "GET:/adm/role-app-scope/count"),
+        (650, "GET:/adm/role-app-scope/ex"),
+        (650, "GET:/adm/role-app-scope/ex/{id}"),
+        (650, "GET:/adm/role-app-scope/list"),
+        (650, "GET:/adm/role-app-scope/list-ex"),
+        (650, "GET:/adm/role-app-scope/page"),
+        (650, "GET:/adm/role-app-scope/page-ex"),
+        (650, "GET:/adm/role-app-scope/search"),
+        (650, "GET:/adm/role-app-scope/search/ex"),
+        (650, "GET:/adm/role-app-scope/search/ex/{id}"),
+        (650, "GET:/adm/role-app-scope/search/list"),
+        (650, "GET:/adm/role-app-scope/search/list-ex"),
+        (650, "GET:/adm/role-app-scope/search/page"),
+        (650, "GET:/adm/role-app-scope/search/page-ex"),
+        (650, "GET:/adm/role-app-scope/search/{id}"),
+        (650, "GET:/adm/role-app-scope/{id}"),
+        (651, "POST:/adm/role-app-scope"),
+        (651, "POST:/adm/role-app-scope/save"),
+        (654, "POST:/adm/role-app-scope/sync"),
+        (651, "POST:/adm/role-app-scope/upsert"),
+        (652, "PUT:/adm/role-app-scope"),
+        (653, "DELETE:/adm/role-app-scope"),
+        (654, "DELETE:/adm/role-app-scope/sync/{id}"),
+        (653, "DELETE:/adm/role-app-scope/{id}"),
+    ] {
+        assert!(
+            role_app_scope.contains(&format!("'{urn}'")) && role_app_scope.contains("where not exists"),
+            "角色应用范围迁移缺少幂等 URN：{urn}"
+        );
+        urns.push(PermUrn { perm_id, urn: urn.to_string() });
+    }
     urns
 }
 
@@ -545,6 +589,7 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/menu-perm", "menu_perm", "菜单绑定"),
         ("/adm/perm-group", "perm_group", "权限分组"),
         ("/adm/role-group", "role_group", "角色分组"),
+        ("/adm/role-app-scope", "role_app_scope", "角色应用范围"),
         ("/adm/role-menu", "role_menu", "角色菜单"),
         ("/adm/role-perm", "role_perm", "角色权限"),
         ("/adm/role-user", "role_user", "角色用户"),
@@ -555,6 +600,7 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/op-type", "op_type", "操作类型"),
         ("/adm/widget-data", "widget_data", "widget 数据"),
         ("/adm/dashboard", "dashboard", "首页配置"),
+        ("/adm/login-fail-log", "login_log", "登录日志"),
         ("/adm/login-log", "login_log", "登录日志"),
         ("/adm/lock-log", "lock_log", "锁定日志"),
         ("/adm/op-log", "op_log", "操作日志"),
@@ -605,7 +651,7 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    assert_eq!(urns.len(), 655, "URN 数量应为 655");
+    assert_eq!(urns.len(), 681, "URN 数量应为 681");
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns

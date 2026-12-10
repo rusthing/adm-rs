@@ -29,6 +29,7 @@ import type {
   AdmRealmUserVo,
   AdmRealmVo,
   AdmRoleGroupVo,
+  AdmRoleAppScopeVo,
   AdmRoleMenuVo,
   AdmRolePermVo,
   AdmRoleUserVo,
@@ -200,7 +201,9 @@ export const personCodeTypeApi = crudApi<AdmPersonCodeTypeVo>("/adm/person-code-
 export const personTypeApi = crudApi<AdmPersonTypeVo>("/adm/person-type");
 export const personTagTypeApi = crudApi<AdmPersonTagTypeVo>("/adm/person-tag-type");
 export const opTypeApi = crudApi<AdmOpTypeVo>("/adm/op-type");
-export const roleUserApi = crudApi<AdmRoleUserVo>("/adm/role-user");export const roleMenuApi = crudApi<AdmRoleMenuVo>("/adm/role-menu");
+export const roleUserApi = crudApi<AdmRoleUserVo>("/adm/role-user");
+export const roleAppScopeApi = crudApi<AdmRoleAppScopeVo>("/adm/role-app-scope");
+export const roleMenuApi = crudApi<AdmRoleMenuVo>("/adm/role-menu");
 export const rolePermApi = crudApi<AdmRolePermVo>("/adm/role-perm");
 export const realmOrgApi = crudApi<AdmRealmOrgVo>("/adm/realm-org");
 export const realmUserApi = crudApi<AdmRealmUserVo>("/adm/realm-user");

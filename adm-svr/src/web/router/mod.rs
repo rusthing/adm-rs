@@ -25,6 +25,7 @@ mod adm_realm_org_router;
 mod adm_realm_router;
 mod adm_realm_user_router;
 mod adm_role_group_router;
+mod adm_role_app_scope_router;
 mod adm_role_menu_router;
 mod adm_role_perm_router;
 mod adm_role_router;
