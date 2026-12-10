@@ -74,15 +74,14 @@ pub fn audit_metadata(urn: &str) -> Option<(String, String, String)> {
     let registry = perm_registry()?;
     let perm_id = registry.by_urn(urn)?;
     let perm = registry.by_id(perm_id)?;
-    // 权限名约定为「中文主体-action」，例如「菜单-add」；取前缀作为日志主体，
-    // 旧数据若没有中文前缀则退回 subject 编码，不臆造名称。
-    let subject = perm
-        .name
-        .split('-')
-        .next()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(perm.subject.as_str());
+    // `subject` 本身就是中文主体（如「首页配置」「用户」）；`name` 通常是
+    // 「修改首页配置」这类已包含动作的展示名，不能再当前缀拆一次。
+    let subject = perm.subject.trim();
+    let subject = if subject.is_empty() {
+        perm.name.trim()
+    } else {
+        subject
+    };
     let (op_type_code, title) = resolve_action(urn, &perm.op_type_code, subject);
     let title = truncate_chars(&title, MAX_TITLE_CHARS);
     let op_urn = truncate_chars(urn, MAX_URN_CHARS);
@@ -204,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn special_post_paths_have_accurate_titles() {
+    fn action_titles_use_subject_without_duplicating_action_words() {
         assert_eq!(
             resolve_action("POST:/adm/menu/ref/resync", "add", "菜单"),
             ("sync".into(), "重同步菜单引用".into())
@@ -225,15 +224,23 @@ mod tests {
             resolve_action("POST:/adm/menu/reorder", "modify", "菜单").1,
             "菜单排序"
         );
+        assert_eq!(
+            resolve_action("PUT:/adm/dashboard/config", "modify", "首页配置").1,
+            "修改首页配置"
+        );
+        assert_eq!(
+            resolve_action("DELETE:/adm/user/1", "del", "用户").1,
+            "删除用户"
+        );
     }
 
     #[test]
     fn registry_requires_exact_urn_mapping() {
         let perm = adm_perm::Model {
             id: 87,
-            subject: "menu".to_string(),
+            subject: "菜单".to_string(),
             op_type_code: "add".to_string(),
-            name: "菜单-add".to_string(),
+            name: "新增菜单".to_string(),
             enabled: true,
             ..Default::default()
         };
@@ -248,7 +255,8 @@ mod tests {
         let perm_id = registry.by_urn("POST:/adm/menu/ref");
         assert_eq!(perm_id, Some(87));
         let info = registry.by_id(perm_id.unwrap()).unwrap();
-        assert_eq!(info.name.split('-').next(), Some("菜单"));
+        assert_eq!(info.subject, "菜单");
+        assert_eq!(info.name, "新增菜单");
         assert_eq!(operation_name(&info.op_type_code), "新增");
         assert_eq!(registry.by_urn("POST:/adm/menu/unknown"), None);
     }
