@@ -6,7 +6,9 @@
 //!
 //! 路由挂在统一鉴权层下，操作者取自 `X-User-Id`。
 
-use crate::dto::{AdmMenuRefAddDto, AdmMenuRefCheckQuery, AdmMenuRefImportDto, AdmMenuRefResyncDto};
+use crate::dto::{
+    AdmMenuRefAddDto, AdmMenuRefCheckQuery, AdmMenuRefImportDto, AdmMenuRefResyncDto,
+};
 use crate::svc::AdmMenuRefSvc;
 use crate::vo::{AdmMenuRefCheckItemVo, AdmMenuRefImportVo, AdmMenuRefResyncVo, AdmMenuVo};
 use crate::web::auth::current_user_id;

@@ -11,9 +11,7 @@
 //! `mobile` / `email` / `id_card` / `real_name`。三套口令与盐值照旧不进 VO。
 
 use derive_setters::Setters;
-use robotech::api::{
-    MaskedEmail, MaskedIdCard, MaskedMobile, MaskedName, U64,
-};
+use robotech::api::{MaskedEmail, MaskedIdCard, MaskedMobile, MaskedName, U64};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use typed_builder::TypedBuilder;
@@ -23,9 +21,7 @@ use utoipa::ToSchema;
 use sea_orm::FromQueryResult;
 
 #[skip_serializing_none]
-#[derive(
-    Debug, Serialize, Deserialize, Clone, Setters, TypedBuilder, ToSchema,
-)]
+#[derive(Debug, Serialize, Deserialize, Clone, Setters, TypedBuilder, ToSchema)]
 #[cfg_attr(feature = "server", derive(FromQueryResult))]
 #[serde(rename_all = "camelCase")]
 #[builder]
@@ -169,6 +165,9 @@ mod tests {
         assert!(!json.contains("someone@example.com"), "{json}");
         assert!(!json.contains("7777X"), "{json}");
         assert!(!json.contains("张三"), "{json}");
-        assert!(!format!("{vo:?}").contains("13812348000"), "Debug 也不该带原值");
+        assert!(
+            !format!("{vo:?}").contains("13812348000"),
+            "Debug 也不该带原值"
+        );
     }
 }

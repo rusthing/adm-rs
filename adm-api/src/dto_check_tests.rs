@@ -64,7 +64,10 @@ fn len_tag_still_works() {
         ..valid_option()
     };
     assert!(
-        dto.validate().unwrap_err().field_errors().contains_key("code"),
+        dto.validate()
+            .unwrap_err()
+            .field_errors()
+            .contains_key("code"),
         "@len 1..=50 应当拦住超长编码"
     );
 }
@@ -86,7 +89,10 @@ fn required_field_missing_is_reported() {
         ..valid_option()
     };
     assert!(
-        dto.validate().unwrap_err().field_errors().contains_key("name"),
+        dto.validate()
+            .unwrap_err()
+            .field_errors()
+            .contains_key("name"),
         "必填字段缺失应当报错"
     );
 }

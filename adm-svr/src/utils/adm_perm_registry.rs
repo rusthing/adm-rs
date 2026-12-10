@@ -102,9 +102,7 @@ impl PermRegistry {
             // 停用的 URN 仍然要进入「受控路径」索引：否则把某条 URN 停用后，
             // 该路径会因为查不到权限而变成 Uncontrolled，等于对所有人放行。
             registry.by_urn.insert(row.urn.clone(), row.perm_id);
-            registry
-                .urn_enabled
-                .insert(row.urn.clone(), row.enabled);
+            registry.urn_enabled.insert(row.urn.clone(), row.enabled);
             if row.enabled && !perm.urns.contains(&row.urn) {
                 perm.urns.push(row.urn);
             }
@@ -136,7 +134,6 @@ impl PermRegistry {
     pub fn urn_is_enabled(&self, urn: &str) -> bool {
         self.urn_enabled.get(urn).copied().unwrap_or(true)
     }
-
 }
 
 static PERM_REGISTRY: ArcSwapOption<PermRegistry> = ArcSwapOption::const_empty();

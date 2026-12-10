@@ -402,15 +402,21 @@ impl AdmMenuRefSvc {
         }
 
         // 选中集合：subtree 取每个根的前缀子树；flat 再滤掉「在选中集合里还有子级」的行
-        let in_scope = |tree_code: &str| roots.iter().any(|root| tree_code.starts_with(root.as_str()));
-        let mut selected: Vec<&adm_menu::Model> =
-            source_rows.iter().filter(|row| in_scope(&row.tree_code)).collect();
+        let in_scope = |tree_code: &str| {
+            roots
+                .iter()
+                .any(|root| tree_code.starts_with(root.as_str()))
+        };
+        let mut selected: Vec<&adm_menu::Model> = source_rows
+            .iter()
+            .filter(|row| in_scope(&row.tree_code))
+            .collect();
         if mode == "flat" {
             let all_codes: Vec<&str> = selected.iter().map(|row| row.tree_code.as_str()).collect();
             selected.retain(|row| {
-                !all_codes
-                    .iter()
-                    .any(|code| code.len() > row.tree_code.len() && code.starts_with(&row.tree_code))
+                !all_codes.iter().any(|code| {
+                    code.len() > row.tree_code.len() && code.starts_with(&row.tree_code)
+                })
             });
         }
 
@@ -466,7 +472,11 @@ impl AdmMenuRefSvc {
                     .push(format!("{}：{}", row.name, reason));
             };
             if !row.enabled || !row.visible {
-                skip(if row.enabled { "来源已隐藏" } else { "来源已停用" });
+                skip(if row.enabled {
+                    "来源已隐藏"
+                } else {
+                    "来源已停用"
+                });
                 continue;
             }
             if row.ref_menu_id.is_some() {

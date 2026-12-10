@@ -88,11 +88,7 @@ fn cookie_secure_suffix() -> &'static str {
     let secure = crate::config::get_app_config()
         .map(|config| !config.is_dev() && config.auth.cookie_secure)
         .unwrap_or(true);
-    if secure {
-        "; Secure"
-    } else {
-        ""
-    }
+    if secure { "; Secure" } else { "" }
 }
 
 /// # 令牌与会话工具
@@ -107,150 +103,155 @@ pub fn rebuild_signing_key() {
 }
 
 impl AdmTokenUtils {
-/// # 签发 access token
-///
-/// ## 参数
-/// * `user` - 用户 model（claims 的用户字段从这里投影）
-/// * `login_log_id` - 会话 ID，写进 `jti`
-///
-/// ## 返回值
-/// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
-pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64), SvcError> {
-    let now_secs = (now_ms() / 1000) as i64;
-    let ttl_secs = (get_token_ttl_ms() / 1000).max(1) as i64;
+    /// # 签发 access token
+    ///
+    /// ## 参数
+    /// * `user` - 用户 model（claims 的用户字段从这里投影）
+    /// * `login_log_id` - 会话 ID，写进 `jti`
+    ///
+    /// ## 返回值
+    /// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
+    pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64), SvcError> {
+        let now_secs = (now_ms() / 1000) as i64;
+        let ttl_secs = (get_token_ttl_ms() / 1000).max(1) as i64;
 
-    let mut claims = Map::new();
-    // sub 必须是字符串（JWT 规范 + 旧 UiamUserJwtVo 的 String.valueOf）
-    claims.insert("sub".into(), Value::String(user.id.to_string()));
-    claims.insert("jti".into(), Value::String(login_log_id.to_string()));
-    claims.insert("typ".into(), Value::String("access".into()));
-    claims.insert("aud".into(), Value::String(get_jwt_aud()));
-    claims.insert("iat".into(), Value::from(now_secs));
-    claims.insert("nbf".into(), Value::from(now_secs - 60));
-    claims.insert("exp".into(), Value::from(now_secs + ttl_secs));
-    claims.insert("nonce".into(), Value::String(jwt_es512::new_nonce()));
+        let mut claims = Map::new();
+        // sub 必须是字符串（JWT 规范 + 旧 UiamUserJwtVo 的 String.valueOf）
+        claims.insert("sub".into(), Value::String(user.id.to_string()));
+        claims.insert("jti".into(), Value::String(login_log_id.to_string()));
+        claims.insert("typ".into(), Value::String("access".into()));
+        claims.insert("aud".into(), Value::String(get_jwt_aud()));
+        claims.insert("iat".into(), Value::from(now_secs));
+        claims.insert("nbf".into(), Value::from(now_secs - 60));
+        claims.insert("exp".into(), Value::from(now_secs + ttl_secs));
+        claims.insert("nonce".into(), Value::String(jwt_es512::new_nonce()));
 
-    // 旧版 8 字段投影；字段为空就不写，和旧实现一致。
-    put_string(&mut claims, "accountName", Some(&user.name));
-    put_string(&mut claims, "name", Some(&user.name));
-    put_string(&mut claims, "nickname", user.nick_name.as_deref());
-    put_string(&mut claims, "email", user.email.as_deref());
-    if user.email.is_some() {
-        claims.insert("email_verified".into(), Value::Bool(user.email_verified));
+        // 旧版 8 字段投影；字段为空就不写，和旧实现一致。
+        put_string(&mut claims, "accountName", Some(&user.name));
+        put_string(&mut claims, "name", Some(&user.name));
+        put_string(&mut claims, "nickname", user.nick_name.as_deref());
+        put_string(&mut claims, "email", user.email.as_deref());
+        if user.email.is_some() {
+            claims.insert("email_verified".into(), Value::Bool(user.email_verified));
+        }
+        put_string(&mut claims, "phone_number", user.mobile.as_deref());
+        if user.mobile.is_some() {
+            claims.insert(
+                "phone_number_verified".into(),
+                Value::Bool(user.mobile_verified),
+            );
+        }
+
+        let key = adm_jwt_key::signing_key()?;
+        let token = jwt_es512::sign(&Value::Object(claims), &key).map_err(token_error)?;
+        Ok((token, (now_secs + ttl_secs) as u64 * 1000))
     }
-    put_string(&mut claims, "phone_number", user.mobile.as_deref());
-    if user.mobile.is_some() {
-        claims.insert("phone_number_verified".into(), Value::Bool(user.mobile_verified));
-    }
 
-    let key = adm_jwt_key::signing_key()?;
-    let token = jwt_es512::sign(&Value::Object(claims), &key).map_err(token_error)?;
-    Ok((token, (now_secs + ttl_secs) as u64 * 1000))
-}
-
-/// # 新建会话
-///
-/// 登录写库成功后调用；TTL 用配置的空闲时长。Redis 不可用时**不返回错误**：
-/// 令牌已经签出去了，这里失败只是让这次登录退化成「不活跃就靠绝对上限兜底」，
-/// 总比把一次成功登录变成 500 好。
-pub async fn activate(jti: u64) {
-    // 空闲时长只在 gatex 配：它每请求 EXPIRE 同一个键，是唯一生效的空闲时长。
-    // 这里只写「登录到首个网关请求」之间的初值：登录路由是 public，不走认证管线，
-    // 网关不会为它 EXPIRE；若拿令牌绝对上限（12h）当初值，登录后一直不发请求的
-    // 会话就会白活 12 小时，空闲时钟根本没有启动。取 30 分钟，并再压一次令牌上限。
-    let ttl = std::time::Duration::from_secs(
-        (get_session_init_ttl_ms().min(get_token_ttl_ms()) / 1000).max(1),
-    );
-    let key = session_key(jti);
-    if let Err(e) = RedisCache::set(&key, &"1", Some(ttl)).await {
-        warn!("建立会话失败 jti={jti}: {e}");
-    }
-    // 登录本身就是一次活跃。首个网关请求到来前若已超时，也能算出准确结束时间。
-    // 元数据保留到令牌绝对有效期之后，避免活跃键过期后丢失最后活跃时间。
-    let activity = SessionActivity { last_active_ms: now_ms(), idle_ms: get_session_init_ttl_ms() };
-    if let Err(e) = Self::save_activity(jti, &activity).await {
-        warn!("建立会话活跃元数据失败 jti={jti}: {e}");
-    }
-}
-
-/// 写入最后活跃元数据；TTL 至少覆盖令牌绝对有效期，预留结算扫描窗口。
-pub async fn save_activity(jti: u64, activity: &SessionActivity) -> anyhow::Result<()> {
-    let ttl_ms = get_token_ttl_ms()
-        .max(activity.idle_ms)
-        .saturating_add(24 * 60 * 60 * 1000);
-    RedisCache::set(
-        &activity_key(jti),
-        activity,
-        Some(std::time::Duration::from_millis(ttl_ms.max(1000))),
-    )
-    .await
-}
-
-/// 读取最后活跃元数据；旧会话或 Redis 故障时返回 None，由结算逻辑走兜底口径。
-pub async fn get_activity(jti: u64) -> Option<SessionActivity> {
-    match RedisCache::get::<SessionActivity>(&activity_key(jti)).await {
-        Ok(activity) => activity,
-        Err(error) => {
-            warn!("读取会话活跃元数据失败 jti={jti}: {error}");
-            None
+    /// # 新建会话
+    ///
+    /// 登录写库成功后调用；TTL 用配置的空闲时长。Redis 不可用时**不返回错误**：
+    /// 令牌已经签出去了，这里失败只是让这次登录退化成「不活跃就靠绝对上限兜底」，
+    /// 总比把一次成功登录变成 500 好。
+    pub async fn activate(jti: u64) {
+        // 空闲时长只在 gatex 配：它每请求 EXPIRE 同一个键，是唯一生效的空闲时长。
+        // 这里只写「登录到首个网关请求」之间的初值：登录路由是 public，不走认证管线，
+        // 网关不会为它 EXPIRE；若拿令牌绝对上限（12h）当初值，登录后一直不发请求的
+        // 会话就会白活 12 小时，空闲时钟根本没有启动。取 30 分钟，并再压一次令牌上限。
+        let ttl = std::time::Duration::from_secs(
+            (get_session_init_ttl_ms().min(get_token_ttl_ms()) / 1000).max(1),
+        );
+        let key = session_key(jti);
+        if let Err(e) = RedisCache::set(&key, &"1", Some(ttl)).await {
+            warn!("建立会话失败 jti={jti}: {e}");
+        }
+        // 登录本身就是一次活跃。首个网关请求到来前若已超时，也能算出准确结束时间。
+        // 元数据保留到令牌绝对有效期之后，避免活跃键过期后丢失最后活跃时间。
+        let activity = SessionActivity {
+            last_active_ms: now_ms(),
+            idle_ms: get_session_init_ttl_ms(),
+        };
+        if let Err(e) = Self::save_activity(jti, &activity).await {
+            warn!("建立会话活跃元数据失败 jti={jti}: {e}");
         }
     }
-}
 
-/// 清理活跃校验键与最后活跃元数据。
-pub async fn clear_activity(jti: u64) {
-    if let Err(error) = RedisCache::del(&activity_key(jti)).await {
-        warn!("清理会话活跃元数据失败 jti={jti}: {error}");
-    }
-}
-
-/// # 撤销单个会话
-///
-/// 登出先删 Redis 再回写 `logout_ms`：反过来的话日志写着已登出、令牌还能用。
-pub async fn revoke(jti: u64) -> Result<(), SvcError> {
-    RedisCache::del(&session_key(jti))
+    /// 写入最后活跃元数据；TTL 至少覆盖令牌绝对有效期，预留结算扫描窗口。
+    pub async fn save_activity(jti: u64, activity: &SessionActivity) -> anyhow::Result<()> {
+        let ttl_ms = get_token_ttl_ms()
+            .max(activity.idle_ms)
+            .saturating_add(24 * 60 * 60 * 1000);
+        RedisCache::set(
+            &activity_key(jti),
+            activity,
+            Some(std::time::Duration::from_millis(ttl_ms.max(1000))),
+        )
         .await
-        .map(|_| ())
-        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("撤销会话失败: {e}")))?;
-    Self::clear_activity(jti).await;
-    Ok(())
-}
-
-/// # 撤销某用户的全部会话
-///
-/// 改密和停用账号时调用。用 `adm_login_log` 找该用户未登出的会话，逐个 DEL。
-/// 低频操作，不追求批量优化。
-pub async fn revoke_all(user_id: u64) -> Result<(), SvcError> {
-    use crate::dao::AdmLoginLogDao;
-    use robotech::dao::begin_transaction;
-    use sea_orm::{ActiveValue, EntityTrait, Set};
-    use wheel_rs::time_utils::now_ms;
-
-    let db = robotech::db::get_db_conn()?;
-    let tx = begin_transaction(db.as_ref()).await?;
-    let logs = crate::mo::adm_login_log::Entity::find()
-        .filter(crate::mo::adm_login_log::Column::UserId.eq(user_id as i64))
-        .filter(crate::mo::adm_login_log::Column::LogoutMs.is_null())
-        .all(&tx)
-        .await
-        .map_err(|e| SvcError::Runtime(anyhow::anyhow!("查询活跃会话失败: {e}")))?;
-    let now = now_ms() as i64;
-    let ids: Vec<u64> = logs.iter().map(|log| log.id as u64).collect();
-    for log in logs {
-        let mut active: crate::mo::adm_login_log::ActiveModel = log.into();
-        active.logout_ms = Set(Some(now));
-        active.logout_reason = Set(Some("revoked".to_string()));
-        active.updater_id = Set(0);
-        active.update_ms = ActiveValue::NotSet;
-        AdmLoginLogDao::update(active, &tx).await?;
     }
-    robotech::dao::commit_transaction(tx).await?;
-    for id in ids {
-        Self::revoke(id).await?;
-    }
-    Ok(())
-}
 
+    /// 读取最后活跃元数据；旧会话或 Redis 故障时返回 None，由结算逻辑走兜底口径。
+    pub async fn get_activity(jti: u64) -> Option<SessionActivity> {
+        match RedisCache::get::<SessionActivity>(&activity_key(jti)).await {
+            Ok(activity) => activity,
+            Err(error) => {
+                warn!("读取会话活跃元数据失败 jti={jti}: {error}");
+                None
+            }
+        }
+    }
+
+    /// 清理活跃校验键与最后活跃元数据。
+    pub async fn clear_activity(jti: u64) {
+        if let Err(error) = RedisCache::del(&activity_key(jti)).await {
+            warn!("清理会话活跃元数据失败 jti={jti}: {error}");
+        }
+    }
+
+    /// # 撤销单个会话
+    ///
+    /// 登出先删 Redis 再回写 `logout_ms`：反过来的话日志写着已登出、令牌还能用。
+    pub async fn revoke(jti: u64) -> Result<(), SvcError> {
+        RedisCache::del(&session_key(jti))
+            .await
+            .map(|_| ())
+            .map_err(|e| SvcError::Runtime(anyhow::anyhow!("撤销会话失败: {e}")))?;
+        Self::clear_activity(jti).await;
+        Ok(())
+    }
+
+    /// # 撤销某用户的全部会话
+    ///
+    /// 改密和停用账号时调用。用 `adm_login_log` 找该用户未登出的会话，逐个 DEL。
+    /// 低频操作，不追求批量优化。
+    pub async fn revoke_all(user_id: u64) -> Result<(), SvcError> {
+        use crate::dao::AdmLoginLogDao;
+        use robotech::dao::begin_transaction;
+        use sea_orm::{ActiveValue, EntityTrait, Set};
+        use wheel_rs::time_utils::now_ms;
+
+        let db = robotech::db::get_db_conn()?;
+        let tx = begin_transaction(db.as_ref()).await?;
+        let logs = crate::mo::adm_login_log::Entity::find()
+            .filter(crate::mo::adm_login_log::Column::UserId.eq(user_id as i64))
+            .filter(crate::mo::adm_login_log::Column::LogoutMs.is_null())
+            .all(&tx)
+            .await
+            .map_err(|e| SvcError::Runtime(anyhow::anyhow!("查询活跃会话失败: {e}")))?;
+        let now = now_ms() as i64;
+        let ids: Vec<u64> = logs.iter().map(|log| log.id as u64).collect();
+        for log in logs {
+            let mut active: crate::mo::adm_login_log::ActiveModel = log.into();
+            active.logout_ms = Set(Some(now));
+            active.logout_reason = Set(Some("revoked".to_string()));
+            active.updater_id = Set(0);
+            active.update_ms = ActiveValue::NotSet;
+            AdmLoginLogDao::update(active, &tx).await?;
+        }
+        robotech::dao::commit_transaction(tx).await?;
+        for id in ids {
+            Self::revoke(id).await?;
+        }
+        Ok(())
+    }
 }
 
 fn put_string(claims: &mut Map<String, Value>, name: &str, value: Option<&str>) {

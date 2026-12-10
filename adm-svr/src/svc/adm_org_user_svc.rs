@@ -36,10 +36,7 @@ pub async fn fill_realm_id_on_sync<C>(
 where
     C: ConnectionTrait,
 {
-    let realm_missing = dto
-        .realm_id
-        .map(|v| v.value() == 0)
-        .unwrap_or(true);
+    let realm_missing = dto.realm_id.map(|v| v.value() == 0).unwrap_or(true);
     if !realm_missing {
         return Ok(dto);
     }

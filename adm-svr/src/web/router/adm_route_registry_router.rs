@@ -17,10 +17,22 @@ static BUILD_ROUTER_FN: fn() -> Router = build_router;
 
 const _: () = {
     const SPECS: &[robotech::web::RouteSpec] = &[
-        robotech::web::RouteSpec { method: "GET", template: "/adm/route-registry/inspect" },
-        robotech::web::RouteSpec { method: "GET", template: "/adm/route-registry/authn-whitelist" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/route-registry/authn-whitelist/disable" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/route-registry/authn-whitelist/enable" },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/route-registry/inspect",
+        },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/route-registry/authn-whitelist",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/route-registry/authn-whitelist/disable",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/route-registry/authn-whitelist/enable",
+        },
     ];
     #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
     static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;

@@ -23,9 +23,9 @@
 //! 没有上下文的后台任务（启动装配、登录链路）一律视为不受限。
 
 use crate::mo::{
-    adm_app, adm_menu, adm_org, adm_org_user, adm_person, adm_realm, adm_realm_org,
-    adm_realm_user, adm_role, adm_role_app_scope, adm_role_org_scope, adm_role_realm_scope,
-    adm_role_user, adm_user,
+    adm_app, adm_menu, adm_org, adm_org_user, adm_person, adm_realm, adm_realm_org, adm_realm_user,
+    adm_role, adm_role_app_scope, adm_role_org_scope, adm_role_realm_scope, adm_role_user,
+    adm_user,
 };
 use robotech::dao::{DaoError, DataScope};
 use robotech::db::get_db_conn;
@@ -154,7 +154,11 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
     };
     // 一条范围都没配 ⇒ 全量可见，后面的查询都不必再打
     if realm_ids.is_empty() && org_roots.is_empty() {
-        return Ok(AdmScopeCtx { user_id, role_ids: active_role_ids, sets });
+        return Ok(AdmScopeCtx {
+            user_id,
+            role_ids: active_role_ids,
+            sets,
+        });
     }
 
     // 领域轴 → 用户 / 组织
@@ -191,7 +195,10 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
             .map(|org| org.tree_code.clone())
             .collect();
         for org in &all_orgs {
-            if prefixes.iter().any(|prefix| is_in_subtree(&org.tree_code, prefix)) {
+            if prefixes
+                .iter()
+                .any(|prefix| is_in_subtree(&org.tree_code, prefix))
+            {
                 org_ids.insert(org.id);
             }
         }
@@ -231,7 +238,11 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .collect();
     sets.person_ids = Some(empty_matches_nothing(person_ids));
 
-    Ok(AdmScopeCtx { user_id, role_ids: active_role_ids, sets })
+    Ok(AdmScopeCtx {
+        user_id,
+        role_ids: active_role_ids,
+        sets,
+    })
 }
 
 /// 判断 `code` 是否在以 `prefix` 为根的整棵子树中（含根自身）
@@ -278,13 +289,15 @@ impl DataScope for AdmDataScope {
                 .user_ids
                 .as_ref()
                 .map(|ids| only(adm_realm_user::Column::UserId.is_in(ids.clone()))),
-            "adm_realm_org" => sets.org_ids.as_ref().map(|ids| {
-                only(adm_realm_org::Column::OrgId.is_in(ids.clone()))
-            }).or_else(|| {
-                sets.realm_ids
-                    .as_ref()
-                    .map(|ids| only(adm_realm_org::Column::RealmId.is_in(ids.clone())))
-            }),
+            "adm_realm_org" => sets
+                .org_ids
+                .as_ref()
+                .map(|ids| only(adm_realm_org::Column::OrgId.is_in(ids.clone())))
+                .or_else(|| {
+                    sets.realm_ids
+                        .as_ref()
+                        .map(|ids| only(adm_realm_org::Column::RealmId.is_in(ids.clone())))
+                }),
             "adm_org" => sets
                 .org_ids
                 .as_ref()

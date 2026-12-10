@@ -14,8 +14,8 @@
 use crate::svc::{SORT_MENU, SORT_ORG, SORT_PERM_GROUP, SORT_ROLE_GROUP};
 use anyhow::anyhow;
 use robotech::api::U64;
-use robotech::dao::sort::{tree_subtree, TreeSort};
 use robotech::dao::DaoError;
+use robotech::dao::sort::{TreeSort, tree_subtree};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
 use sea_orm::{ConnectionTrait, DatabaseBackend, QueryResult, Statement, Value};
@@ -194,12 +194,12 @@ where
             ref_col = reference.col,
         );
         for row in query_all(db, &sql, values.clone()).await? {
-            let name: String = row.try_get("", "name").map_err(|err| {
-                SvcError::from(DaoError::parse_db_err(err))
-            })?;
-            let count: i64 = row.try_get("", "cnt").map_err(|err| {
-                SvcError::from(DaoError::parse_db_err(err))
-            })?;
+            let name: String = row
+                .try_get("", "name")
+                .map_err(|err| SvcError::from(DaoError::parse_db_err(err)))?;
+            let count: i64 = row
+                .try_get("", "cnt")
+                .map_err(|err| SvcError::from(DaoError::parse_db_err(err)))?;
             messages.push(format!(
                 "「{name}」仍被{}引用（{count} 条）",
                 reference.label
@@ -319,7 +319,8 @@ where
         for row in query_all(db, &sql, values).await? {
             let node_id = row
                 .try_get::<i64>("", "id")
-                .map_err(|err| SvcError::from(DaoError::parse_db_err(err)))? as u64;
+                .map_err(|err| SvcError::from(DaoError::parse_db_err(err)))?
+                as u64;
             let name = row
                 .try_get::<String>("", "name")
                 .map_err(|err| SvcError::from(DaoError::parse_db_err(err)))?;

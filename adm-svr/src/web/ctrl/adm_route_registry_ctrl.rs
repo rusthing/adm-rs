@@ -30,10 +30,9 @@ pub async fn inspect(
 pub async fn list_authn_whitelist(
     Query(query): Query<AuthnWhitelistQuery>,
 ) -> Result<Json<Ro<Vec<AuthnWhitelistView>>>, CtrlError> {
-    Ok(Json(
-        Ro::success("查询免授权白名单成功".to_string())
-            .extra(Some(AdmRouteRegistrySvc::list_authn_whitelist(query).await?)),
-    ))
+    Ok(Json(Ro::success("查询免授权白名单成功".to_string()).extra(
+        Some(AdmRouteRegistrySvc::list_authn_whitelist(query).await?),
+    )))
 }
 
 /// # 停用白名单条目
@@ -41,10 +40,9 @@ pub async fn list_authn_whitelist(
 pub async fn disable_authn_whitelist(
     Json(toggle): Json<AuthnWhitelistToggle>,
 ) -> Result<Json<Ro<AuthnWhitelistView>>, CtrlError> {
-    Ok(Json(
-        Ro::success("免授权白名单已停用".to_string())
-            .extra(Some(AdmRouteRegistrySvc::set_authn_whitelist_enabled(toggle, false).await?)),
-    ))
+    Ok(Json(Ro::success("免授权白名单已停用".to_string()).extra(
+        Some(AdmRouteRegistrySvc::set_authn_whitelist_enabled(toggle, false).await?),
+    )))
 }
 
 /// # 恢复白名单条目
@@ -52,8 +50,7 @@ pub async fn disable_authn_whitelist(
 pub async fn enable_authn_whitelist(
     Json(toggle): Json<AuthnWhitelistToggle>,
 ) -> Result<Json<Ro<AuthnWhitelistView>>, CtrlError> {
-    Ok(Json(
-        Ro::success("免授权白名单已恢复".to_string())
-            .extra(Some(AdmRouteRegistrySvc::set_authn_whitelist_enabled(toggle, true).await?)),
-    ))
+    Ok(Json(Ro::success("免授权白名单已恢复".to_string()).extra(
+        Some(AdmRouteRegistrySvc::set_authn_whitelist_enabled(toggle, true).await?),
+    )))
 }

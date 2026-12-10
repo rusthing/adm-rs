@@ -28,13 +28,9 @@ impl AdmPermDao {
     pub fn keyword_condition(keyword: &str) -> sea_orm::Condition {
         let pattern = format!("%{}%", keyword.to_lowercase());
 
-        let subquery =
-            <crate::mo::adm_perm_urn::Entity as sea_orm::EntityTrait>::find();
+        let subquery = <crate::mo::adm_perm_urn::Entity as sea_orm::EntityTrait>::find();
         let subquery = sea_orm::QuerySelect::select_only(subquery);
-        let subquery = sea_orm::QuerySelect::column(
-            subquery,
-            crate::mo::adm_perm_urn::Column::Id,
-        );
+        let subquery = sea_orm::QuerySelect::column(subquery, crate::mo::adm_perm_urn::Column::Id);
         let subquery = sea_orm::QueryFilter::filter(
             subquery,
             sea_orm::sea_query::Expr::cust("adm_perm_urn.perm_id = adm_perm.id"),
@@ -48,7 +44,8 @@ impl AdmPermDao {
                 pattern,
             ),
         );
-        let urn_exists = sea_orm::sea_query::Expr::exists(sea_orm::QueryTrait::into_query(subquery));
+        let urn_exists =
+            sea_orm::sea_query::Expr::exists(sea_orm::QueryTrait::into_query(subquery));
 
         robotech::dao::build_like_condition(keyword, AdmPermDao::LIKE_COLUMNS).add(urn_exists)
     }

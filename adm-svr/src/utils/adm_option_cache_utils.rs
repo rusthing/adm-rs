@@ -88,10 +88,7 @@ static SESSION_INIT_ALERTED: AtomicBool = AtomicBool::new(false);
 pub async fn rebuild_adm_option_cache() -> anyhow::Result<HashMap<String, String>> {
     let db = get_db_conn()?;
     let rows = adm_option::Entity::find().all(db.as_ref()).await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| (row.code, row.value))
-        .collect())
+    Ok(rows.into_iter().map(|row| (row.code, row.value)).collect())
 }
 
 /// # 重建并替换快照
@@ -128,7 +125,9 @@ pub async fn refresh_adm_option_cache() {
 /// ## 返回值
 /// * `Ok(())` - 装配完成
 /// * `Err(anyhow::Error)` - 首次加载查库失败
-pub async fn setup_adm_option_cache(changed: &Option<std::collections::HashMap<String, config::Value>>) -> anyhow::Result<()> {
+pub async fn setup_adm_option_cache(
+    changed: &Option<std::collections::HashMap<String, config::Value>>,
+) -> anyhow::Result<()> {
     // 首次启动必须加载成功：没有快照就只能靠默认值，等于配置没生效
     if ADM_OPTION_CACHE.load().is_none() || changed.is_some() {
         let cache = rebuild_adm_option_cache().await?;
@@ -199,7 +198,9 @@ pub fn get_option_i64(code: &str, default: i64) -> i64 {
 pub fn get_login_fail_limit() -> i16 {
     let value = get_option_i64(OPTION_LOGIN_FAIL_LIMIT, DEFAULT_LOGIN_FAIL_LIMIT as i64);
     if value < 1 {
-        warn!("adm_option[{OPTION_LOGIN_FAIL_LIMIT}]={value} is invalid, fallback to {DEFAULT_LOGIN_FAIL_LIMIT}");
+        warn!(
+            "adm_option[{OPTION_LOGIN_FAIL_LIMIT}]={value} is invalid, fallback to {DEFAULT_LOGIN_FAIL_LIMIT}"
+        );
         return DEFAULT_LOGIN_FAIL_LIMIT;
     }
     value.min(i16::MAX as i64) as i16
@@ -211,7 +212,9 @@ pub fn get_login_fail_limit() -> i16 {
 pub fn get_login_lock_ms() -> u64 {
     let value = get_option_i64(OPTION_LOGIN_LOCK_MS, DEFAULT_LOGIN_LOCK_MS as i64);
     if value < 1 {
-        warn!("adm_option[{OPTION_LOGIN_LOCK_MS}]={value} is invalid, fallback to {DEFAULT_LOGIN_LOCK_MS}");
+        warn!(
+            "adm_option[{OPTION_LOGIN_LOCK_MS}]={value} is invalid, fallback to {DEFAULT_LOGIN_LOCK_MS}"
+        );
         return DEFAULT_LOGIN_LOCK_MS;
     }
     value as u64
@@ -228,7 +231,9 @@ pub fn get_verify_password_fail_limit() -> i16 {
         DEFAULT_VERIFY_PASSWORD_FAIL_LIMIT as i64,
     );
     if value < 1 {
-        warn!("adm_option[{OPTION_VERIFY_PASSWORD_FAIL_LIMIT}]={value} is invalid, fallback to {DEFAULT_VERIFY_PASSWORD_FAIL_LIMIT}");
+        warn!(
+            "adm_option[{OPTION_VERIFY_PASSWORD_FAIL_LIMIT}]={value} is invalid, fallback to {DEFAULT_VERIFY_PASSWORD_FAIL_LIMIT}"
+        );
         return DEFAULT_VERIFY_PASSWORD_FAIL_LIMIT;
     }
     value.min(i16::MAX as i64) as i16
@@ -244,7 +249,9 @@ pub fn get_verify_password_window_ms() -> u64 {
         DEFAULT_VERIFY_PASSWORD_WINDOW_MS as i64,
     );
     if value < 1 {
-        warn!("adm_option[{OPTION_VERIFY_PASSWORD_WINDOW_MS}]={value} is invalid, fallback to {DEFAULT_VERIFY_PASSWORD_WINDOW_MS}");
+        warn!(
+            "adm_option[{OPTION_VERIFY_PASSWORD_WINDOW_MS}]={value} is invalid, fallback to {DEFAULT_VERIFY_PASSWORD_WINDOW_MS}"
+        );
         return DEFAULT_VERIFY_PASSWORD_WINDOW_MS;
     }
     value as u64
@@ -262,7 +269,9 @@ pub fn get_jwt_aud() -> String {
 pub fn get_token_ttl_ms() -> u64 {
     let value = get_option_i64(OPTION_TOKEN_TTL_MS, DEFAULT_TOKEN_TTL_MS as i64);
     if value < 1 {
-        warn!("adm_option[{OPTION_TOKEN_TTL_MS}]={value} is invalid, fallback to {DEFAULT_TOKEN_TTL_MS}");
+        warn!(
+            "adm_option[{OPTION_TOKEN_TTL_MS}]={value} is invalid, fallback to {DEFAULT_TOKEN_TTL_MS}"
+        );
         return DEFAULT_TOKEN_TTL_MS;
     }
     value as u64
@@ -279,7 +288,9 @@ pub fn get_session_init_ttl_ms() -> u64 {
         DEFAULT_SESSION_INIT_TTL_MS as i64,
     );
     if value < 1 {
-        warn!("adm_option[{OPTION_SESSION_INIT_TTL_MS}]={value} is invalid, fallback to {DEFAULT_SESSION_INIT_TTL_MS}");
+        warn!(
+            "adm_option[{OPTION_SESSION_INIT_TTL_MS}]={value} is invalid, fallback to {DEFAULT_SESSION_INIT_TTL_MS}"
+        );
         return DEFAULT_SESSION_INIT_TTL_MS;
     }
     // 护栏：这个值必须 ≤ gatex `[auth].session-idle-secs`，但 adm 读不到网关配置，
@@ -322,7 +333,10 @@ mod tests {
         let mut map = HashMap::new();
         map.insert(OPTION_LOGIN_FAIL_LIMIT.to_string(), "3".to_string());
         map.insert(OPTION_LOGIN_LOCK_MS.to_string(), "60000".to_string());
-        map.insert(OPTION_VERIFY_PASSWORD_FAIL_LIMIT.to_string(), "4".to_string());
+        map.insert(
+            OPTION_VERIFY_PASSWORD_FAIL_LIMIT.to_string(),
+            "4".to_string(),
+        );
         map.insert(
             OPTION_VERIFY_PASSWORD_WINDOW_MS.to_string(),
             "300000".to_string(),

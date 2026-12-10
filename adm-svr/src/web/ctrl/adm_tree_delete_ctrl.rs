@@ -4,16 +4,13 @@
 //! 名称清单，以及是否被外部引用阻塞。前端在树形删除确认框里展示这些信息，
 //! 用户确认后才调用原有删除接口。
 
-use crate::svc::{tree_delete_preview, TreeDeletePreview};
+use crate::svc::{TreeDeletePreview, tree_delete_preview};
 use axum::extract::Path;
 use axum::response::Json;
 use robotech::api::{Ro, U64};
 use robotech::web::CtrlError;
 
-async fn preview(
-    prefix: &str,
-    id: U64,
-) -> Result<Json<Ro<TreeDeletePreview>>, CtrlError> {
+async fn preview(prefix: &str, id: U64) -> Result<Json<Ro<TreeDeletePreview>>, CtrlError> {
     let data = tree_delete_preview(prefix, id.value()).await?;
     Ok(Json(Ro::success("查询成功".to_string()).extra(Some(data))))
 }

@@ -71,7 +71,9 @@ pub fn reload() {
                 .map(|last| last.as_str() != public.as_str())
                 .unwrap_or(true);
             if changed {
-                info!("ES512 签名密钥已加载（{source}），公钥如下，请确认网关 [auth].public-key 与之一致：\n{public}");
+                info!(
+                    "ES512 签名密钥已加载（{source}），公钥如下，请确认网关 [auth].public-key 与之一致：\n{public}"
+                );
                 LOGGED_PUBLIC_KEY.store(Some(Arc::new(public.clone())));
             }
             PUBLIC_KEY.store(Some(Arc::new(public)));
@@ -80,7 +82,9 @@ pub fn reload() {
         }
         Err(e) => {
             warn!("解析 ES512 私钥失败（{source}）：{e}");
-            SIGNING_KEY.store(Some(Arc::new(Err(format!("解析 ES512 私钥失败: {e}").into()))));
+            SIGNING_KEY.store(Some(Arc::new(Err(
+                format!("解析 ES512 私钥失败: {e}").into()
+            ))));
             PUBLIC_KEY.store(None);
             KEY_SOURCE.store(Some(Arc::new(source)));
         }
@@ -130,20 +134,14 @@ pub fn key_source() -> Option<String> {
 pub fn token_jti(token: &str) -> Option<u64> {
     let key = signing_key().ok()?;
     let verifying: VerifyingKey = *key.verifying_key();
-    let claims = jwt_es512::verify(
-        token,
-        &verifying,
-        &crate::utils::get_jwt_aud(),
-        "access",
-    )
-    .ok()?;
+    let claims =
+        jwt_es512::verify(token, &verifying, &crate::utils::get_jwt_aud(), "access").ok()?;
     jwt_es512::claim_str(&claims, "jti").ok()?.parse().ok()
 }
 
 /// 私钥 PEM 的来源解析
 fn resolve_pem() -> Result<(String, String), String> {
-    let config = crate::config::get_adm_config()
-        .map_err(|e| format!("读取 adm 配置失败: {e}"))?;
+    let config = crate::config::get_adm_config().map_err(|e| format!("读取 adm 配置失败: {e}"))?;
 
     let inline = config.jwt_private_key.trim();
     if !inline.is_empty() {
@@ -152,8 +150,12 @@ fn resolve_pem() -> Result<(String, String), String> {
             return Ok((inline.to_string(), "配置内联 PEM".to_string()));
         }
         let path = PathBuf::from(inline);
-        let pem = std::fs::read_to_string(&path)
-            .map_err(|e| format!("读取 jwt-private-key 指向的文件 {} 失败: {e}", path.display()))?;
+        let pem = std::fs::read_to_string(&path).map_err(|e| {
+            format!(
+                "读取 jwt-private-key 指向的文件 {} 失败: {e}",
+                path.display()
+            )
+        })?;
         return Ok((pem, format!("文件 {}", path.display())));
     }
 
@@ -242,8 +244,9 @@ fn write_private_key(path: &Path, pem: &str) -> Result<(), WriteError> {
         options.mode(0o600);
     }
     match options.open(path) {
-        Ok(mut file) => std::io::Write::write_all(&mut file, pem.as_bytes())
-            .map_err(WriteError::Io),
+        Ok(mut file) => {
+            std::io::Write::write_all(&mut file, pem.as_bytes()).map_err(WriteError::Io)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(WriteError::Exists),
         Err(e) => Err(WriteError::Io(e)),
     }

@@ -214,17 +214,16 @@ fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("读取 {} 失败", path.display()))?;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("读取 {} 失败", path.display()))?;
     let mut out = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
-        let value: T = serde_json::from_str(line).with_context(|| {
-            format!("{} 第 {} 行不是合法 JSON", path.display(), index + 1)
-        })?;
+        let value: T = serde_json::from_str(line)
+            .with_context(|| format!("{} 第 {} 行不是合法 JSON", path.display(), index + 1))?;
         out.push(value);
     }
     Ok(out)
@@ -235,12 +234,15 @@ fn read_page_components(path: &Path) -> Result<Option<PageComponents>> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("读取 {} 失败", path.display()))?;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("读取 {} 失败", path.display()))?;
     let parsed: PageComponents = serde_json::from_str(&text)
         .with_context(|| format!("{} 不是合法的页面清单 JSON", path.display()))?;
     if parsed.app.trim().is_empty() {
-        bail!("{} 缺 `app`（要写明这份清单属于哪个应用的壳）", path.display());
+        bail!(
+            "{} 缺 `app`（要写明这份清单属于哪个应用的壳）",
+            path.display()
+        );
     }
     Ok(Some(parsed))
 }
@@ -266,8 +268,12 @@ fn load_dirs(dirs: &[String]) -> Result<Vec<Dataset>> {
             menus: read_jsonl(&root.join("menu.jsonl"))?,
             components: read_page_components(&root.join("page-components.json"))?,
         };
-        dataset.routes.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
-        dataset.whitelist.sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
+        dataset
+            .routes
+            .sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
+        dataset
+            .whitelist
+            .sort_by(|a, b| (a.m.as_str(), a.p.as_str()).cmp(&(b.m.as_str(), b.p.as_str())));
         out.push(dataset);
     }
     Ok(out)
@@ -282,11 +288,7 @@ fn route_shape(template: &str) -> String {
         .split('/')
         .map(|segment| {
             if segment.starts_with('{') && segment.ends_with('}') {
-                if segment.starts_with("{*") {
-                    "*"
-                } else {
-                    "{}"
-                }
+                if segment.starts_with("{*") { "*" } else { "{}" }
             } else if segment == "*" {
                 "*"
             } else {
@@ -320,8 +322,16 @@ fn op_type_for(method: &str, path: &str) -> &'static str {
 }
 
 const OP_TYPES: [&str; 10] = [
-    "add", "modify", "del", "query", "sync", "reorder", "import", "export",
-    "reset_password", "unlock",
+    "add",
+    "modify",
+    "del",
+    "query",
+    "sync",
+    "reorder",
+    "import",
+    "export",
+    "reset_password",
+    "unlock",
 ];
 
 const POLICIES: [&str; 5] = ["public", "authn", "authz", "deny", "api"];
@@ -393,7 +403,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
             }
             if let Some(previous) = group_named.insert(group.n.clone(), group.t.clone()) {
                 if previous != group.t {
-                    errors.push(format!("分组名重复：{}（{} / {}）", group.n, previous, group.t));
+                    errors.push(format!(
+                        "分组名重复：{}（{} / {}）",
+                        group.n, previous, group.t
+                    ));
                 }
             }
             group_names.insert(group.t.clone(), group.n.clone());
@@ -431,7 +444,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
     for dataset in datasets {
         for perm in &dataset.perms {
             if !subjects.contains(&perm.s) {
-                errors.push(format!("权限点主体不是第三层分组名：{}（{}）", perm.s, perm.o));
+                errors.push(format!(
+                    "权限点主体不是第三层分组名：{}（{}）",
+                    perm.s, perm.o
+                ));
             }
             if !OP_TYPES.contains(&perm.o.as_str()) {
                 errors.push(format!("权限点操作类型非法：{}/{}", perm.s, perm.o));
@@ -480,7 +496,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
     for dataset in datasets {
         for app in &dataset.apps {
             if !matches!(app.k, 1 | 2) {
-                errors.push(format!("应用类型非法（只能 1 独立 / 2 聚合）：{} → {}", app.c, app.k));
+                errors.push(format!(
+                    "应用类型非法（只能 1 独立 / 2 聚合）：{} → {}",
+                    app.c, app.k
+                ));
             }
             app_meta.insert(app.c.clone(), (app.k, app.ct));
         }
@@ -549,7 +568,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
             if !is_ref && menu.lt == 1 {
                 if let (Some(set), Some(component)) = (
                     component_sets.get(&menu.a),
-                    menu.cp.as_deref().map(str::trim).filter(|cp| !cp.is_empty()),
+                    menu.cp
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|cp| !cp.is_empty()),
                 ) {
                     if !set.contains(component) {
                         errors.push(format!(
@@ -602,7 +624,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
             if menu.t.len() > 3 {
                 let parent = &menu.t[..menu.t.len() - 3];
                 if !menu_all.contains(&(menu.a.clone(), parent.to_string())) {
-                    errors.push(format!("菜单父级不存在：{}/{} → {}", menu.a, menu.t, parent));
+                    errors.push(format!(
+                        "菜单父级不存在：{}/{} → {}",
+                        menu.a, menu.t, parent
+                    ));
                 }
             }
         }
@@ -657,14 +682,20 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                 errors.push(format!("非法 HTTP 方法：{}", route.m));
             }
             if !route.p.starts_with('/') || route.p.chars().count() > 200 {
-                errors.push(format!("路由路径必须以 / 开头且不超过 200 字符：{}", route.p));
+                errors.push(format!(
+                    "路由路径必须以 / 开头且不超过 200 字符：{}",
+                    route.p
+                ));
             }
             if !POLICIES.contains(&route.a.as_str()) {
                 errors.push(format!("访问策略非法：{} {} {}", method, route.p, route.a));
             }
             let shape = route_shape(&route.p);
             if !route_keys.insert((dataset.svc.clone(), method.clone(), shape.clone())) {
-                errors.push(format!("路由形状重复：{} {} {}", dataset.svc, method, shape));
+                errors.push(format!(
+                    "路由形状重复：{} {} {}",
+                    dataset.svc, method, shape
+                ));
             }
             if route.a == "deny" || route.a == "api" {
                 deny_urls.insert((method.clone(), route.p.clone()));
@@ -675,14 +706,23 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                     continue;
                 };
                 if g.len() != 9 {
-                    errors.push(format!("authz 路由分组必须是第三层：{} {} → {}", method, route.p, g));
+                    errors.push(format!(
+                        "authz 路由分组必须是第三层：{} {} → {}",
+                        method, route.p, g
+                    ));
                     continue;
                 }
                 let Some(subject) = group_names.get(g) else {
-                    errors.push(format!("authz 路由分组不存在：{} {} → {}", method, route.p, g));
+                    errors.push(format!(
+                        "authz 路由分组不存在：{} {} → {}",
+                        method, route.p, g
+                    ));
                     continue;
                 };
-                let op = route.o.as_deref().unwrap_or_else(|| op_type_for(&method, &route.p));
+                let op = route
+                    .o
+                    .as_deref()
+                    .unwrap_or_else(|| op_type_for(&method, &route.p));
                 if !perm_keys.contains(&(subject.clone(), op.to_string())) {
                     errors.push(format!(
                         "权限点未声明：{} {} 需要 ({},{})",
@@ -710,7 +750,10 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
                 ));
             }
             if row.s != "auto" && row.s != "manual" {
-                errors.push(format!("白名单来源只能是 auto / manual：{} {}", method, row.p));
+                errors.push(format!(
+                    "白名单来源只能是 auto / manual：{} {}",
+                    method, row.p
+                ));
             }
             if !wl_keys.insert((dataset.svc.clone(), method.clone(), row.p.clone())) {
                 errors.push(format!("白名单重复：{} {} {}", dataset.svc, method, row.p));
@@ -729,8 +772,8 @@ fn validate(datasets: &[Dataset]) -> Vec<String> {
 // ---------------------------------------------------------------------------
 
 fn load_code_route_file(path: &str) -> Result<Vec<(String, String)>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("读取代码路由清单 {path} 失败"))?;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("读取代码路由清单 {path} 失败"))?;
     let lower = path.to_ascii_lowercase();
     if lower.ends_with(".yaml") || lower.ends_with(".yml") {
         let (file, _) = robotech::web::route_policy::parse_and_validate(&text, &[])
@@ -792,7 +835,11 @@ fn code_routes(
     Ok(map)
 }
 
-fn diff_code_routes(datasets: &[Dataset], code: &HashMap<String, Vec<(String, String)>>, diff: &mut Diff) {
+fn diff_code_routes(
+    datasets: &[Dataset],
+    code: &HashMap<String, Vec<(String, String)>>,
+    diff: &mut Diff,
+) {
     for dataset in datasets {
         let Some(routes) = code.get(&dataset.svc) else {
             if dataset.svc != "adm-svr" {
@@ -814,7 +861,8 @@ fn diff_code_routes(datasets: &[Dataset], code: &HashMap<String, Vec<(String, St
             .collect();
         for (method, shape) in &code_set {
             if !declared.contains(&(method.clone(), shape.clone())) {
-                diff.code_only.push(format!("{} {} {}", dataset.svc, method, shape));
+                diff.code_only
+                    .push(format!("{} {} {}", dataset.svc, method, shape));
             }
         }
         for (method, shape) in &declared {
@@ -958,13 +1006,19 @@ async fn exec_returning_id(tx: &DatabaseTransaction, sql: &str, values: Vec<Valu
         .await
         .map_err(|error| anyhow!("SQL 执行失败：{error}\n{sql}"))?
         .ok_or_else(|| anyhow!("插入未返回 id：{sql}"))?;
-    row.try_get("", "id").map_err(|error| anyhow!("读取返回 id 失败：{error}"))
+    row.try_get("", "id")
+        .map_err(|error| anyhow!("读取返回 id 失败：{error}"))
 }
 
 async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
     let mut state = DbState::default();
 
-    for row in query(tx, "select id, tree_code, name, remark, enabled from adm_perm_group").await? {
+    for row in query(
+        tx,
+        "select id, tree_code, name, remark, enabled from adm_perm_group",
+    )
+    .await?
+    {
         let group = DbGroup {
             id: row.try_get("", "id")?,
             tree_code: row.try_get("", "tree_code")?,
@@ -1034,7 +1088,9 @@ async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
             enabled: row.try_get("", "enabled")?,
             ref_menu_id: row.try_get("", "ref_menu_id")?,
         };
-        state.menus.insert((menu.app_id, menu.tree_code.clone()), menu);
+        state
+            .menus
+            .insert((menu.app_id, menu.tree_code.clone()), menu);
     }
     for row in query(
         tx,
@@ -1094,10 +1150,9 @@ async fn load_state(tx: &DatabaseTransaction) -> Result<DbState> {
             enabled: row.try_get("", "enabled")?,
             manual_disabled: row.try_get("", "manual_disabled")?,
         };
-        state.whitelist.insert(
-            (wl.svc_code.clone(), wl.method.clone(), wl.url.clone()),
-            wl,
-        );
+        state
+            .whitelist
+            .insert((wl.svc_code.clone(), wl.method.clone(), wl.url.clone()), wl);
     }
     Ok(state)
 }
@@ -1218,7 +1273,8 @@ async fn disable_undeclared_groups(
         .cloned()
         .collect();
     for group in to_disable {
-        diff.deleted.push(format!("分组 {} {}", group.tree_code, group.name));
+        diff.deleted
+            .push(format!("分组 {} {}", group.tree_code, group.name));
         if apply {
             exec(
                 tx,
@@ -1284,7 +1340,8 @@ async fn sync_perms(
                 }
             }
             None => {
-                diff.created.push(format!("权限点 {}/{} {}", perm.s, perm.o, perm.n));
+                diff.created
+                    .push(format!("权限点 {}/{} {}", perm.s, perm.o, perm.n));
                 let mut new_id = -1;
                 if apply {
                     let id = next_id()?;
@@ -1613,8 +1670,9 @@ async fn sync_menus(
         let label = format!("{}/{}", menu.a, menu.t);
         let raw = menu.r.as_deref().unwrap_or("").trim();
         let Some((src_app, src_code)) = raw.split_once('/') else {
-            diff.conflicts
-                .push(format!("菜单 {label} 引用格式非法（应为 appCode/menuCode）：{raw}"));
+            diff.conflicts.push(format!(
+                "菜单 {label} 引用格式非法（应为 appCode/menuCode）：{raw}"
+            ));
             continue;
         };
         if kind_of(&menu.a) != 2 {
@@ -1873,7 +1931,10 @@ async fn sync_menus(
             .get(&menu.id)
             .cloned()
             .unwrap_or_else(|| menu.name.clone());
-        diff.deleted.push(format!("菜单 app={} {} {}", menu.app_id, menu.tree_code, name));
+        diff.deleted.push(format!(
+            "菜单 app={} {} {}",
+            menu.app_id, menu.tree_code, name
+        ));
         if apply {
             exec(
                 tx,
@@ -1908,10 +1969,7 @@ async fn sync_routes(
                     .o
                     .clone()
                     .unwrap_or_else(|| op_type_for(&method, &route.p).to_string());
-                state
-                    .perms
-                    .get(&(subject, op))
-                    .map(|perm| perm.id)
+                state.perms.get(&(subject, op)).map(|perm| perm.id)
             } else {
                 None
             };
@@ -2165,10 +2223,8 @@ async fn sync_whitelist(
                 }
             }
             None => {
-                diff.created.push(format!(
-                    "白名单 {} {} {}",
-                    dataset.svc, method, row.p
-                ));
+                diff.created
+                    .push(format!("白名单 {} {} {}", dataset.svc, method, row.p));
                 if apply {
                     exec(
                         tx,
@@ -2211,7 +2267,10 @@ async fn sync_whitelist(
         .cloned()
         .collect();
     for row in to_disable {
-        diff.deleted.push(format!("白名单 {} {} {}", row.svc_code, row.method, row.url));
+        diff.deleted.push(format!(
+            "白名单 {} {} {}",
+            row.svc_code, row.method, row.url
+        ));
         if apply {
             exec(
                 tx,
@@ -2419,7 +2478,11 @@ async fn build_snapshot(tx: &DatabaseTransaction, version: u64, now: i64) -> Res
 
 async fn publish_snapshot(snapshot: Snapshot, prefix: &str, ttl: u64) -> Result<()> {
     let prefix = prefix.trim().trim_end_matches(':');
-    let prefix = if prefix.is_empty() { "adm:authz" } else { prefix };
+    let prefix = if prefix.is_empty() {
+        "adm:authz"
+    } else {
+        prefix
+    };
     let mut conn = robotech::redis::get_redis_conn()
         .map_err(|error| anyhow!("获取 Redis 连接失败：{error}"))?;
     let version: u64 = redis::cmd("INCR")
@@ -2504,7 +2567,16 @@ async fn run_sync(
         .collect();
 
     sync_groups(tx, &mut state, &all_groups, now, apply, &mut diff).await?;
-    sync_perms(tx, &mut state, &all_groups, &all_perms, now, apply, &mut diff).await?;
+    sync_perms(
+        tx,
+        &mut state,
+        &all_groups,
+        &all_perms,
+        now,
+        apply,
+        &mut diff,
+    )
+    .await?;
     // 先重指权限点，再停用历史操作叶子（与 20261206090000 迁移的顺序一致）
     disable_undeclared_groups(tx, &state, &all_groups, now, apply, &mut diff).await?;
     for dataset in datasets {
@@ -2520,16 +2592,7 @@ async fn run_sync(
         )
         .await?;
     }
-    sync_routes(
-        tx,
-        &mut state,
-        datasets,
-        group_names,
-        now,
-        apply,
-        &mut diff,
-    )
-    .await?;
+    sync_routes(tx, &mut state, datasets, group_names, now, apply, &mut diff).await?;
     for dataset in datasets {
         sync_whitelist(tx, &mut state, dataset, now, apply, &mut diff).await?;
     }
@@ -2577,7 +2640,8 @@ async fn main() -> Result<()> {
             .map_err(|error| anyhow!("连接 Redis 失败：{error:?}"))?;
     }
 
-    let db = robotech::db::get_db_conn().map_err(|error| anyhow!("获取数据库连接失败：{error:?}"))?;
+    let db =
+        robotech::db::get_db_conn().map_err(|error| anyhow!("获取数据库连接失败：{error:?}"))?;
     let now = wheel_rs::time_utils::now_ms() as i64;
 
     // dry-run 差异
@@ -2708,7 +2772,9 @@ mod tests {
             }),
         )]);
         assert!(
-            errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            errors
+                .iter()
+                .any(|error| error.contains("页面组件不在承载壳的清单里")),
             "应报组件未登记，实际：{errors:?}"
         );
     }
@@ -2723,7 +2789,9 @@ mod tests {
             }),
         )]);
         assert!(
-            !errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            !errors
+                .iter()
+                .any(|error| error.contains("页面组件不在承载壳的清单里")),
             "组件已登记不该报错，实际：{errors:?}"
         );
     }
@@ -2739,7 +2807,9 @@ mod tests {
             }),
         )]);
         assert!(
-            !errors.iter().any(|error| error.contains("页面组件不在承载壳的清单里")),
+            !errors
+                .iter()
+                .any(|error| error.contains("页面组件不在承载壳的清单里")),
             "引用行不该被组件清单卡住，实际：{errors:?}"
         );
     }

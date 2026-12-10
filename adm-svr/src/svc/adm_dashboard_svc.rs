@@ -17,18 +17,18 @@ use crate::mo::{
     adm_role_app_scope, adm_role_menu, adm_role_org_scope, adm_role_perm, adm_role_realm_scope,
     adm_role_user, adm_user, adm_widget_endpoint, adm_widget_type,
 };
+use crate::svc::adm_menu_ref_svc::APP_KIND_STANDALONE;
 use crate::vo::{
     AdmDashboardVo, AdmDashboardWidgetVo, AdmNavMenuVo, AdmRoleScopeVo, AdmWidgetDataVo,
     AdmWidgetEndpointVo, AdmWidgetServiceVo, AdmWidgetTypeVo,
 };
-use crate::svc::adm_menu_ref_svc::APP_KIND_STANDALONE;
-use robotech::dao::{begin_transaction, commit_transaction, DaoError};
+use robotech::dao::{DaoError, begin_transaction, commit_transaction};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Set,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use wheel_rs::time_utils::now_ms;
 
@@ -502,7 +502,8 @@ impl AdmDashboardSvc {
         let Some(global) = global else {
             return Ok(None);
         };
-        let widgets = Self::load_widgets(&global.id, true, Some(&ctx.perm_urns), db.as_ref()).await?;
+        let widgets =
+            Self::load_widgets(&global.id, true, Some(&ctx.perm_urns), db.as_ref()).await?;
         if widgets.is_empty() {
             return Ok(None);
         }
@@ -626,7 +627,11 @@ impl AdmDashboardSvc {
             let role_name = dash
                 .role_id
                 .and_then(|role_id| role_map.get(&role_id).map(|role| role.name.clone()));
-            let source = if dash.role_id.is_some() { "role" } else { "global" };
+            let source = if dash.role_id.is_some() {
+                "role"
+            } else {
+                "global"
+            };
             result.push(Self::dashboard_vo(&dash, role_name, widgets, source));
         }
 
@@ -668,7 +673,11 @@ impl AdmDashboardSvc {
                 .map(|role| role.name),
             None => None,
         };
-        let source = if dash.role_id.is_some() { "role" } else { "global" };
+        let source = if dash.role_id.is_some() {
+            "role"
+        } else {
+            "global"
+        };
         Ok(Some(Self::dashboard_vo(&dash, role_name, widgets, source)))
     }
 
@@ -742,7 +751,10 @@ impl AdmDashboardSvc {
                 .get(&item.widget_type)
                 .ok_or_else(|| invalid(format!("未注册的 widget 类型 `{}`", item.widget_type)))?;
             if !typed.enabled {
-                return Err(invalid(format!("widget 类型 `{}` 已停用", item.widget_type)));
+                return Err(invalid(format!(
+                    "widget 类型 `{}` 已停用",
+                    item.widget_type
+                )));
             }
 
             let service = item
@@ -1185,7 +1197,10 @@ mod tests {
     fn permit_requires_path_segment_boundary() {
         let perms = urns(&["GET:/adm/role-group"]);
         assert!(!AdmDashboardSvc::permitted(&perms, Some("GET:/adm/role")));
-        assert!(AdmDashboardSvc::permitted(&perms, Some("GET:/adm/role-group")));
+        assert!(AdmDashboardSvc::permitted(
+            &perms,
+            Some("GET:/adm/role-group")
+        ));
         assert!(AdmDashboardSvc::permitted(
             &perms,
             Some("get:/adm/role-group/")

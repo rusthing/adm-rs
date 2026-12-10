@@ -7,11 +7,11 @@
 //! 覆盖场景：删除中间项后序号连续、批量删除整组重算、改分组后新组末尾 / 旧组前移、
 //! 跨组反方向并发（验证按 key 排序加锁不会死锁）、树形删中间项与改父节点。
 
-use adm_svr::svc::{menu_delete_guard, tree_delete_preview_with_db, AdmMenuSvc};
+use adm_svr::svc::{AdmMenuSvc, menu_delete_guard, tree_delete_preview_with_db};
 use robotech::api::U64;
 use robotech::dao::sort::{
-    compact_flat_after_delete, compact_flat_gaps, compact_tree_after_delete, compact_tree_gaps,
-    flat_move_group, tree_move_node, FlatSort, TreeMoveArgs, TreeSort,
+    FlatSort, TreeMoveArgs, TreeSort, compact_flat_after_delete, compact_flat_gaps,
+    compact_tree_after_delete, compact_tree_gaps, flat_move_group, tree_move_node,
 };
 use sea_orm::{
     ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, DbErr, QueryResult, Statement,
@@ -70,9 +70,7 @@ async fn create_flat_table<C: ConnectionTrait>(db: &C, table: &str) {
 async fn flat_sorts<C: ConnectionTrait>(db: &C, table: &str, group: i64) -> Vec<i32> {
     query(
         db,
-        &format!(
-            "SELECT sort_order FROM {table} WHERE group_id = {group} ORDER BY sort_order, id"
-        ),
+        &format!("SELECT sort_order FROM {table} WHERE group_id = {group} ORDER BY sort_order, id"),
     )
     .await
     .unwrap()
@@ -84,9 +82,7 @@ async fn flat_sorts<C: ConnectionTrait>(db: &C, table: &str, group: i64) -> Vec<
 async fn tree_codes<C: ConnectionTrait>(db: &C, table: &str, scope: i64) -> Vec<String> {
     query(
         db,
-        &format!(
-            "SELECT tree_code FROM {table} WHERE scope_id = {scope} ORDER BY tree_code, id"
-        ),
+        &format!("SELECT tree_code FROM {table} WHERE scope_id = {scope} ORDER BY tree_code, id"),
     )
     .await
     .unwrap()
@@ -230,7 +226,11 @@ async fn move_to_new_group_appends_and_shifts_old_group() {
     )
     .await
     .unwrap();
-    assert_eq!(flat_sorts(&tx, table, 7).await, vec![1, 2], "旧分组后续前移");
+    assert_eq!(
+        flat_sorts(&tx, table, 7).await,
+        vec![1, 2],
+        "旧分组后续前移"
+    );
     assert_eq!(flat_sorts(&tx, table, 8).await, vec![1, 2, 3]);
 
     tx.rollback().await.unwrap();
@@ -455,14 +455,14 @@ async fn tree_move_parent_appends_and_shifts_old_parent() {
     assert_eq!(
         tree_codes(&tx, table, 1).await,
         vec![
-            "001",       // 根
-            "001001",    // 旧父下剩两个，后一个前移
+            "001",    // 根
+            "001001", // 旧父下剩两个，后一个前移
             "001002",
-            "002",       // 根（字典序排在 001xxx 之后）
+            "002", // 根（字典序排在 001xxx 之后）
             "002001",
             "002002",
-            "002003",     // 移动的节点追加到新父末尾
-            "002003001",  // 子树跟着级联
+            "002003",    // 移动的节点追加到新父末尾
+            "002003001", // 子树跟着级联
         ]
     );
     tx.rollback().await.unwrap();
@@ -611,9 +611,7 @@ async fn menu_cascade_delete_preview_and_compaction() {
 
     let rows = query(
         &tx,
-        &format!(
-            "SELECT tree_code, name FROM adm_menu WHERE app_id = {app_id} ORDER BY tree_code"
-        ),
+        &format!("SELECT tree_code, name FROM adm_menu WHERE app_id = {app_id} ORDER BY tree_code"),
     )
     .await
     .unwrap();

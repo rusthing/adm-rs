@@ -9,8 +9,8 @@
 //! 2. 重排接口的事务封装（开事务 → 调框架 → 提交），本身不含排序逻辑。
 
 use robotech::dao::sort::{
-    reorder_flat as framework_reorder_flat, reorder_tree as framework_reorder_tree, FlatSort,
-    TreeSort,
+    FlatSort, TreeSort, reorder_flat as framework_reorder_flat,
+    reorder_tree as framework_reorder_tree,
 };
 use robotech::dao::{begin_transaction, commit_transaction};
 use robotech::db::get_db_conn;

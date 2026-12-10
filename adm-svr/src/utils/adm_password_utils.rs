@@ -108,8 +108,7 @@ impl AdmPasswordUtils {
     /// ## 返回值
     /// * `bool` - 64 位十六进制返回 `true`
     pub fn is_first_hash(value: &str) -> bool {
-        value.len() == Self::HASH_LEN
-            && value.bytes().all(|b| b.is_ascii_hexdigit())
+        value.len() == Self::HASH_LEN && value.bytes().all(|b| b.is_ascii_hexdigit())
     }
 }
 

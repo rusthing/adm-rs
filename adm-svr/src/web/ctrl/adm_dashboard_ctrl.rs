@@ -9,9 +9,7 @@
 
 use crate::dto::{AdmDashboardSaveDto, AdmWidgetDataQuery};
 use crate::svc::{AdmDashboardSvc, execute_adm_widget, widget_type_of};
-use crate::vo::{
-    AdmDashboardVo, AdmWidgetDataVo, AdmWidgetServiceVo, AdmWidgetTypeVo,
-};
+use crate::vo::{AdmDashboardVo, AdmWidgetDataVo, AdmWidgetServiceVo, AdmWidgetTypeVo};
 use crate::web::auth::USER_ID_HEADER_NAME;
 use axum::debug_handler;
 use axum::extract::{Path, Query};
@@ -51,9 +49,7 @@ fn require_user_id(headers: &HeaderMap) -> Result<u64, CtrlError> {
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
-pub async fn effective(
-    headers: HeaderMap,
-) -> Result<Json<Ro<Option<AdmDashboardVo>>>, CtrlError> {
+pub async fn effective(headers: HeaderMap) -> Result<Json<Ro<Option<AdmDashboardVo>>>, CtrlError> {
     let user_id = require_user_id(&headers)?;
     let dashboard = AdmDashboardSvc::effective_config(user_id).await?;
     Ok(Json(
@@ -70,9 +66,7 @@ pub async fn effective(
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
-pub async fn list_configs(
-    _headers: HeaderMap,
-) -> Result<Json<Ro<Vec<AdmDashboardVo>>>, CtrlError> {
+pub async fn list_configs(_headers: HeaderMap) -> Result<Json<Ro<Vec<AdmDashboardVo>>>, CtrlError> {
     let configs = AdmDashboardSvc::list_configs().await?;
     Ok(Json(
         Ro::success("获取首页配置列表成功".to_string()).extra(Some(configs)),

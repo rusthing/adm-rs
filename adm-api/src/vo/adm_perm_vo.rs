@@ -37,15 +37,7 @@ pub struct AdmPermUrnItemVo {
 #[cfg(feature = "server")]
 #[skip_serializing_none]
 #[derive(
-    o2o,
-    ToSchema,
-    DerivePartialModel,
-    Debug,
-    Serialize,
-    Deserialize,
-    Clone,
-    Setters,
-    TypedBuilder,
+    o2o, ToSchema, DerivePartialModel, Debug, Serialize, Deserialize, Clone, Setters, TypedBuilder,
 )]
 #[from_owned(Model)]
 #[serde(rename_all = "camelCase")]

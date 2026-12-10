@@ -423,7 +423,12 @@ impl AdmRouteRegistrySvc {
     ) -> Result<Vec<AuthnWhitelistView>, SvcError> {
         let db = get_db_conn()?;
         let mut find = adm_authn_whitelist::Entity::find();
-        if let Some(svc_code) = query.svc_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(svc_code) = query
+            .svc_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             find = find.filter(adm_authn_whitelist::Column::SvcCode.eq(svc_code));
         }
         if !query.include_disabled {
@@ -432,7 +437,10 @@ impl AdmRouteRegistrySvc {
         if let Some(before) = query.reviewed_before_ms {
             find = find.filter(adm_authn_whitelist::Column::ReviewedMs.lt(before));
         }
-        let rows = find.all(db.as_ref()).await.map_err(DaoError::parse_db_err)?;
+        let rows = find
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
         Ok(rows
             .into_iter()
             .map(|row| AuthnWhitelistView {
@@ -483,7 +491,10 @@ impl AdmRouteRegistrySvc {
         if enabled {
             active.reviewed_ms = Set(now);
         }
-        let updated = active.update(db.as_ref()).await.map_err(DaoError::parse_db_err)?;
+        let updated = active
+            .update(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
         crate::utils::publish_authz_snapshot("白名单启停");
         Ok(AuthnWhitelistView {
             svc_code: updated.svc_code,
@@ -499,14 +510,10 @@ impl AdmRouteRegistrySvc {
             updated_ms: updated.updated_ms,
         })
     }
-
 }
 
 fn validate_route(method: &str, template: &str) -> Result<(), SvcError> {
-    if method.is_empty()
-        || method.len() > 10
-        || !method.chars().all(|c| c.is_ascii_alphabetic())
-    {
+    if method.is_empty() || method.len() > 10 || !method.chars().all(|c| c.is_ascii_alphabetic()) {
         return Err(SvcError::NotFound(format!("非法的 HTTP 方法: {method:?}")));
     }
     if !template.starts_with('/') || template.chars().count() > 200 {
@@ -530,11 +537,7 @@ pub fn route_shape(template: &str) -> String {
         .split('/')
         .map(|segment| {
             if segment.starts_with('{') && segment.ends_with('}') {
-                if segment.starts_with("{*") {
-                    "*"
-                } else {
-                    "{}"
-                }
+                if segment.starts_with("{*") { "*" } else { "{}" }
             } else if segment == "*" {
                 "*"
             } else {
@@ -547,7 +550,12 @@ pub fn route_shape(template: &str) -> String {
 
 /// 解析分组路径（`/` 分隔）。
 fn parse_inspect_query(query: &RouteInspectQuery) -> Result<(String, String), SvcError> {
-    if let Some(urn) = query.urn.as_deref().map(str::trim).filter(|urn| !urn.is_empty()) {
+    if let Some(urn) = query
+        .urn
+        .as_deref()
+        .map(str::trim)
+        .filter(|urn| !urn.is_empty())
+    {
         let Some((method, path)) = urn.split_once(':') else {
             return Err(SvcError::NotFound(format!(
                 "URN 必须形如 METHOD:/path: {urn:?}"
@@ -605,7 +613,10 @@ mod tests {
     #[test]
     fn shape_normalizes_parameter_names_only() {
         assert_eq!(route_shape("/jobx/job/{id}"), "/jobx/job/{}");
-        assert_eq!(route_shape("/jobx/job/{jobId}/detail"), "/jobx/job/{}/detail");
+        assert_eq!(
+            route_shape("/jobx/job/{jobId}/detail"),
+            "/jobx/job/{}/detail"
+        );
         assert_eq!(route_shape("/jobx/job/list"), "/jobx/job/list");
         assert_eq!(route_shape("/files/{*path}"), "/files/*");
     }
@@ -650,6 +661,9 @@ mod tests {
     fn 真实路径可匹配路由模板() {
         assert!(path_matches_template("/jobx/job/123", "/jobx/job/{id}"));
         assert!(path_matches_template("/jobx/job/list", "/jobx/job/{id}"));
-        assert!(!path_matches_template("/jobx/job/123/detail", "/jobx/job/{id}"));
+        assert!(!path_matches_template(
+            "/jobx/job/123/detail",
+            "/jobx/job/{id}"
+        ));
     }
 }

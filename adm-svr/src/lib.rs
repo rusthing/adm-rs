@@ -48,31 +48,106 @@ macro_rules! adm_crud_router {
         // 一一对应。匿名 const 让每个宏调用拥有独立命名空间，避免 static 撞名。
         const _: () = {
             const SPECS: &[robotech::web::RouteSpec] = &[
-                robotech::web::RouteSpec { method: "POST", template: concat!($prefix, "/sync") },
-                robotech::web::RouteSpec { method: "DELETE", template: concat!($prefix, "/sync/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/list") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/count") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/list-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/page") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/page-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/ex/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/ex/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/list") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/list-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/page") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/page-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/{id}") },
-                robotech::web::RouteSpec { method: "POST", template: concat!($prefix, "/save") },
-                robotech::web::RouteSpec { method: "POST", template: concat!($prefix, "/upsert") },
-                robotech::web::RouteSpec { method: "POST", template: $prefix },
-                robotech::web::RouteSpec { method: "PUT", template: $prefix },
-                robotech::web::RouteSpec { method: "GET", template: $prefix },
-                robotech::web::RouteSpec { method: "DELETE", template: $prefix },
-                robotech::web::RouteSpec { method: "DELETE", template: concat!($prefix, "/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/{id}") },
+                robotech::web::RouteSpec {
+                    method: "POST",
+                    template: concat!($prefix, "/sync"),
+                },
+                robotech::web::RouteSpec {
+                    method: "DELETE",
+                    template: concat!($prefix, "/sync/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/list"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/count"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/list-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/page"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/page-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/ex/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/ex/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/list"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/list-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/page"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/page-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "POST",
+                    template: concat!($prefix, "/save"),
+                },
+                robotech::web::RouteSpec {
+                    method: "POST",
+                    template: concat!($prefix, "/upsert"),
+                },
+                robotech::web::RouteSpec {
+                    method: "POST",
+                    template: $prefix,
+                },
+                robotech::web::RouteSpec {
+                    method: "PUT",
+                    template: $prefix,
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: $prefix,
+                },
+                robotech::web::RouteSpec {
+                    method: "DELETE",
+                    template: $prefix,
+                },
+                robotech::web::RouteSpec {
+                    method: "DELETE",
+                    template: concat!($prefix, "/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/{id}"),
+                },
             ];
 
             #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
@@ -145,22 +220,70 @@ macro_rules! adm_readonly_router {
         // 只读路由的纯路由事实，用于声明文件校验。
         const _: () = {
             const SPECS: &[robotech::web::RouteSpec] = &[
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/list") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/list-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/page") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/page-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/ex/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/ex/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/list") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/list-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/page") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/page-ex") },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/search/{id}") },
-                robotech::web::RouteSpec { method: "GET", template: $prefix },
-                robotech::web::RouteSpec { method: "GET", template: concat!($prefix, "/{id}") },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/list"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/list-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/page"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/page-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/ex/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/ex/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/list"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/list-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/page"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/page-ex"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/search/{id}"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: $prefix,
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
+                    template: concat!($prefix, "/{id}"),
+                },
             ];
 
             #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]

@@ -145,7 +145,8 @@ pub async fn search_by_id(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<AdmPermVo>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_by_id_urn_search::<DatabaseConnection>(id, params, None).await?;
+    let mut ro =
+        AdmPermSvc::search_by_id_urn_search::<DatabaseConnection>(id, params, None).await?;
     if let Some(vo) = ro.extra.take() {
         ro.extra = Some(fill_one(vo).await?);
     }
@@ -165,7 +166,8 @@ pub async fn search_by_condition(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Ro<AdmPermVo>>, CtrlError> {
     let params = SearchParams::from_query(&query);
-    let mut ro = AdmPermSvc::search_by_condition_urn_search::<DatabaseConnection>(params, None).await?;
+    let mut ro =
+        AdmPermSvc::search_by_condition_urn_search::<DatabaseConnection>(params, None).await?;
     if let Some(vo) = ro.extra.take() {
         ro.extra = Some(fill_one(vo).await?);
     }

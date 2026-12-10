@@ -7,9 +7,9 @@
 //! 请求体同时接受两种形式：裸数组 `["id1","id2"]` 或 `{ "ids": [...] }`。
 
 use crate::svc::{
-    reorder_flat, reorder_tree, SORT_APP, SORT_MENU, SORT_OP_TYPE, SORT_ORG, SORT_ORG_TYPE,
-    SORT_PERM, SORT_PERM_GROUP, SORT_PERSON_CODE_TYPE, SORT_PERSON_TAG_TYPE,
-    SORT_REALM, SORT_ROLE, SORT_ROLE_GROUP,
+    SORT_APP, SORT_MENU, SORT_OP_TYPE, SORT_ORG, SORT_ORG_TYPE, SORT_PERM, SORT_PERM_GROUP,
+    SORT_PERSON_CODE_TYPE, SORT_PERSON_TAG_TYPE, SORT_REALM, SORT_ROLE, SORT_ROLE_GROUP,
+    reorder_flat, reorder_tree,
 };
 use crate::web::auth::USER_ID_HEADER_NAME;
 use axum::debug_handler;

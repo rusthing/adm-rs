@@ -41,11 +41,7 @@ pub enum AuthzDecision {
 }
 
 /// # 纯判定：总表 + 用户权限 id 集合 + 请求 URN
-pub fn decide(
-    registry: &PermRegistry,
-    user_perm_ids: &HashSet<i64>,
-    urn: &str,
-) -> AuthzDecision {
+pub fn decide(registry: &PermRegistry, user_perm_ids: &HashSet<i64>, urn: &str) -> AuthzDecision {
     let Some(perm_id) = registry.by_urn(urn) else {
         return AuthzDecision::Uncontrolled;
     };

@@ -5,8 +5,8 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 use robotech::api::Ro;
 use robotech::api_client::ApiClientError;
 use robotech::micro_svc::FeignApiClient;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// # 认证 API 客户端
 ///

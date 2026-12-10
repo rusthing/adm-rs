@@ -16,7 +16,7 @@ use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, DatabaseBackend, EntityTrait, PaginatorTrait,
     QueryFilter, Statement,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use wheel_rs::time_utils::now_ms;
 
 /// # adm 数据端点服务
@@ -26,11 +26,7 @@ impl AdmWidgetDataSvc {
     /// # 按端点键执行
     ///
     /// 只接受注册表里声明的 6 个键；未知端点返回 NotFound，不执行任何 SQL。
-    pub async fn exec(
-        endpoint: &str,
-        params: &Value,
-        user_id: u64,
-    ) -> Result<Value, SvcError> {
+    pub async fn exec(endpoint: &str, params: &Value, user_id: u64) -> Result<Value, SvcError> {
         match endpoint {
             "stats.count" => Self::stats_count(params).await,
             "stats.trend" => Self::stats_trend(params).await,
@@ -133,9 +129,9 @@ impl AdmWidgetDataSvc {
                 "/op-logs",
             ),
             other => {
-                return Err(SvcError::Validation(
-                    validation_error(format!("未知的 KPI metric `{other}`")),
-                ));
+                return Err(SvcError::Validation(validation_error(format!(
+                    "未知的 KPI metric `{other}`"
+                ))));
             }
         };
 
@@ -184,11 +180,7 @@ impl AdmWidgetDataSvc {
             .checked_sub_days(chrono::Days::new((days - 1) as u64))
             .unwrap_or(today);
         let start_ms = chrono::Local
-            .from_local_datetime(
-                &start_date
-                    .and_hms_opt(0, 0, 0)
-                    .expect("合法零点"),
-            )
+            .from_local_datetime(&start_date.and_hms_opt(0, 0, 0).expect("合法零点"))
             .single()
             .map(|time| time.timestamp_millis())
             .unwrap_or_else(|| now_ms() as i64);
@@ -224,18 +216,12 @@ impl AdmWidgetDataSvc {
                 .checked_add_days(chrono::Days::new(index as u64))
                 .unwrap_or(today);
             let key = date.format("%Y-%m-%d").to_string();
-            let count = counts
-                .get(&key)
-                .and_then(Value::as_i64)
-                .unwrap_or(0);
+            let count = counts.get(&key).and_then(Value::as_i64).unwrap_or(0);
             total = total.saturating_add(count);
             points.push(json!({ "date": key, "count": count }));
         }
         let today_key = today.format("%Y-%m-%d").to_string();
-        let today_count = counts
-            .get(&today_key)
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
+        let today_count = counts.get(&today_key).and_then(Value::as_i64).unwrap_or(0);
 
         Ok(json!({
             "days": days,
@@ -280,7 +266,13 @@ impl AdmWidgetDataSvc {
         let mut items = Vec::new();
         let mut total: u64 = 0;
         for (code, label, count, path, severity) in [
-            ("default_password", "未修改初始口令", default_password, "/users", "warn"),
+            (
+                "default_password",
+                "未修改初始口令",
+                default_password,
+                "/users",
+                "warn",
+            ),
             ("locked", "锁定账号", locked, "/users", "danger"),
             ("expired", "已过期账号", expired, "/users", "warn"),
             ("disabled", "停用账号", disabled, "/users", "neutral"),

@@ -19,22 +19,70 @@ static BUILD_SORT_ROUTER_FN: fn() -> Router = build_sort_router;
 
 const _: () = {
     const SPECS: &[robotech::web::RouteSpec] = &[
-        robotech::web::RouteSpec { method: "POST", template: "/adm/realm/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/app/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/role/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/perm/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/op-type/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/org-type/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/person-code-type/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/person-tag-type/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/menu/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/role-group/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/perm-group/reorder" },
-        robotech::web::RouteSpec { method: "POST", template: "/adm/org/reorder" },
-        robotech::web::RouteSpec { method: "GET", template: "/adm/menu/delete-preview/{id}" },
-        robotech::web::RouteSpec { method: "GET", template: "/adm/role-group/delete-preview/{id}" },
-        robotech::web::RouteSpec { method: "GET", template: "/adm/perm-group/delete-preview/{id}" },
-        robotech::web::RouteSpec { method: "GET", template: "/adm/org/delete-preview/{id}" },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/realm/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/app/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/role/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/perm/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/op-type/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/org-type/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/person-code-type/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/person-tag-type/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/menu/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/role-group/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/perm-group/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "POST",
+            template: "/adm/org/reorder",
+        },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/menu/delete-preview/{id}",
+        },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/role-group/delete-preview/{id}",
+        },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/perm-group/delete-preview/{id}",
+        },
+        robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/org/delete-preview/{id}",
+        },
     ];
     #[linkme::distributed_slice(robotech::web::ROUTE_SPEC_SLICE)]
     static SPEC_ENTRY: fn() -> &'static [robotech::web::RouteSpec] = || SPECS;
@@ -61,7 +109,10 @@ fn build_sort_router() -> Router {
         .route("/adm/perm-group/reorder", post(reorder_perm_group))
         .route("/adm/org/reorder", post(reorder_org))
         .route("/adm/menu/delete-preview/{id}", get(menu_preview))
-        .route("/adm/role-group/delete-preview/{id}", get(role_group_preview))
+        .route(
+            "/adm/role-group/delete-preview/{id}",
+            get(role_group_preview),
+        )
         .route(
             "/adm/perm-group/delete-preview/{id}",
             get(perm_group_preview),

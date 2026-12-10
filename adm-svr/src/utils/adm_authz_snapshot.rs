@@ -77,8 +77,8 @@ async fn write_snapshot(prefix: &str, ttl: u64, reason: &str) -> Result<(), Stri
     let snapshot = AdmRouteRegistrySvc::build_snapshot(version)
         .await
         .map_err(|error| format!("生成权限快照失败: {error}"))?;
-    let json = serde_json::to_string(&snapshot)
-        .map_err(|error| format!("序列化权限快照失败: {error}"))?;
+    let json =
+        serde_json::to_string(&snapshot).map_err(|error| format!("序列化权限快照失败: {error}"))?;
     let key = version_key(prefix, version);
     let _: () = redis::cmd("SET")
         .arg(&key)

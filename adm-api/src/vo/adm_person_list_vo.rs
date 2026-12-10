@@ -20,9 +20,7 @@ use utoipa::ToSchema;
 use sea_orm::FromQueryResult;
 
 #[skip_serializing_none]
-#[derive(
-    Debug, Serialize, Deserialize, Clone, Setters, TypedBuilder, ToSchema,
-)]
+#[derive(Debug, Serialize, Deserialize, Clone, Setters, TypedBuilder, ToSchema)]
 #[cfg_attr(feature = "server", derive(FromQueryResult))]
 #[serde(rename_all = "camelCase")]
 #[builder]

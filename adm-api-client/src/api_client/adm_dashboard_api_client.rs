@@ -200,10 +200,18 @@ fn role_query(role_id: Option<u64>) -> HashMap<String, String> {
 /// widget 数据端点的查询串：`params` 是 JSON 对象字符串，`title` 可选。
 fn widget_query(query: &AdmWidgetDataQuery) -> HashMap<String, String> {
     let mut map = HashMap::new();
-    if let Some(params) = query.params.as_deref().filter(|text| !text.trim().is_empty()) {
+    if let Some(params) = query
+        .params
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+    {
         map.insert("params".to_string(), params.to_string());
     }
-    if let Some(title) = query.title.as_deref().filter(|text| !text.trim().is_empty()) {
+    if let Some(title) = query
+        .title
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+    {
         map.insert("title".to_string(), title.to_string());
     }
     map
