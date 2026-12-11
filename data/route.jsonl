@@ -514,6 +514,7 @@
 {"m":"GET","p":"/adm/role/ex/{id}","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/list","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/list-ex","a":"authz","g":"001003002"}
+{"m":"GET","p":"/adm/role/options/desktop-layout","a":"authz","g":"001005014"}
 {"m":"GET","p":"/adm/role/page","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/page-ex","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/search","a":"authz","g":"001003002"}

@@ -29,6 +29,7 @@ mod adm_role_app_scope_router;
 mod adm_role_menu_router;
 mod adm_role_perm_router;
 mod adm_role_router;
+mod adm_role_option_router;
 mod adm_role_user_router;
 mod adm_route_registry_router;
 mod adm_sort_router;

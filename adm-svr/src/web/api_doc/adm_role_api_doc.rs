@@ -1,3 +1,4 @@
+use crate::web::ctrl::adm_role_option_ctrl::__path_desktop_layout_options;
 use robotech::macros::api_doc;
 
 /// # 角色接口文档
@@ -27,6 +28,7 @@ use robotech::macros::api_doc;
     search_ex_by_id,
     search_ex_by_condition,
     search_list_ex,
-    search_page_ex
+    search_page_ex,
+    desktop_layout_options
 )]
 pub struct AdmRoleApiDoc;

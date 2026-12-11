@@ -556,6 +556,16 @@ fn perm_urns() -> Vec<PermUrn> {
         );
         urns.push(PermUrn { perm_id, urn: urn.to_string() });
     }
+    let desktop_layout = read_migration("20261211150000_add-uiam-desktop-layout-perms.sql");
+    assert!(
+        desktop_layout.contains("'GET:/adm/role/options/desktop-layout'")
+            && desktop_layout.contains("where not exists"),
+        "桌面布局迁移必须幂等补充角色选项 URN"
+    );
+    urns.push(PermUrn {
+        perm_id: 655,
+        urn: "GET:/adm/role/options/desktop-layout".to_string(),
+    });
     urns
 }
 
@@ -589,6 +599,7 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/menu-perm", "menu_perm", "菜单绑定"),
         ("/adm/perm-group", "perm_group", "权限分组"),
         ("/adm/role-group", "role_group", "角色分组"),
+        ("/adm/role/options/desktop-layout", "desktop_layout", "桌面布局"),
         ("/adm/role-app-scope", "role_app_scope", "角色应用范围"),
         ("/adm/role-menu", "role_menu", "角色菜单"),
         ("/adm/role-perm", "role_perm", "角色权限"),
@@ -615,6 +626,7 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/app", "app", "应用"),
     ];
     // 长前缀优先，避免 /adm/org-user 被 /adm/org 抢走
+    // 桌面角色选项虽然挂在 /adm/role 下，却属于“桌面布局”权限，必须先于 /adm/role 匹配。
     subjects.sort_by_key(|(prefix, _, _)| std::cmp::Reverse(prefix.len()));
     for (prefix, subject, name) in subjects {
         if path == prefix || path.starts_with(&format!("{prefix}/")) {
@@ -651,7 +663,7 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    assert_eq!(urns.len(), 681, "URN 数量应为 681");
+    assert_eq!(urns.len(), 682, "URN 数量应为 682（含桌面角色选项）");
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns
@@ -947,6 +959,47 @@ fn role_perm_seed_is_consistent() {
             by_role.get(&role_id),
             Some(&perm_ids),
             "角色 {role_id} 应绑定全部权限点"
+        );
+    }
+}
+
+/// 桌面布局增量种子：uiam 的两条服务内 URN 不进入 adm 路由覆盖集合，
+/// 但必须与权限 ID、角色绑定一起存在，且角色 5 不自动获得。
+#[test]
+fn desktop_layout_incremental_seed_is_complete() {
+    let sql = read_migration("20261211150000_add-uiam-desktop-layout-perms.sql");
+    for urn in [
+        "GET:/adm/role/options/desktop-layout",
+        "GET:/uiam/widgets/layout/manage",
+        "PUT:/uiam/widgets/layout",
+    ] {
+        assert!(sql.contains(&format!("'{urn}'")), "桌面布局种子缺少 URN：{urn}");
+    }
+    for op in ["query", "modify"] {
+        assert!(
+            sql.contains(&format!("'桌面布局', '{op}'"))
+                && sql.contains("where not exists")
+                && sql.contains("where tree_code = '001005014'"),
+            "桌面布局权限 {op} 必须幂等写入三级主体 001005014"
+        );
+    }
+    for role_id in [1, 2] {
+        assert!(
+            sql.contains(&format!("rp.role_id = {role_id}")),
+            "角色 {role_id} 缺少桌面布局权限的幂等绑定"
+        );
+    }
+    for op in ["query", "modify"] {
+        assert!(
+            sql.contains(&format!("p.op_type_code = '{op}'")),
+            "桌面布局角色绑定缺少操作 {op}"
+        );
+    }
+    for role_id in [3, 4, 5] {
+        assert!(
+            !sql.contains(&format!("rp.role_id = {role_id}"))
+                && !sql.contains(&format!("       {role_id}, p.id,")),
+            "不应给角色 {role_id} 自动授予桌面布局权限"
         );
     }
 }

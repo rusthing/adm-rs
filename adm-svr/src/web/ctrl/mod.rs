@@ -24,6 +24,7 @@ pub mod adm_realm_ctrl;
 pub mod adm_realm_org_ctrl;
 pub mod adm_realm_user_ctrl;
 pub mod adm_role_ctrl;
+pub mod adm_role_option_ctrl;
 pub mod adm_role_group_ctrl;
 pub mod adm_role_app_scope_ctrl;
 pub mod adm_role_menu_ctrl;
