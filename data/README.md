@@ -12,7 +12,7 @@ adm-rs/data/      # adm 拥有
   meta.jsonl      # {"svc":"adm-svr"}
   app.jsonl       # adm 自己的应用元数据
   group.jsonl     # 全部权限分组（平台/领域/主体 三层）
-  perm.jsonl      # 全部权限点（含 jobx 路由用的 15 个）
+  perm.jsonl      # 全部权限点（含 jobx / dtw 路由用的）
   route.jsonl     # adm 自己的路由策略
   whitelist.jsonl # adm 自己的免授权白名单
   menu.jsonl      # adm 应用的菜单
@@ -26,10 +26,10 @@ jobx/data/        # jobx 拥有
 dtw-rs/data/      # dtw 拥有
   meta.jsonl      # {"svc":"dtw-svr"}
   app.jsonl       # dtw 应用元数据
-  menu.jsonl      # dtw 应用菜单（4 目录 / 15 页面）
+  menu.jsonl      # dtw 应用菜单（4 目录 / 16 页面）
+  route.jsonl     # dtw 全部 453 条路由（448 条 authz + 5 条 legacy 开放 API）
+  whitelist.jsonl # dtw 免授权白名单（option / 仿真下拉，15 条 enum-options）
   page-components.json
-  # 暂无 route.jsonl / whitelist.jsonl：dtw 的路由声明尚未进 adm，
-  # 不为「猜」出来的调用面提前加 authz 限制，原因见该目录 README
 ```
 
 - **每个应用一棵权限树**：`group.jsonl` 里的每个 3 位一级分组就是一个应用的根，`app.jsonl` 的 `g` 绑定该根。当前 `001` adm、`002` jobx、`003` dtw、`004` syn、`005` oss、`006` msg、`007` alarm、`008` dbz、`009` dcc、`010` ieh；编码按应用分段，不在程序里写死“002 = jobx”。
@@ -56,7 +56,7 @@ dtw-rs/data/      # dtw 拥有
 | 层级 | 位数 | 含义 | 示例 |
 |---|---|---|---|
 | 一级 | 3 | **应用根** | `001` 平台管理（adm）、`002` 计划任务（jobx）、`003` 人员定位（dtw）、`004` 同步控制台（syn）、`005` 对象存储（oss）、`006` 消息中心（msg）、`007` 报警中心（alarm）、`008` 数据同步控制台（dbz）、`009` 数据检查中心（dcc）、`010` 导入导出中心（ieh） |
-| 二级 | 6 | **领域** | `001002` 组织与人员、`002001` 任务调度、`003001` 监控中心 |
+| 二级 | 6 | **领域** | `001002` 组织与人员、`002001` 任务调度、`003001` 资产台账、`003002` 业务管理 |
 | 三级 | 9 | **主体**（权限点主体） | `001002001` 组织、`002001001` 任务计划、`003002001` 区域 |
 
 **禁止 12 位及第四级**。`tree_code` 全局唯一；每个应用占一个 3 位一级段，新增应用按当前最大一级段 +1 分配（`001`、`002`、`003`…），分配结果写进 `app.jsonl` 的 `g`，程序只认 `g`，不认某个编码固定属于谁。改某个节点的 `t` 时必须同步改它的所有子孙节点 `t`，否则父子关系断裂，校验会报“父级不存在”。
