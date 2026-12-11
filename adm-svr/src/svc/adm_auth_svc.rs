@@ -13,8 +13,12 @@
 //!    4.1 错 → 累加 fail_count；到阈值则锁定 + 写 adm_lock_log
 //!    4.2 对 → 继续
 //! 5. 停用 / 过期 → 拒绝
-//! 6. 成功：清零失败计数、写 adm_login_log、签发令牌
+//! 6. 成功：同用户同设备的旧会话顶号、清零失败计数、写 adm_login_log、签发令牌
 //! ```
+//!
+//! 顶号按 `device_id` 而不是登录 IP：线上出口 NAT 下，同一用户的多台设备
+//! 共用一个公网 IP，按 IP 顶号会把用户自己另一台设备误杀。设备标识由客户端
+//! 持久化，首次登录时由服务端签发；不带（老客户端）时不顶号，按多端并存处理。
 //!
 //! 「停用」「过期」放在验口令**之后**：这两种状态只告诉口令正确的人。
 //! 顺序反过来等于给攻击者一个免费的「这个账号存在且被停用了」探测接口。
@@ -57,8 +61,9 @@ use sea_orm::{
     ActiveValue, ColumnTrait, Condition, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, Set, Statement,
 };
+use std::borrow::Cow;
 use tracing::warn;
-use validator::Validate;
+use validator::{Validate, ValidationError};
 use wheel_rs::time_utils::now_ms;
 
 /// 操作者：系统
@@ -155,10 +160,13 @@ impl AdmAuthSvc {
         // 再统一提交；只有真出错才让 tx 在 `?` 上 drop 回滚。
         let mut replaced_session_ids = Vec::new();
         let mut known_user_id = None;
+        let (device_id, client_type) = Self::parse_device_scope(&dto)?;
         let ro = match Self::login_in_tx(
             &dto,
             login_ip,
             &tx,
+            device_id,
+            client_type,
             &mut replaced_session_ids,
             &mut known_user_id,
         )
@@ -805,6 +813,9 @@ impl AdmAuthSvc {
                 }
                 .to_string(),
             )),
+            // 口令二次确认走服务层，不经过请求中间件，拿不到 X-Session-Id；
+            // 会话归属留给调用方按需补，这里不编造。
+            login_log_id: Set(None),
             creater_id: Set(user.id),
             create_ms: ActiveValue::NotSet,
             updater_id: Set(user.id),
@@ -814,11 +825,54 @@ impl AdmAuthSvc {
         Ok(())
     }
 
+    /// # 解析登录请求里的设备标识与客户端类型
+    ///
+    /// `device_id` 只接受十进制雪花 ID；格式不对直接判参数错误，不能悄悄换一个，
+    /// 否则这次登录会挂到别的设备名下、把该设备的会话顶掉。
+    /// 为空表示老客户端：本次不顶号，服务端另发一个新标识随结果返回。
+    ///
+    /// `client_type` 未知值归为 `other` 而不是拒绝：新端接入不该被服务端卡住，
+    /// 而它只影响审计与统计，不参与任何鉴权判断。
+    fn parse_device_scope(dto: &AdmLoginDto) -> Result<(Option<u64>, &'static str), SvcError> {
+        let device_id = match dto
+            .device_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            Some(raw) => Some(raw.parse::<u64>().map_err(|_| {
+                let mut error = ValidationError::new("invalid_device_id");
+                error.message = Some(Cow::Owned("设备标识格式不正确".to_string()));
+                SvcError::Validation(error)
+            })?),
+            None => None,
+        };
+        let client_type = match dto
+            .client_type
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "web" => "web",
+            "ios" => "ios",
+            "android" => "android",
+            "pc" => "pc",
+            "other" => "other",
+            "" => "web",
+            _ => "other",
+        };
+        Ok((device_id, client_type))
+    }
+
     /// # 登录（事务内）
     async fn login_in_tx<C>(
         dto: &AdmLoginDto,
         login_ip: &str,
         db: &C,
+        device_id: Option<u64>,
+        client_type: &str,
         replaced_session_ids: &mut Vec<u64>,
         known_user_id: &mut Option<i64>,
     ) -> Result<Ro<AdmLoginVo>, SvcError>
@@ -891,11 +945,18 @@ impl AdmAuthSvc {
                 .code(Some(ADM_CODE_ACCOUNT_EXPIRED.to_string())));
         }
 
-        // 6. 成功：同用户、同 IP 的旧未结束会话由本次登录顶掉。
-        // advisory lock 在事务提交/回滚时自动释放，串行化同一组合的并发登录；
-        // 部分唯一索引仍是所有写入路径的最终兜底。
+        // 6. 成功：同用户、同设备的旧未结束会话由本次登录顶掉。
+        // 设备标识由客户端持久化；首次登录没带就当场发一个——新标识不可能命中
+        // 旧会话，等价于「不顶号」，正是老客户端升级期间要的行为。
+        // advisory lock 在事务提交/回滚时自动释放，串行化同一设备的并发登录；
+        // 部分唯一索引 (user_id, device_id) 仍是所有写入路径的最终兜底。
+        let device_id = match device_id {
+            Some(device_id) => device_id,
+            None => idworker::next_id()
+                .map_err(|error| SvcError::Runtime(anyhow::anyhow!("生成设备标识失败: {error}")))?,
+        };
         if db.get_database_backend() == DbBackend::Postgres {
-            let lock_key = format!("adm:login:{user_id}:{login_ip}", user_id = user.id);
+            let lock_key = format!("adm:login:{user_id}:{device_id}", user_id = user.id);
             let lock_stmt = Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "select pg_advisory_xact_lock(hashtextextended($1, 0))",
@@ -908,7 +969,7 @@ impl AdmAuthSvc {
         }
         let previous = adm_login_log::Entity::find()
             .filter(adm_login_log::Column::UserId.eq(user.id))
-            .filter(adm_login_log::Column::LoginIp.eq(login_ip))
+            .filter(adm_login_log::Column::DeviceId.eq(device_id as i64))
             .filter(adm_login_log::Column::LogoutMs.is_null())
             .all(db)
             .await
@@ -940,6 +1001,8 @@ impl AdmAuthSvc {
             logout_ms: ActiveValue::NotSet,
             logout_reason: ActiveValue::NotSet,
             login_ip: Set(login_ip.to_string()),
+            device_id: Set(Some(device_id as i64)),
+            client_type: Set(Some(client_type.to_string())),
             creater_id: Set(user.id),
             create_ms: ActiveValue::NotSet,
             updater_id: Set(user.id),
@@ -962,6 +1025,7 @@ impl AdmAuthSvc {
             // 审核口令允许留空（尚未启用审核功能），这里只判断「有没有配」。
             audit_pswd_set: !user.audit_pswd.trim().is_empty(),
             login_log_id: login_log.id as u64,
+            device_id,
         })))
     }
 
@@ -1115,6 +1179,39 @@ fn format_ms(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 设备标识按原样解析，客户端类型归一到约定值：
+    /// 顶号键只认 device_id，类型只影响审计，未知端不能被拒绝。
+    #[test]
+    fn device_scope_is_parsed_and_normalized() {
+        let dto = |device: Option<&str>, client: Option<&str>| AdmLoginDto {
+            device_id: device.map(str::to_string),
+            client_type: client.map(str::to_string),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            AdmAuthSvc::parse_device_scope(&dto(Some(" 123456789 "), Some(" IOS "))).unwrap(),
+            (Some(123456789), "ios")
+        );
+        // 老客户端：没有设备标识，按 web 记，不顶任何会话
+        assert_eq!(
+            AdmAuthSvc::parse_device_scope(&dto(None, None)).unwrap(),
+            (None, "web")
+        );
+        // 空白等同于没传
+        assert_eq!(
+            AdmAuthSvc::parse_device_scope(&dto(Some("   "), Some(""))).unwrap(),
+            (None, "web")
+        );
+        // 未知端放行但归为 other，避免新端接入被服务端卡死
+        assert_eq!(
+            AdmAuthSvc::parse_device_scope(&dto(None, Some("harmony"))).unwrap(),
+            (None, "other")
+        );
+        // 非法设备标识必须拒绝：悄悄换一个会把别的设备会话顶掉
+        assert!(AdmAuthSvc::parse_device_scope(&dto(Some("12ab"), None)).is_err());
+    }
 
     /// 登录业务码必须稳定映射到失败原因，前端据此显示中文。
     #[test]

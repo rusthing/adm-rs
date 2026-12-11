@@ -47,6 +47,23 @@ use robotech::api::Ro;
 /// 控制器读取的当前用户头名
 pub const USER_ID_HEADER_NAME: &str = "X-User-Id";
 
+/// 网关注入的会话头名（= 令牌里的 `jti`，即 `adm_login_log.id`）
+///
+/// 只用于操作审计记录「这条操作属于哪次登录」。它不是凭证：adm 不做任何
+/// 鉴权判断依赖它，缺了只是审计少一列。
+pub const SESSION_ID_HEADER_NAME: &str = "X-Session-Id";
+
+/// # 从请求头取当前会话 ID
+///
+/// 网关验签后注入；内网直连、`dev-bypass`、免登录路由都没有这个头，返回 `None`。
+/// 取不到不影响业务，因此非法值也按 `None` 处理，不返回 401。
+pub fn current_session_id(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get(SESSION_ID_HEADER_NAME)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+}
+
 /// # 从请求头取当前用户 ID
 ///
 /// 这个值由 gatex 验签后注入；dev-bypass 时固定为 0。
@@ -103,9 +120,10 @@ pub async fn require_auth(mut request: Request, next: Next) -> Response {
         .cloned()
         .map(|matched| request_urn(request.method(), matched.as_str()));
     let audit_write = crate::web::op_log_audit::should_audit(request.method());
+    let audit_session = current_session_id(request.headers());
     let response = with_scope(ctx, next.run(request)).await;
     if audit_write {
-        crate::web::op_log_audit::audit_response(user_id, audit_urn, response).await
+        crate::web::op_log_audit::audit_response(user_id, audit_session, audit_urn, response).await
     } else {
         response
     }

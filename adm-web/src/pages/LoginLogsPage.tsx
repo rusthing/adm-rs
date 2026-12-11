@@ -42,6 +42,20 @@ const LOGOUT_REASON_LABELS: Record<string, string> = {
   migration: "历史归并",
 };
 
+const CLIENT_TYPE_LABELS: Record<string, string> = {
+  web: "浏览器",
+  ios: "iOS",
+  android: "Android",
+  pc: "桌面端",
+  other: "其它",
+};
+
+function clientTypeLabel(row: AdmLoginLogVo): string {
+  if (row.clientType) return CLIENT_TYPE_LABELS[row.clientType] ?? row.clientType;
+  // 2026-12-11 之前没有这一列，历史行按浏览器看
+  return row.deviceId ? "未知端" : "浏览器";
+}
+
 function logoutReason(row: AdmLoginLogVo): string {
   if (!row.logoutMs) return "未结束";
   if (!row.logoutReason) return "--";
@@ -91,6 +105,8 @@ function UserPersonDetail({
           <DetailRow label="所属组织" value={[...new Set(orgNames)].join("、") || "--"} />
           <div className="my-2 border-t border-line/80" />
           <DetailRow label="登录 IP" value={row.loginIp} mono />
+          <DetailRow label="客户端" value={clientTypeLabel(row)} />
+          <DetailRow label="设备标识" value={row.deviceId ?? "--"} mono />
           <DetailRow label="登录时间" value={formatMs(row.loginMs)} />
           <DetailRow label="结束时间" value={row.logoutMs ? formatMs(row.logoutMs) : "--"} />
           <DetailRow label="会话时长" value={duration(row)} />
@@ -120,8 +136,20 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
 
   useEffect(() => setPage(1), [row?.id]);
 
+  // 2026-12-11 起的会话都带设备标识，操作审计也写了会话号，可以精确关联；
+  // 更早的历史会话没有会话号，只能退回「同用户 + 登录时段」的近似口径。
+  const exact = Boolean(row?.deviceId);
+
   const queryParams = useMemo<PageQuery>(() => {
     if (!row?.userId) return {};
+    if (exact) {
+      return {
+        login_log_id: row.id,
+        _page: page,
+        _size: OP_PAGE_SIZE,
+        _orderBy: "create_ms:desc",
+      };
+    }
     const begin = Number(row.loginMs);
     const end = sessionEndMs(row);
     return {
@@ -133,10 +161,10 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
       _size: OP_PAGE_SIZE,
       _orderBy: "create_ms:desc",
     };
-  }, [row, page]);
+  }, [row, page, exact]);
 
   const query = useQuery({
-    queryKey: ["login-log", "linked-ops", row?.id, page, row?.logoutMs, row?.logoutReason],
+    queryKey: ["login-log", "linked-ops", row?.id, page, exact, row?.logoutMs, row?.logoutReason],
     queryFn: () => opLogApi.searchPage(queryParams),
     enabled: Boolean(canRead && row?.userId && Number.isFinite(Number(row.loginMs))),
     staleTime: 5_000,
@@ -157,9 +185,11 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
     <section className="flex min-h-0 flex-col rounded-[14px] border border-line bg-surface shadow-panel">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <div>
-          <h2 className="text-[13px] font-semibold text-ink">该登录时段的操作</h2>
+          <h2 className="text-[13px] font-semibold text-ink">该登录会话的操作</h2>
           <p className="mt-0.5 text-[10.5px] text-muted">
-            按同一用户与登录/结束时间关联；重叠会话可能出现相同记录，不是精确会话轨迹。
+            {exact
+              ? "按会话号精确关联，只含这次登录期间产生的写操作。"
+              : "历史会话没有会话号，按同一用户与登录/结束时间关联；重叠会话可能出现相同记录。"}
           </p>
         </div>
         {row?.userId && canRead && total > 0 && (
@@ -425,6 +455,20 @@ export function LoginLogsPage() {
       },
     },
     { key: "loginIp", label: "登录 IP", type: "code" },
+    {
+      key: "deviceId",
+      label: "客户端 / 设备",
+      sortable: false,
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <span className="inline-flex flex-col leading-tight">
+          <span className="text-ink-soft">{clientTypeLabel(row)}</span>
+          {row.deviceId && (
+            <code className="font-mono text-[10.5px] text-muted">{shortId(row.deviceId)}</code>
+          )}
+        </span>
+      ),
+    },
     { key: "duration", label: "会话时长", sortable: false, className: "whitespace-nowrap", render: duration },
     { key: "logoutMs", label: "登出时间", type: "datetime" },
     { key: "logoutReason", label: "结束原因", sortable: false, render: logoutReason },

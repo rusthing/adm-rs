@@ -103,7 +103,16 @@ fn is_json_response(headers: &HeaderMap) -> bool {
 }
 
 /// 在业务响应生成后记录审计，并把响应原样还给调用方。
-pub async fn audit_response(user_id: u64, urn: Option<String>, response: Response) -> Response {
+///
+/// `session_id` 是网关注入的 `X-Session-Id`（`adm_login_log.id`）：有了它，
+/// 一条操作就能顺着 `login_log_id` 回到具体设备、端类型和登录 IP。
+/// 内网直连或免登录路由拿不到它，写空即可，不影响这条审计的其余字段。
+pub async fn audit_response(
+    user_id: u64,
+    session_id: Option<u64>,
+    urn: Option<String>,
+    response: Response,
+) -> Response {
     let Some(urn) = urn else { return response };
     // dev-bypass / 内部系统上下文可能为 0；adm_op_log.user_id 有 adm_user 外键，
     // 不能构造一条必然失败的审计。真实用户请求的 ID 均大于 0。
@@ -141,6 +150,7 @@ pub async fn audit_response(user_id: u64, urn: Option<String>, response: Respons
                 op_title: Set(op_title),
                 op_urn: Set(op_urn),
                 remark: Set(None),
+                login_log_id: Set(session_id.map(|id| id as i64)),
                 creater_id: Set(user_id as i64),
                 create_ms: NotSet,
                 updater_id: Set(user_id as i64),

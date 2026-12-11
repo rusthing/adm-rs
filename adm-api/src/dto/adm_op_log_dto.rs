@@ -29,4 +29,7 @@ pub struct AdmOpLogDto {
     /// 备注
     /// @len 0..=50
     pub remark: Option<String>,
+    /// 登录会话 ID（adm_login_log.id）
+    /// 来自网关注入的 X-Session-Id；为空表示内网直连或免登录路由
+    pub login_log_id: Option<u64>,
 }

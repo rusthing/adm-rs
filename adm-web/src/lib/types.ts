@@ -356,6 +356,10 @@ export interface AdmLoginLogVo extends AuditFields {
   /** 结束原因：logout/replaced/timeout/revoked/expired/migration */
   logoutReason?: string;
   loginIp: string;
+  /** 设备标识（雪花 ID）；2026-12-11 之前的历史会话为空 */
+  deviceId?: string;
+  /** 客户端类型：web/ios/android/pc/other */
+  clientType?: string;
 }
 
 export interface AdmLoginFailLogVo extends AuditFields {
@@ -389,6 +393,8 @@ export interface AdmOpLogVo extends AuditFields {
   opTitle: string;
   opUrn: string;
   remark?: string;
+  /** 所属登录会话（adm_login_log.id）；内网直连或历史记录为空 */
+  loginLogId?: string;
 }
 
 export interface AdmLockLogVo extends AuditFields {

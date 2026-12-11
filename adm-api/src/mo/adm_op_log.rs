@@ -14,6 +14,7 @@ pub struct Model {
     pub op_title: String,
     pub op_urn: String,
     pub remark: Option<String>,
+    pub login_log_id: Option<i64>,
     pub creater_id: i64,
     pub create_ms: i64,
     pub updater_id: i64,

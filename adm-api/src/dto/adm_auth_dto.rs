@@ -49,6 +49,19 @@ pub struct AdmLoginDto {
     #[serde(default)]
     #[validate(length(min = 64, max = 64))]
     pub login_pswd: String,
+    /// 设备标识（雪花 ID 的字符串形式）
+    ///
+    /// 客户端首次登录时为空，服务端签发一个并随登录结果返回；之后原样回传。
+    /// 只用于会话分组：同一用户同一设备再登录会顶掉该设备自己的旧会话，
+    /// 不同设备（手机 / 电脑）各算各的，登录 IP 不参与顶号。
+    /// 传空或不传时按「老客户端」处理——不顶任何会话，避免升级期间误杀。
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// 客户端类型：`web` / `ios` / `android` / `pc` / `other`
+    ///
+    /// 缺省按 `web` 记录；未知值归为 `other`，只影响审计与统计，不参与顶号。
+    #[serde(default)]
+    pub client_type: Option<String>,
 }
 
 /// # 登录请求（客户端）
@@ -64,6 +77,14 @@ pub struct AdmLoginDto {
     /// 口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
     #[serde(default)]
     pub login_pswd: String,
+    /// 设备标识（雪花 ID 的字符串形式），同服务端版本
+    ///
+    /// 只在登录时使用；为空表示首次登录，由服务端签发并随结果返回。
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// 客户端类型：`web` / `ios` / `android` / `pc` / `other`
+    #[serde(default)]
+    pub client_type: Option<String>,
 }
 
 /// # 修改口令请求（服务端）

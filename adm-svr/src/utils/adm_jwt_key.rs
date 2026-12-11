@@ -128,9 +128,10 @@ pub fn key_source() -> Option<String> {
 
 /// # 从令牌里取出会话 ID（`jti`）
 ///
-/// 登出用：网关只注入 `X-User-Id`，不注入会话 ID，会话 ID 只能自己从令牌里
-/// 验出来。**必须验签**，否则任何人都能拿别人的会话 ID 把对方踢下线；
-/// 令牌过期也验不过，但那时 Redis 键已经随 TTL 消失，本来也没得删。
+/// 登出用：会话 ID 只能自己从令牌里验出来。网关虽然把 `X-Session-Id` 透传给
+/// 下游做操作审计，但那条路可能不存在（免认证路由、内网直连），而且请求头是
+/// 调用方可以塞的，不能用来踢人。**必须验签**，否则任何人都能拿别人的会话 ID
+/// 把对方下线；令牌过期也验不过，但那时 Redis 键已经随 TTL 消失，本来也没得删。
 pub fn token_jti(token: &str) -> Option<u64> {
     let key = signing_key().ok()?;
     let verifying: VerifyingKey = *key.verifying_key();

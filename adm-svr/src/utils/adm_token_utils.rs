@@ -22,9 +22,11 @@
 //!
 //! ## 网关注入的头
 //!
-//! 验签通过后网关只写 `X-User-Id`（= `sub`），业务中间件读它，不再解析 token。
-//! **`jti` 不出网关**：会话 ID 是私有标识，谁要撤销会话就自己验一遍令牌
-//! （见 [`crate::utils::adm_jwt_key::token_jti`]），别指望网关塞进请求头。
+//! 验签通过后网关写两个头：`X-User-Id`（= `sub`）和 `X-Session-Id`（= `jti`）。
+//! 业务中间件只读 `X-User-Id` 做身份，`X-Session-Id` 只进操作审计的
+//! `login_log_id`，让一条操作能回到具体会话与设备。
+//! **会话 ID 不是凭证**：它不能换令牌、不能越权，撤销会话一律自己验签取 `jti`
+//! （见 [`crate::utils::adm_jwt_key::token_jti`]），不接受请求头里的值。
 //! 签名密钥的加载、自动生成与热轮换在 [`crate::utils::adm_jwt_key`]，
 //! 本模块只用它签令牌。
 

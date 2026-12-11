@@ -55,6 +55,13 @@ pub struct AdmLoginVo {
     /// 「某个会话什么时候结束的」。
     #[serde(with = "u64_serde")]
     pub login_log_id: u64,
+    /// 设备标识（雪花 ID）
+    ///
+    /// 首次登录由服务端签发，客户端应持久化（Web: localStorage；移动端:
+    /// Keychain / Keystore）并在后续登录原样回传。它只用于会话分组，
+    /// 不是凭证：拿到它也不能替代令牌。
+    #[serde(with = "u64_serde")]
+    pub device_id: u64,
 }
 
 /// # 登出结果

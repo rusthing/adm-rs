@@ -14,6 +14,8 @@ pub struct Model {
     pub logout_ms: Option<i64>,
     pub logout_reason: Option<String>,
     pub login_ip: String,
+    pub device_id: Option<i64>,
+    pub client_type: Option<String>,
     pub creater_id: i64,
     pub create_ms: i64,
     pub updater_id: i64,

@@ -28,4 +28,11 @@ pub struct AdmLoginLogDto {
     /// @len 1..=45
     /// @check is_ip
     pub login_ip: String,
+    /// 设备标识（雪花 ID）
+    /// 首次登录由服务端签发，客户端持久化后回传；只用于会话分组，不是凭证
+    pub device_id: Option<u64>,
+    /// 客户端类型：web/ios/android/pc/other
+    /// 只做审计与统计，不参与顶号
+    /// @len 0..=10
+    pub client_type: Option<String>,
 }
