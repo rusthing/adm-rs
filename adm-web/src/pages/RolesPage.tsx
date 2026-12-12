@@ -6,7 +6,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
-import { Button, Checkbox, PageHeader, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, Checkbox, PageHeader, Spinner } from "@/components/ui/primitives";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import { RoleGroupsPage } from "@/pages/RoleGroupsPage";
@@ -355,13 +355,19 @@ function RoleAppsDrawer({
 
   const loading = bindingsQuery.isLoading || appsQuery.isLoading;
   const allSelected = apps.length > 0 && apps.every((app) => selected.has(app.id));
+  const someSelected = selected.size > 0 && !allSelected;
+  const savedAppIds = new Set((bindingsQuery.data ?? []).map((binding) => binding.appId));
+  const savedCount = savedAppIds.size;
+  const dirty =
+    selected.size !== savedCount || [...selected].some((appId) => !savedAppIds.has(appId));
+  const resetToInherited = () => setSelected(new Set());
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
       title={`应用范围 · ${role?.name ?? ""}`}
-      description="勾选后只显示这些应用；不勾选则按角色菜单所属应用显示。生活、关于等无菜单应用需显式勾选。"
+      description="设置该角色在桌面中可见的应用；保存后对该角色的所有用户生效。"
       width="w-full max-w-[620px]"
       footer={
         <>
@@ -369,7 +375,11 @@ function RoleAppsDrawer({
             取消
           </Button>
           <Button variant="primary" onClick={() => void save()} disabled={saving || loading}>
-            {saving ? "保存中…" : `保存（${selected.size} 应用）`}
+            {saving
+              ? "保存中…"
+              : selected.size === 0
+                ? "保存并恢复未设置"
+                : `保存（${selected.size} 个应用）`}
           </Button>
         </>
       }
@@ -382,15 +392,50 @@ function RoleAppsDrawer({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div
+            className={cn(
+              "rounded-lg border px-3.5 py-3",
+              selected.size === 0 ? "border-info/30 bg-info-soft/60" : "border-line bg-sunken",
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-medium text-ink" role="status">
+                  当前：{savedCount === 0 ? "未设置（按菜单推导）" : `已设置 ${savedCount} 个应用`}
+                </span>
+                {dirty && (
+                  <Badge tone="warn">
+                    待保存：{selected.size === 0 ? "未设置" : `${selected.size} 个应用`}
+                  </Badge>
+                )}
+              </div>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={resetToInherited}
+                disabled={saving || loading || selected.size === 0}
+                title="清空勾选；点击底部保存后删除显式应用范围"
+              >
+                恢复未设置
+              </Button>
+            </div>
+            <p className="mt-1.5 text-[12px] leading-5 text-ink-soft">
+              {selected.size === 0
+                ? "保存后删除显式应用范围，按已授权且启用、可见菜单所属应用取并集；生活、设置、关于等无菜单应用不会自动出现。"
+                : "只显示勾选的应用，不再按菜单自动补充；未勾选的应用即使已有菜单权限，也不会出现在桌面。"}
+            </p>
+          </div>
           <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
             <Checkbox
               checked={allSelected}
+              indeterminate={someSelected}
+              disabled={saving}
               onChange={(checked) =>
                 setSelected(checked ? new Set(apps.map((app) => app.id)) : new Set())
               }
-              label="全选应用"
+              label={`全选：全部 ${apps.length} 个应用`}
             />
-            <span className="text-[11px] text-muted">空选择 = 按菜单推导</span>
+            <span className="text-[11px] text-muted">已选 {selected.size} / {apps.length}</span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
             {apps.map((app) => (
