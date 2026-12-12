@@ -403,7 +403,17 @@ function RoleAppsDrawer({
       onSaved();
       onClose();
     } catch (error) {
-      await bindingsQuery.refetch();
+      const fresh = await bindingsQuery.refetch();
+      // 保存可能已部分成功：失败提示后用服务端最新绑定重置草稿，而不是保留旧选择。
+      if (fresh.data && allMenusQuery.data) {
+        setSelected(
+          new Set(
+            fresh.data
+              .map((binding) => binding.appId)
+              .filter((appId) => !menuAppIds.has(appId)),
+          ),
+        );
+      }
       toast.error(error instanceof Error ? error.message : "保存应用范围失败，已重新读取当前绑定");
     } finally {
       setSaving(false);
