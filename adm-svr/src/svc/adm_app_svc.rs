@@ -1,7 +1,6 @@
 use crate::mo::adm_app;
-use crate::svc::adm_data_scope::AdmDataScope;
 use crate::vo::AdmAppDirectoryVo;
-use robotech::dao::{DaoError, DataScope};
+use robotech::dao::DaoError;
 use robotech::db::get_db_conn;
 use robotech::macros::sortable;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select};
@@ -25,8 +24,10 @@ fn directory_query(client_type: Option<i16>) -> Select<adm_app::Entity> {
     if let Some(client_type) = client_type {
         query = query.filter(adm_app::Column::ClientType.eq(client_type));
     }
-    if let Some(condition) = AdmDataScope.condition("adm_app") {
-        query = query.filter(condition);
+    if let Some(app_ids) = crate::svc::current_scope()
+        .and_then(|ctx| ctx.sets.app_ids.clone())
+    {
+        query = query.filter(adm_app::Column::Id.is_in(app_ids));
     }
     query
 }

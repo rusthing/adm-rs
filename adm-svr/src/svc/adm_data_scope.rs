@@ -18,8 +18,10 @@
 //! ## 生效路径
 //!
 //! [`with_scope`] 由 `require_auth` 中间件把一次请求的上下文包进 `task_local`，
-//! 之后 [`AdmDataScope::condition`] 被 `robotech::dao` 的 `#[dao]` 宏在所有
+//! 之后 [`AdmDataScope::condition`] 被 `robotech::dao` 的 `#[dao]` 宏在大多数
 //! 读写查询里同步调用——因此列表、单条读、改、删、KPI 统计都被同一套条件覆盖。
+//! `adm_app` / `adm_menu` 的后台配置 CRUD 是例外：桌面应用范围只过滤桌面目录和
+//! `/me` 菜单，不能限制角色授权时可选的应用与菜单。
 //! 没有上下文的后台任务（启动装配、登录链路）一律视为不受限。
 
 use crate::mo::{
@@ -50,7 +52,7 @@ pub struct AdmScopeSets {
     pub user_ids: Option<Vec<i64>>,
     /// 可见人员；`Some` 时 `adm_person` 受限
     pub person_ids: Option<Vec<i64>>,
-    /// 可见应用；`Some` 时 `adm_app` / `adm_menu` 受限
+    /// 桌面可见应用；`Some` 时桌面目录与 `/me` 菜单受限，后台配置 CRUD 不受限
     pub app_ids: Option<Vec<i64>>,
 }
 
@@ -395,15 +397,12 @@ impl DataScope for AdmDataScope {
                 .person_ids
                 .as_ref()
                 .map(|ids| only(adm_person::Column::Id.is_in(ids.clone()))),
-            "adm_app" => sets
-                .app_ids
-                .as_ref()
-                .map(|ids| only(adm_app::Column::Id.is_in(ids.clone()))),
-            "adm_menu" => sets
-                .app_ids
-                .as_ref()
-                .map(|ids| only(adm_menu::Column::AppId.is_in(ids.clone()))),
-            // 应用之外的功能与授权资产（角色、权限、菜单权限、字典、日志……）
+            // `adm_app` / `adm_menu` 的通用 CRUD 是后台功能配置，调用方已经
+            // 持有应用/菜单查询或维护权限，不能再按当前管理员自己的桌面范围
+            // 收窄，否则只有 adm 可见的管理员无法给其他角色配置应用和菜单。
+            // 桌面目录由 `AdmAppSvc::directory` 显式应用 app_ids；
+            // `/adm/auth/me` 也只下发当前用户可见应用内的菜单。
+            // 其余功能与授权资产（角色、权限、菜单权限、字典、日志……）
             // 与数据范围无关，返回 None 表示不过滤。
             _ => None,
         }
@@ -430,6 +429,23 @@ mod tests {
         assert_eq!(roles_without_explicit_scope(&role_ids, &configured), vec![1, 3]);
         assert!(roles_without_explicit_scope(&[2], &configured).is_empty());
         assert!(roles_without_explicit_scope(&[], &configured).is_empty());
+    }
+
+    #[tokio::test]
+    async fn app_and_menu_crud_do_not_inherit_desktop_scope() {
+        let ctx = AdmScopeCtx {
+            user_id: 1,
+            role_ids: vec![2],
+            sets: AdmScopeSets {
+                app_ids: Some(vec![-1]),
+                ..Default::default()
+            },
+        };
+        with_scope(ctx, async {
+            assert!(AdmDataScope.condition("adm_app").is_none());
+            assert!(AdmDataScope.condition("adm_menu").is_none());
+        })
+        .await;
     }
 
     #[test]
