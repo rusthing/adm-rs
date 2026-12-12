@@ -10,10 +10,10 @@
 //!
 //! ## 白名单语义
 //!
-//! - 一个角色**三张表都没有行** ⇒ 三个维度全量可见（配了才限制）。
-//! - 配了任意行 ⇒ 只对「配置过的范围」取并集；没配的那条轴不贡献"全量"，
-//!   否则 org 范围会被空 realm 范围稀释掉。
-//! - 多个角色取并集；当前用户自己始终可见，避免受限管理员把自己过滤掉。
+//! - 领域、组织轴：角色在该轴没有行 ⇒ 不限制；配了行 ⇒ 只看配置范围。
+//! - 应用轴：显式行优先；角色没有行时从该角色已授权菜单所属应用推导，
+//!   不再把“未配置”解释为全部应用。无菜单应用必须显式授权。
+//! - 多个角色分别计算后取并集；当前用户自己始终可见，避免受限管理员把自己过滤掉。
 //!
 //! ## 生效路径
 //!
@@ -24,13 +24,13 @@
 
 use crate::mo::{
     adm_app, adm_menu, adm_org, adm_org_user, adm_person, adm_realm, adm_realm_org, adm_realm_user,
-    adm_role, adm_role_app_scope, adm_role_org_scope, adm_role_realm_scope, adm_role_user,
-    adm_user,
+    adm_role, adm_role_app_scope, adm_role_menu, adm_role_org_scope, adm_role_realm_scope,
+    adm_role_user, adm_user,
 };
 use robotech::dao::{DaoError, DataScope};
 use robotech::db::get_db_conn;
 use robotech::svc::SvcError;
-use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter};
 use std::collections::HashSet;
 use std::future::Future;
 
@@ -100,7 +100,10 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         return Ok(AdmScopeCtx {
             user_id,
             role_ids,
-            sets: AdmScopeSets::default(),
+            sets: AdmScopeSets {
+                app_ids: Some(vec![-1]),
+                ..Default::default()
+            },
         });
     }
 
@@ -118,7 +121,10 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         return Ok(AdmScopeCtx {
             user_id,
             role_ids: active_role_ids,
-            sets: AdmScopeSets::default(),
+            sets: AdmScopeSets {
+                app_ids: Some(vec![-1]),
+                ..Default::default()
+            },
         });
     }
 
@@ -138,18 +144,12 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .into_iter()
         .map(|row| row.org_id)
         .collect();
-    let app_ids: Vec<i64> = adm_role_app_scope::Entity::find()
-        .filter(adm_role_app_scope::Column::RoleId.is_in(active_role_ids.clone()))
-        .all(conn)
-        .await
-        .map_err(DaoError::parse_db_err)?
-        .into_iter()
-        .map(|row| row.app_id)
-        .collect();
+    let app_ids = resolve_visible_app_ids(&active_role_ids, conn).await?;
 
     let mut sets = AdmScopeSets {
         realm_ids: non_empty(realm_ids.clone()),
-        app_ids: non_empty(app_ids),
+        // Some(空集合的哨兵) 表示没有任何可见应用，不能退化成不过滤。
+        app_ids: Some(empty_matches_nothing(app_ids)),
         ..Default::default()
     };
     // 一条范围都没配 ⇒ 全量可见，后面的查询都不必再打
@@ -243,6 +243,87 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         role_ids: active_role_ids,
         sets,
     })
+}
+
+/// 未显式配置应用范围的角色走菜单推导；已配置角色即使勾选的是停用应用，
+/// 也不能因为“过滤后为空”再回落到菜单或全量应用。
+fn roles_without_explicit_scope(role_ids: &[i64], configured: &HashSet<i64>) -> Vec<i64> {
+    role_ids
+        .iter()
+        .copied()
+        .filter(|role_id| !configured.contains(role_id))
+        .collect()
+}
+
+/// 计算一组启用角色可见的应用 ID（去重）。
+///
+/// 应用轴与领域/组织轴不同，**没有“整轴未配置就全量”的兜底**：
+/// - 角色显式配置了 `adm_role_app_scope`：以勾选的应用为准；
+/// - 角色没有配置：从该角色已授权的启用、可见菜单所属应用推导；
+/// - 多角色分别计算后取并集；
+/// - 无角色、无绑定、无菜单都返回空集合，由调用方转成匹配不到任何行的条件。
+///
+/// 启用状态在这里统一与 `adm_app.enabled` 取交集，目录和 `/me` 菜单共用本函数。
+pub async fn resolve_visible_app_ids<C: ConnectionTrait>(
+    role_ids: &[i64],
+    db: &C,
+) -> Result<Vec<i64>, SvcError> {
+    if role_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let role_ids = role_ids.to_vec();
+    let enabled_app_ids: HashSet<i64> = adm_app::Entity::find()
+        .filter(adm_app::Column::Enabled.eq(true))
+        .all(db)
+        .await
+        .map_err(DaoError::parse_db_err)?
+        .into_iter()
+        .map(|app| app.id)
+        .collect();
+
+    let scopes = adm_role_app_scope::Entity::find()
+        .filter(adm_role_app_scope::Column::RoleId.is_in(role_ids.clone()))
+        .all(db)
+        .await
+        .map_err(DaoError::parse_db_err)?;
+    let configured_roles: HashSet<i64> = scopes.iter().map(|row| row.role_id).collect();
+    let inherited_roles = roles_without_explicit_scope(&role_ids, &configured_roles);
+    let mut app_ids: HashSet<i64> = scopes
+        .into_iter()
+        .map(|row| row.app_id)
+        .filter(|app_id| enabled_app_ids.contains(app_id))
+        .collect();
+    if inherited_roles.is_empty() {
+        let mut out: Vec<i64> = app_ids.into_iter().collect();
+        out.sort_unstable();
+        return Ok(out);
+    }
+
+    let menu_ids: Vec<i64> = adm_role_menu::Entity::find()
+        .filter(adm_role_menu::Column::RoleId.is_in(inherited_roles))
+        .all(db)
+        .await
+        .map_err(DaoError::parse_db_err)?
+        .into_iter()
+        .map(|row| row.menu_id)
+        .collect();
+    if !menu_ids.is_empty() {
+        let menu_app_ids = adm_menu::Entity::find()
+            .filter(adm_menu::Column::Id.is_in(menu_ids))
+            .filter(adm_menu::Column::Enabled.eq(true))
+            .filter(adm_menu::Column::Visible.eq(true))
+            .all(db)
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .into_iter()
+            .map(|menu| menu.app_id)
+            .filter(|app_id| enabled_app_ids.contains(app_id));
+        app_ids.extend(menu_app_ids);
+    }
+
+    let mut out: Vec<i64> = app_ids.into_iter().collect();
+    out.sort_unstable();
+    Ok(out)
 }
 
 /// 判断 `code` 是否在以 `prefix` 为根的整棵子树中（含根自身）
@@ -340,6 +421,15 @@ mod tests {
         assert!(is_in_subtree("001001002", "001"));
         assert!(!is_in_subtree("002", "001"));
         assert!(!is_in_subtree("0010", "001"));
+    }
+
+    #[test]
+    fn explicit_role_does_not_fall_back_to_menus() {
+        let role_ids = vec![1, 2, 3];
+        let configured = HashSet::from([2]);
+        assert_eq!(roles_without_explicit_scope(&role_ids, &configured), vec![1, 3]);
+        assert!(roles_without_explicit_scope(&[2], &configured).is_empty());
+        assert!(roles_without_explicit_scope(&[], &configured).is_empty());
     }
 
     #[test]

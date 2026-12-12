@@ -18,7 +18,8 @@ pub struct AdmAppSvc;
 ///
 /// `require_auth` 已把当前用户的角色可见范围算好放进 task_local；目录是裸
 /// SeaORM 查询，不经过 `#[dao]` 的自动条件注入，所以这里显式叠加一次
-/// `adm_app` 轴的数据范围。没配应用白名单时条件为 `None`，行为与以前一致。
+/// `adm_app` 轴的数据范围。请求上下文总是携带解析后的应用集合；
+/// 只有没有请求上下文的后台任务才不加应用条件。
 fn directory_query(client_type: Option<i16>) -> Select<adm_app::Entity> {
     let mut query = adm_app::Entity::find().filter(adm_app::Column::Enabled.eq(true));
     if let Some(client_type) = client_type {
@@ -39,8 +40,8 @@ impl AdmAppSvc {
     /// `client_type` 不传返回全部端：uiam 桌面壳要先按端分组再渲染，
     /// 一次拉全量比按端发四次请求省事，也避免各端数据不同步。
     ///
-    /// 同时按当前角色的 `adm_role_app_scope` 收窄：没配白名单的角色拿到全部
-    /// 启用应用，配了的只拿白名单内的应用，多个角色取并集。
+    /// 同时按当前角色的应用可见范围收窄：显式白名单优先；未配置的角色按
+    /// 已授权菜单所属应用推导；多个角色取并集，无菜单应用需显式授权。
     pub async fn directory(
         client_type: Option<i16>,
     ) -> Result<Vec<AdmAppDirectoryVo>, ::robotech::svc::SvcError> {
@@ -101,12 +102,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn directory_has_no_app_predicate_without_scope() {
-        let statement = sql(None, Some(1)).await;
+    async fn directory_without_request_context_has_no_app_predicate() {
+        let statement = directory_query(Some(1))
+            .build(DatabaseBackend::Postgres)
+            .to_string();
         let where_clause = predicate(&statement);
         assert!(where_clause.contains("enabled"), "{statement}");
         assert!(where_clause.contains("client_type"), "{statement}");
         assert!(!where_clause.contains("\"adm_app\".\"id\""), "{statement}");
+    }
+
+    #[tokio::test]
+    async fn directory_with_empty_app_scope_matches_nothing() {
+        let statement = sql(Some(vec![-1]), Some(1)).await;
+        let where_clause = predicate(&statement);
+        assert!(where_clause.contains("\"adm_app\".\"id\" IN (-1)"), "{statement}");
+        assert!(where_clause.contains("client_type"), "{statement}");
     }
 
     #[tokio::test]

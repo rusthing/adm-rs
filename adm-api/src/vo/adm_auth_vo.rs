@@ -143,8 +143,8 @@ pub struct AdmMeVo {
     pub perm_urns: Vec<String>,
     /// 当前用户的角色可见范围（领域 / 组织 / 应用三条轴）
     ///
-    /// 三张 `adm_role_*_scope` 表合并下发；后端在 DAO 层按此范围强制过滤，
-    /// 没配某一轴就表示该维度全量可见，配了才限制，多角色取并集。
+    /// 三张 `adm_role_*_scope` 表合并下发；后端在 DAO 层按此范围强制过滤。
+    /// 领域/组织未配置表示不限制；应用未配置时按角色菜单所属应用推导。
     pub scopes: Vec<AdmRoleScopeVo>,
     /// 当前生效的首页配置
     ///

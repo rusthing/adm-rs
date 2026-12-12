@@ -285,7 +285,7 @@ function RoleMenusDrawer({
 /**
  * 应用范围抽屉：维护角色的应用白名单（adm_role_app_scope）。
  *
- * 白名单语义：一个都不勾表示全量可见，勾了才收窄；多角色取并集。
+ * 显式勾选优先；一个都不勾时按角色已授权菜单所属应用推导；多角色取并集。
  * 这里只保存绑定差异；可见结果由 adm 的目录接口与 `/me` 菜单共同决定。
  */
 function RoleAppsDrawer({
@@ -360,7 +360,7 @@ function RoleAppsDrawer({
       open={open}
       onClose={onClose}
       title={`应用范围 · ${role?.name ?? ""}`}
-      description="勾选后该角色只能看到这些应用；一个都不勾表示不限制。"
+      description="勾选后只显示这些应用；不勾选则按角色菜单所属应用显示。生活、关于等无菜单应用需显式勾选。"
       width="w-full max-w-[620px]"
       footer={
         <>
@@ -389,7 +389,7 @@ function RoleAppsDrawer({
               }
               label="全选应用"
             />
-            <span className="text-[11px] text-muted">空集合 = 全量可见</span>
+            <span className="text-[11px] text-muted">空选择 = 按菜单推导</span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
             {apps.map((app) => (

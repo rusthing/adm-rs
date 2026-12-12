@@ -190,33 +190,9 @@ impl AdmDashboardSvc {
             return Ok(Vec::new());
         }
 
-        // 应用可见范围只做「能进哪些应用」的收窄，与 role_menu/role_perm 的功能
-        // 授权取交集：配了 app_scope 才限制，没配则全部应用可见。
-        let app_ids: Vec<i64> = adm_role_app_scope::Entity::find()
-            .filter(adm_role_app_scope::Column::RoleId.is_in(role_ids.to_vec()))
-            .all(db)
-            .await
-            .map_err(DaoError::parse_db_err)?
-            .into_iter()
-            .map(|link| link.app_id)
-            .collect();
-        // 停用应用在维护页以外一律不展示：它的菜单再启用也不下发。可见范围与「应用启用」取交集。
-        let enabled_app_ids: Vec<i64> = adm_app::Entity::find()
-            .filter(adm_app::Column::Enabled.eq(true))
-            .all(db)
-            .await
-            .map_err(DaoError::parse_db_err)?
-            .into_iter()
-            .map(|app| app.id)
-            .collect();
-        let visible_app_ids: Vec<i64> = if app_ids.is_empty() {
-            enabled_app_ids
-        } else {
-            app_ids
-                .into_iter()
-                .filter(|app_id| enabled_app_ids.contains(app_id))
-                .collect()
-        };
+        // 应用可见范围与角色菜单取交集：显式 app_scope 优先；未配置的角色按
+        // 已授权菜单所属应用推导。启用状态由统一解析函数过滤。
+        let visible_app_ids = super::resolve_visible_app_ids(role_ids, db).await?;
         if visible_app_ids.is_empty() {
             return Ok(Vec::new());
         }
