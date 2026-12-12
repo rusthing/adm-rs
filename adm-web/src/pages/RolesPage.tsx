@@ -6,9 +6,10 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
-import { Button, Checkbox, Spinner } from "@/components/ui/primitives";
+import { Button, Checkbox, PageHeader, Spinner } from "@/components/ui/primitives";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
+import { RoleGroupsPage } from "@/pages/RoleGroupsPage";
 import type { AdmRoleVo, FormValues } from "@/lib/types";
 import {
   useAllAppOptions,
@@ -19,7 +20,7 @@ import {
   usePermOptions,
   useRoleGroupOptions,
 } from "@/lib/queries";
-import { shortId } from "@/lib/utils";
+import { cn, shortId } from "@/lib/utils";
 import { AppWindow, Menu as MenuIcon, ShieldCheck } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
@@ -417,8 +418,16 @@ function RoleAppsDrawer({
   );
 }
 
+type RolesTab = "roles" | "groups";
+
+const ROLES_TABS: { value: RolesTab; label: string }[] = [
+  { value: "roles", label: "角色" },
+  { value: "groups", label: "角色分组" },
+];
+
 export function RolesPage() {
   const toast = useToast();
+  const [tab, setTab] = useState<RolesTab>("roles");
   const [permRole, setPermRole] = useState<AdmRoleVo | null>(null);
   const [menuRole, setMenuRole] = useState<AdmRoleVo | null>(null);
   const [appRole, setAppRole] = useState<AdmRoleVo | null>(null);
@@ -519,9 +528,41 @@ export function RolesPage() {
 
   return (
     <>
-      <CrudPage<AdmRoleVo>
+      <PageHeader
         title="角色管理"
         subtitle="角色决定账号能做什么、能看哪些页面，按分组管理。"
+      />
+      <div
+        role="tablist"
+        aria-label="角色管理视图"
+        className="mb-4 flex shrink-0 items-center gap-1 border-b border-line"
+      >
+        {ROLES_TABS.map((option) => {
+          const active = tab === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(option.value)}
+              className={cn(
+                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+                active
+                  ? "border-accent text-accent-strong"
+                  : "border-transparent text-muted hover:text-ink",
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", tab === "roles" ? "flex" : "hidden")}>
+        <CrudPage<AdmRoleVo>
+        title="角色管理"
+        showHeader={false}
         prefix="/adm/role"
         columns={columns}
         fields={fields}
@@ -559,7 +600,12 @@ export function RolesPage() {
             </Button>
           </>
         )}
-      />
+        />
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", tab === "groups" ? "flex" : "hidden")}>
+        <RoleGroupsPage embedded />
+      </div>
 
       <RolePermsDrawer
         role={permRole}

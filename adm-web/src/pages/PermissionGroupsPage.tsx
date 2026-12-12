@@ -24,7 +24,7 @@ function optionalText(value: FormValues[string]): string | null {
  * 权限分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
  * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
  */
-export function PermissionGroupsPage() {
+export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean }) {
   const groupsQuery = usePermGroupOptions();
   const permsQuery = usePermOptions();
 
@@ -133,6 +133,7 @@ export function PermissionGroupsPage() {
   return (
     <CrudPage<AdmPermGroupVo>
       title="权限分组"
+      showHeader={!embedded}
       subtitle="权限按分组维护，权限点挂在最末一层。"
       prefix="/adm/perm-group"
       columns={columns}

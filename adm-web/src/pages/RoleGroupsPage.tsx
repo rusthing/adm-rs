@@ -15,7 +15,7 @@ function optionalText(value: FormValues[string]): string | null {
  * 角色分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
  * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
  */
-export function RoleGroupsPage() {
+export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
   const groupsQuery = useRoleGroupOptions();
 
   /** 全局一棵树，父分组列出全部节点；treeCode 由服务端按 parentCode 生成。 */
@@ -74,6 +74,7 @@ export function RoleGroupsPage() {
   return (
     <CrudPage<AdmRoleGroupVo>
       title="角色分组"
+      showHeader={!embedded}
       subtitle="角色按分组维护，可展开查看下级分组。"
       prefix="/adm/role-group"
       columns={columns}

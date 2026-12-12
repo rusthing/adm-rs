@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { overlayPortalTarget } from "@/components/ui/overlay";
+import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import { cn } from "@/lib/utils";
 
 /** 左侧树的节点：组织树、角色分组树共用 `treeCode` 表达层级。 */
@@ -402,6 +403,17 @@ export function ManagedPicker<T>({
                         placeholder={`搜索${treeTitle}`}
                         className="h-6 min-w-0 flex-1 bg-transparent text-[11.5px] text-ink outline-none placeholder:text-muted/80"
                       />
+                      {parentCodes.size > 0 && (
+                        <TreeExpandControls
+                          label="节点"
+                          size={11}
+                          dense
+                          allExpanded={[...parentCodes].every((code) => !collapsed.has(code))}
+                          allCollapsed={[...parentCodes].every((code) => collapsed.has(code))}
+                          onExpandAll={() => setCollapsed(new Set())}
+                          onCollapseAll={() => setCollapsed(new Set(parentCodes))}
+                        />
+                      )}
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto p-1">
                       <button

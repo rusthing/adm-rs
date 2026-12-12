@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Badge, Spinner } from "@/components/ui/primitives";
+import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronRight, CornerDownRight, FolderOpen, Layers3 } from "lucide-react";
 import { scopeIndent } from "./scope";
@@ -64,7 +65,19 @@ export function ScopePanel({
         <h2 className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
           <Layers3 size={13} className="text-muted" /> {scope.title}
         </h2>
-        <Badge tone="neutral">{scope.options.length}</Badge>
+        <div className="flex items-center gap-1">
+          <Badge tone="neutral">{scope.options.length}</Badge>
+          {parentCodes.size > 0 && (
+            <TreeExpandControls
+              label="分组"
+              size={12}
+              allExpanded={[...parentCodes].every((code) => !collapsed.has(code))}
+              allCollapsed={[...parentCodes].every((code) => collapsed.has(code))}
+              onExpandAll={() => setCollapsed(new Set())}
+              onCollapseAll={() => setCollapsed(new Set(parentCodes))}
+            />
+          )}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">

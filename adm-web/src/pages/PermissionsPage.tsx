@@ -4,8 +4,10 @@ import { ClipboardPaste, Plus, X } from "lucide-react";
 import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
-import { Button, Input, Switch, Textarea } from "@/components/ui/primitives";
+import { Button, Input, PageHeader, Switch, Textarea } from "@/components/ui/primitives";
 import { treeGroupQuery } from "@/components/crud/scope";
+import { PermissionGroupsPage } from "@/pages/PermissionGroupsPage";
+import { cn } from "@/lib/utils";
 import type { AdmPermVo, FormValues } from "@/lib/types";
 import { useAllPermGroupOptions, usePermGroupOptions } from "@/lib/queries";
 import { PERM_SUBJECTS, subjectTreeCode } from "@/lib/perm-subject";
@@ -168,7 +170,15 @@ function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: str
   );
 }
 
+type PermsTab = "perms" | "groups";
+
+const PERMS_TABS: { value: PermsTab; label: string }[] = [
+  { value: "perms", label: "权限" },
+  { value: "groups", label: "权限分组" },
+];
+
 export function PermissionsPage() {
+  const [tab, setTab] = useState<PermsTab>("perms");
   // 左侧分组栏只列启用分组；表单下拉与主体校验要用全量——编辑一条挂在停用分组下的权限时，
   // 当前分组要作为「已停用」的当前值保留，否则 Select 会静默丢值。
   const groupsQuery = usePermGroupOptions();
@@ -358,10 +368,43 @@ export function PermissionsPage() {
   });
 
   return (
-    <CrudPage<AdmPermVo>
-      title="权限管理"
-      subtitle="权限点由一个名称和对应的操作组成，左侧按分组切换查看。"
-      prefix="/adm/perm"
+    <>
+      <PageHeader
+        title="权限管理"
+        subtitle="权限点由一个名称和对应的操作组成，左侧按分组切换查看。"
+      />
+      <div
+        role="tablist"
+        aria-label="权限管理视图"
+        className="mb-4 flex shrink-0 items-center gap-1 border-b border-line"
+      >
+        {PERMS_TABS.map((option) => {
+          const active = tab === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(option.value)}
+              className={cn(
+                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
+                active
+                  ? "border-accent text-accent-strong"
+                  : "border-transparent text-muted hover:text-ink",
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", tab === "perms" ? "flex" : "hidden")}>
+        <CrudPage<AdmPermVo>
+        title="权限管理"
+        showHeader={false}
+        prefix="/adm/perm"
       columns={columns}
       fields={fields}
       itemLabel={(row) => row.name}
@@ -397,6 +440,12 @@ export function PermissionsPage() {
       emptyDescription="这个分组下还没有权限。先到「权限分组」建好并启用分组，再按访问路径逐个添加。"
       toForm={toForm}
       toPayload={toPayload}
-    />
+        />
+      </div>
+
+      <div className={cn("min-h-0 flex-1 flex-col", tab === "groups" ? "flex" : "hidden")}>
+        <PermissionGroupsPage embedded />
+      </div>
+    </>
   );
 }

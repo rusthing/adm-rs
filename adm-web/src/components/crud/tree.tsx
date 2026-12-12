@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { AdmMenuVo, AdmPermGroupVo, AdmPermVo, AdmRoleGroupVo } from "@/lib/types";
 import { cn, shortId } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/primitives";
+import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import { ChevronDown, ChevronRight, CornerDownRight, Folder, FolderOpen, FolderTree, KeyRound } from "lucide-react";
 import { useAppOptions, usePermGroupOptions, useRoleGroupOptions } from "@/lib/queries";
 import { subjectTreeCode } from "@/lib/perm-subject";
@@ -35,6 +36,23 @@ export function TreeCheckboxGroup<T extends TreeNode>({
   // 默认全部展开；用户收起的节点记在本地 Set 里，切换应用/角色时组件重挂载即重置。
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
+  // 只有「有子节点」的节点才有折叠态；叶子不参与，按钮才能正确判定全展开 / 全收起。
+  const parentIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (list: TreeItem<T>[]) => {
+      for (const item of list) {
+        if (item.children && item.children.length > 0) {
+          ids.push(item.id);
+          walk(item.children);
+        }
+      }
+    };
+    walk(items);
+    return ids;
+  }, [items]);
+  const allExpanded = parentIds.length === 0 || parentIds.every((id) => !collapsed.has(id));
+  const allCollapsed = parentIds.length > 0 && parentIds.every((id) => collapsed.has(id));
+
   const toggleExpand = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -59,6 +77,18 @@ export function TreeCheckboxGroup<T extends TreeNode>({
 
   return (
     <div className="flex flex-col">
+      {parentIds.length > 0 && (
+        <div className="flex justify-end px-1 pb-1">
+          <TreeExpandControls
+            label="节点"
+            size={13}
+            allExpanded={allExpanded}
+            allCollapsed={allCollapsed}
+            onExpandAll={() => setCollapsed(new Set())}
+            onCollapseAll={() => setCollapsed(new Set(parentIds))}
+          />
+        </div>
+      )}
       {items.map((item) => (
         <TreeRow
           key={item.id}
@@ -354,6 +384,32 @@ export function PermCheckList({
   const isOpen = (key: string, checkedCount: number) =>
     !collapsed.has(key) && (checkedCount > 0 || expanded.has(key));
 
+  // 每个主体段都是可折叠单元。全展开 = 清掉显式收起并把全部段标记展开；
+  // 全收起 = 清掉显式展开并把全部段标记收起（覆盖「已有授权自动展开」的默认值）。
+  const sectionState = useMemo(() => {
+    const keys: string[] = [];
+    let allExpanded = true;
+    let anyOpen = false;
+    for (const section of sections) {
+      keys.push(section.key);
+      const ids = section.types.flatMap((type) => type.rows.map((perm) => perm.id));
+      const checkedCount = ids.reduce((count, id) => count + (selected.has(id) ? 1 : 0), 0);
+      const open = isOpen(section.key, checkedCount);
+      if (!open) allExpanded = false;
+      if (open) anyOpen = true;
+    }
+    return { keys, allExpanded, allCollapsed: keys.length > 0 && !anyOpen };
+  }, [sections, collapsed, expanded, selected]);
+
+  const expandAllSections = () => {
+    setCollapsed(new Set());
+    setExpanded(new Set(sectionState.keys));
+  };
+  const collapseAllSections = () => {
+    setExpanded(new Set());
+    setCollapsed(new Set(sectionState.keys));
+  };
+
   const setOpen = (key: string, next: boolean) => {
     setCollapsed((prev) => {
       const draft = new Set(prev);
@@ -378,6 +434,18 @@ export function PermCheckList({
 
   return (
     <div className="flex max-h-[440px] flex-col gap-1.5 overflow-y-auto rounded-lg border border-line p-1.5">
+      {sectionState.keys.length > 0 && (
+        <div className="flex justify-end px-1">
+          <TreeExpandControls
+            label="权限分组"
+            size={13}
+            allExpanded={sectionState.allExpanded}
+            allCollapsed={sectionState.allCollapsed}
+            onExpandAll={expandAllSections}
+            onCollapseAll={collapseAllSections}
+          />
+        </div>
+      )}
       {sections.map((section) => {
         const ids = section.types.flatMap((type) => type.rows.map((perm) => perm.id));
         const checked = ids.reduce((count, id) => count + (selected.has(id) ? 1 : 0), 0);

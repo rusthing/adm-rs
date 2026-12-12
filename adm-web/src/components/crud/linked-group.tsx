@@ -12,6 +12,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { Checkbox, Spinner } from "@/components/ui/primitives";
+import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronRight, CornerDownRight, Folder, FolderOpen, Layers3, ListChecks } from "lucide-react";
 import { buildTree } from "./tree-utils";
@@ -81,6 +82,10 @@ export function LinkedGroupSelector<T extends SelectableItem>({
 
   const tree = useMemo(() => buildTree(groups), [groups]);
   const treeIds = useMemo(() => collectTreeIds(tree), [tree]);
+  // 只有带子分组的节点才有折叠态；两侧共用同一份 collapsed。
+  const parentIds = useMemo(() => [...treeIds.keys()].filter((id) => (treeIds.get(id)?.length ?? 0) > 1), [treeIds]);
+  const allExpanded = parentIds.length === 0 || parentIds.every((id) => !collapsed.has(id));
+  const allCollapsed = parentIds.length > 0 && parentIds.every((id) => collapsed.has(id));
 
   const itemsByGroup = useMemo(() => {
     const map = new Map<string, T[]>();
@@ -271,6 +276,17 @@ export function LinkedGroupSelector<T extends SelectableItem>({
       <aside className="flex w-full flex-col overflow-hidden rounded-xl border border-line bg-surface lg:w-[248px] lg:shrink-0">
         <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2 text-[12.5px] font-semibold text-ink">
           <Layers3 size={13} className="text-muted" /> {leftTitle}
+          {parentIds.length > 0 && (
+            <TreeExpandControls
+              label="分组"
+              size={12}
+              className="ml-auto"
+              allExpanded={allExpanded}
+              allCollapsed={allCollapsed}
+              onExpandAll={() => setCollapsed(new Set())}
+              onCollapseAll={() => setCollapsed(new Set(parentIds))}
+            />
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {loading ? (
