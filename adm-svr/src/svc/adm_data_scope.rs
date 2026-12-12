@@ -6,14 +6,14 @@
 //! |---|---|
 //! | `adm_role_realm_scope` | 能看哪些领域（进而看这些领域里的用户/组织） |
 //! | `adm_role_org_scope`   | 能看哪些组织（含子孙组织） |
-//! | `adm_role_app_scope`   | 能进哪些应用（进而看这些应用下的菜单） |
+//! | `adm_role_app_scope`   | 无菜单应用能进哪些；菜单应用由角色菜单授权推导 |
 //!
 //! ## 白名单语义
 //!
 //! - 领域、组织轴：角色在该轴没有行 ⇒ 不限制；配了行 ⇒ 只看配置范围。
-//! - 应用轴：显式行优先；角色没有行时从该角色已授权菜单所属应用推导，
-//!   不再把“未配置”解释为全部应用。无菜单应用必须显式授权。
-//! - 多个角色分别计算后取并集；当前用户自己始终可见，避免受限管理员把自己过滤掉。
+//! - 应用轴：有菜单的应用由各角色已授权菜单推导；全局没有菜单的应用才读取
+//!   `adm_role_app_scope` 手动白名单。旧的菜单应用范围行不参与计算。
+//! - 多个角色取并集；当前用户自己始终可见，避免受限管理员把自己过滤掉。
 //!
 //! ## 生效路径
 //!
@@ -247,23 +247,35 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
     })
 }
 
-/// 未显式配置应用范围的角色走菜单推导；已配置角色即使勾选的是停用应用，
-/// 也不能因为“过滤后为空”再回落到菜单或全量应用。
-fn roles_without_explicit_scope(role_ids: &[i64], configured: &HashSet<i64>) -> Vec<i64> {
-    role_ids
-        .iter()
-        .copied()
-        .filter(|role_id| !configured.contains(role_id))
-        .collect()
+/// 合并两类来源并排序：菜单应用只认菜单推导，手工范围只认无菜单应用。
+fn collect_visible_app_ids(
+    enabled_app_ids: &HashSet<i64>,
+    apps_with_menus: &HashSet<i64>,
+    manual_app_ids: impl IntoIterator<Item = i64>,
+    inherited_menu_app_ids: impl IntoIterator<Item = i64>,
+) -> Vec<i64> {
+    let mut app_ids: HashSet<i64> = inherited_menu_app_ids
+        .into_iter()
+        .chain(
+            manual_app_ids
+                .into_iter()
+                .filter(|app_id| !apps_with_menus.contains(app_id)),
+        )
+        .filter(|app_id| enabled_app_ids.contains(app_id))
+        .collect();
+    let mut out: Vec<i64> = app_ids.drain().collect();
+    out.sort_unstable();
+    out
 }
 
 /// 计算一组启用角色可见的应用 ID（去重）。
 ///
 /// 应用轴与领域/组织轴不同，**没有“整轴未配置就全量”的兜底**：
-/// - 角色显式配置了 `adm_role_app_scope`：以勾选的应用为准；
-/// - 角色没有配置：从该角色已授权的启用、可见菜单所属应用推导；
-/// - 多角色分别计算后取并集；
-/// - 无角色、无绑定、无菜单都返回空集合，由调用方转成匹配不到任何行的条件。
+/// - 只要应用在 `adm_menu` 中有菜单，就从这些角色已授权的启用、可见菜单推导；
+///   `adm_role_app_scope` 中同一应用的旧手工行不能覆盖菜单授权；
+/// - 全局没有任何菜单的应用（生活、设置、关于等）才读取手工应用范围；
+/// - 多角色取并集；
+/// - 无角色、无绑定、无有效菜单且未手工授权时返回空集合。
 ///
 /// 启用状态在这里统一与 `adm_app.enabled` 取交集，目录和 `/me` 菜单共用本函数。
 pub async fn resolve_visible_app_ids<C: ConnectionTrait>(
@@ -283,34 +295,32 @@ pub async fn resolve_visible_app_ids<C: ConnectionTrait>(
         .map(|app| app.id)
         .collect();
 
+    let menu_app_ids: HashSet<i64> = adm_menu::Entity::find()
+        .all(db)
+        .await
+        .map_err(DaoError::parse_db_err)?
+        .into_iter()
+        .map(|menu| menu.app_id)
+        .collect();
+
     let scopes = adm_role_app_scope::Entity::find()
         .filter(adm_role_app_scope::Column::RoleId.is_in(role_ids.clone()))
         .all(db)
         .await
         .map_err(DaoError::parse_db_err)?;
-    let configured_roles: HashSet<i64> = scopes.iter().map(|row| row.role_id).collect();
-    let inherited_roles = roles_without_explicit_scope(&role_ids, &configured_roles);
-    let mut app_ids: HashSet<i64> = scopes
-        .into_iter()
-        .map(|row| row.app_id)
-        .filter(|app_id| enabled_app_ids.contains(app_id))
-        .collect();
-    if inherited_roles.is_empty() {
-        let mut out: Vec<i64> = app_ids.into_iter().collect();
-        out.sort_unstable();
-        return Ok(out);
-    }
+    let manual_app_ids = scopes.into_iter().map(|row| row.app_id);
 
     let menu_ids: Vec<i64> = adm_role_menu::Entity::find()
-        .filter(adm_role_menu::Column::RoleId.is_in(inherited_roles))
+        .filter(adm_role_menu::Column::RoleId.is_in(role_ids))
         .all(db)
         .await
         .map_err(DaoError::parse_db_err)?
         .into_iter()
         .map(|row| row.menu_id)
         .collect();
+    let mut inherited_menu_app_ids = Vec::new();
     if !menu_ids.is_empty() {
-        let menu_app_ids = adm_menu::Entity::find()
+        inherited_menu_app_ids = adm_menu::Entity::find()
             .filter(adm_menu::Column::Id.is_in(menu_ids))
             .filter(adm_menu::Column::Enabled.eq(true))
             .filter(adm_menu::Column::Visible.eq(true))
@@ -319,13 +329,15 @@ pub async fn resolve_visible_app_ids<C: ConnectionTrait>(
             .map_err(DaoError::parse_db_err)?
             .into_iter()
             .map(|menu| menu.app_id)
-            .filter(|app_id| enabled_app_ids.contains(app_id));
-        app_ids.extend(menu_app_ids);
+            .collect();
     }
-
-    let mut out: Vec<i64> = app_ids.into_iter().collect();
-    out.sort_unstable();
-    Ok(out)
+    // 即使角色的菜单授权为空，也必须合并手工范围，不能提前 return。
+    Ok(collect_visible_app_ids(
+        &enabled_app_ids,
+        &menu_app_ids,
+        manual_app_ids,
+        inherited_menu_app_ids,
+    ))
 }
 
 /// 判断 `code` 是否在以 `prefix` 为根的整棵子树中（含根自身）
@@ -423,12 +435,30 @@ mod tests {
     }
 
     #[test]
-    fn explicit_role_does_not_fall_back_to_menus() {
-        let role_ids = vec![1, 2, 3];
-        let configured = HashSet::from([2]);
-        assert_eq!(roles_without_explicit_scope(&role_ids, &configured), vec![1, 3]);
-        assert!(roles_without_explicit_scope(&[2], &configured).is_empty());
-        assert!(roles_without_explicit_scope(&[], &configured).is_empty());
+    fn menu_apps_follow_menus_and_manual_scope_only_controls_menu_less_apps() {
+        let enabled = HashSet::from([1, 2, 3, 4]);
+        let with_menus = HashSet::from([1, 3]);
+        // 旧的手工行明确只给 1、3，也不能收窄菜单推导出的 3；2、4 无菜单才读取。
+        assert_eq!(
+            collect_visible_app_ids(
+                &enabled,
+                &with_menus,
+                vec![1, 2, 3, 4],
+                vec![3, 3],
+            ),
+            vec![2, 3, 4]
+        );
+        // 菜单授权为空时，菜单应用全部隐藏，但无菜单应用的手工授权仍然有效。
+        assert_eq!(
+            collect_visible_app_ids(&enabled, &with_menus, vec![1, 2], Vec::new()),
+            vec![2]
+        );
+        // 停用应用即使有菜单或手工绑定，也不能进入目录。
+        let enabled = HashSet::from([1, 2]);
+        assert_eq!(
+            collect_visible_app_ids(&enabled, &with_menus, vec![2, 3], vec![1, 3]),
+            vec![1, 2]
+        );
     }
 
     #[tokio::test]

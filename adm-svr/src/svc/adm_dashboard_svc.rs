@@ -385,6 +385,18 @@ impl AdmDashboardSvc {
             .all(db)
             .await
             .map_err(DaoError::parse_db_err)?;
+        // 菜单应用的旧手工行已不参与可见性计算，不能继续在范围摘要里显示为有效限制。
+        let apps_with_menus: std::collections::HashSet<i64> = adm_menu::Entity::find()
+            .all(db)
+            .await
+            .map_err(DaoError::parse_db_err)?
+            .into_iter()
+            .map(|menu| menu.app_id)
+            .collect();
+        let app_rows: Vec<_> = app_rows
+            .into_iter()
+            .filter(|row| !apps_with_menus.contains(&row.app_id))
+            .collect();
 
         let mut result = Vec::with_capacity(realm_rows.len() + org_rows.len() + app_rows.len());
         for row in realm_rows {

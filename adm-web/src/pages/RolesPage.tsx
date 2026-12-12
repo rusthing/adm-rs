@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { roleApi, roleAppScopeApi, roleMenuApi, rolePermApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
@@ -10,9 +10,11 @@ import { Badge, Button, Checkbox, PageHeader, Spinner } from "@/components/ui/pr
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import { RoleGroupsPage } from "@/pages/RoleGroupsPage";
+import { appIdsWithMenus, inheritedVisibleAppIds } from "@/pages/role-app-scope";
 import type { AdmRoleVo, FormValues } from "@/lib/types";
 import {
   useAllAppOptions,
+  useAllMenuOptions,
   useAllRoleGroupOptions,
   useAppOptions,
   useMenuOptions,
@@ -231,7 +233,10 @@ function RoleMenusDrawer({
       toast.success(`已更新「${role.name}」的菜单（新增 ${added.length}，移除 ${removed.length}）`);
       await queryClient.invalidateQueries({ queryKey: ["role-menu"] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["/adm/app", "options"] });
       await refreshAuthz();
+      // 菜单授权本身就是有菜单应用的可见范围，通知桌面重新拉取应用目录。
+      window.dispatchEvent(new CustomEvent("adm:app-directory-changed"));
       onSaved();
       onClose();
     } catch (error) {
@@ -284,10 +289,10 @@ function RoleMenusDrawer({
 }
 
 /**
- * 应用范围抽屉：维护角色的应用白名单（adm_role_app_scope）。
+ * 应用范围抽屉：有菜单应用展示角色菜单推导结果，无菜单应用维护手工白名单。
  *
- * 显式勾选优先；一个都不勾时按角色已授权菜单所属应用推导；多角色取并集。
- * 这里只保存绑定差异；可见结果由 adm 的目录接口与 `/me` 菜单共同决定。
+ * `adm_role_app_scope` 只控制全局没有菜单的应用；菜单应用的旧绑定在保存时清理。
+ * 可见结果由 adm 的目录接口与 `/me` 菜单按同一规则计算，多角色取并集。
  */
 function RoleAppsDrawer({
   role,
@@ -304,33 +309,85 @@ function RoleAppsDrawer({
   const { refreshAuthz } = useAuth();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const initializedRoleRef = useRef<string | null>(null);
 
   const bindingsQuery = useQuery({
     queryKey: ["role-app-scope", "by-role", role?.id],
     queryFn: () => roleAppScopeApi.list({ roleId: role!.id }),
     enabled: open,
+    retry: 0,
   });
   // 用全量应用：停用应用的历史绑定也要能在这里取消，否则保存时会误删。
   const appsQuery = useAllAppOptions(open);
   const apps = appsQuery.data ?? [];
+  const allMenusQuery = useAllMenuOptions(open);
+  const menuBindingsQuery = useQuery({
+    queryKey: ["role-menu", "by-role", role?.id],
+    queryFn: () => roleMenuApi.list({ roleId: role!.id }),
+    enabled: open,
+    retry: 0,
+  });
+  const menuAppIds = useMemo(
+    () => appIdsWithMenus(allMenusQuery.data ?? []),
+    [allMenusQuery.data],
+  );
+  const selectedMenuIds = useMemo(
+    () => new Set((menuBindingsQuery.data ?? []).map((binding) => binding.menuId)),
+    [menuBindingsQuery.data],
+  );
+  const inheritedAppIds = useMemo(
+    () => inheritedVisibleAppIds(allMenusQuery.data ?? [], selectedMenuIds),
+    [allMenusQuery.data, selectedMenuIds],
+  );
 
   useEffect(() => {
+    initializedRoleRef.current = null;
     setSelected(new Set());
   }, [role?.id]);
 
   useEffect(() => {
-    if (!bindingsQuery.data) return;
-    setSelected(new Set(bindingsQuery.data.map((binding) => binding.appId)));
-  }, [bindingsQuery.data]);
+    if (!role || !bindingsQuery.data || !allMenusQuery.data) return;
+    // 只在首次载入该角色时初始化草稿，后台 refetch 不能覆盖用户尚未保存的修改。
+    if (initializedRoleRef.current === role.id) return;
+    initializedRoleRef.current = role.id;
+    // 菜单应用不再属于可编辑白名单；它们的旧绑定在保存时随差异一起清理。
+    setSelected(
+      new Set(
+        bindingsQuery.data
+          .map((binding) => binding.appId)
+          .filter((appId) => !menuAppIds.has(appId)),
+      ),
+    );
+  }, [role, bindingsQuery.data, allMenusQuery.data, menuAppIds]);
+
+  const loadFailed =
+    bindingsQuery.isError ||
+    appsQuery.isError ||
+    allMenusQuery.isError ||
+    menuBindingsQuery.isError;
+
+  const retryLoad = async () => {
+    await Promise.all([
+      bindingsQuery.refetch(),
+      appsQuery.refetch(),
+      allMenusQuery.refetch(),
+      menuBindingsQuery.refetch(),
+    ]);
+  };
 
   const save = async () => {
-    if (!role) return;
+    if (!role || loadFailed) return;
     setSaving(true);
     try {
       const bindings = bindingsQuery.data ?? [];
       const original = new Set(bindings.map((binding) => binding.appId));
-      const added = [...selected].filter((id) => !original.has(id));
-      const removed = bindings.filter((binding) => !selected.has(binding.appId));
+      const added = [...selected]
+        .filter((appId) => !menuAppIds.has(appId))
+        .filter((id) => !original.has(id));
+      // 菜单应用的历史手工行已失效，保存时一并删除；只保留无菜单应用的差异。
+      const removed = bindings.filter(
+        (binding) => menuAppIds.has(binding.appId) || !selected.has(binding.appId),
+      );
       await Promise.all([
         ...added.map((appId) => roleAppScopeApi.add({ roleId: role.id, appId })),
         ...removed.map((binding) => roleAppScopeApi.remove(binding.id)),
@@ -353,110 +410,183 @@ function RoleAppsDrawer({
     }
   };
 
-  const loading = bindingsQuery.isLoading || appsQuery.isLoading;
-  const allSelected = apps.length > 0 && apps.every((app) => selected.has(app.id));
+  const loading =
+    bindingsQuery.isLoading ||
+    appsQuery.isLoading ||
+    allMenusQuery.isLoading ||
+    menuBindingsQuery.isLoading;
+  const automaticApps = apps.filter((app) => menuAppIds.has(app.id));
+  const visibleAutomaticCount = automaticApps.filter(
+    (app) => app.enabled && inheritedAppIds.has(app.id),
+  ).length;
+  const manualApps = apps.filter((app) => !menuAppIds.has(app.id));
+  const allSelected = manualApps.length > 0 && manualApps.every((app) => selected.has(app.id));
   const someSelected = selected.size > 0 && !allSelected;
-  const savedAppIds = new Set((bindingsQuery.data ?? []).map((binding) => binding.appId));
-  const savedCount = savedAppIds.size;
+  const bindings = bindingsQuery.data ?? [];
+  const savedManualAppIds = new Set(
+    bindings
+      .map((binding) => binding.appId)
+      .filter((appId) => !menuAppIds.has(appId)),
+  );
+  const legacyBindingCount = bindings.length - savedManualAppIds.size;
+  const savedCount = savedManualAppIds.size;
   const dirty =
-    selected.size !== savedCount || [...selected].some((appId) => !savedAppIds.has(appId));
-  const resetToInherited = () => setSelected(new Set());
+    selected.size !== savedCount || [...selected].some((appId) => !savedManualAppIds.has(appId));
+  const hasChanges = dirty || legacyBindingCount > 0;
+  const resetManualApps = () =>
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const app of manualApps) next.delete(app.id);
+      return next;
+    });
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
       title={`应用范围 · ${role?.name ?? ""}`}
-      description="设置该角色在桌面中可见的应用；保存后对该角色的所有用户生效。"
+      description="有菜单的应用随菜单授权自动可见；只有无菜单应用需要在这里手动设置。"
       width="w-full max-w-[620px]"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             取消
           </Button>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || loading}>
-            {saving
-              ? "保存中…"
-              : selected.size === 0
-                ? "保存并恢复未设置"
-                : `保存（${selected.size} 个应用）`}
+          <Button
+            variant="primary"
+            onClick={() => void save()}
+            disabled={saving || loading || loadFailed || !hasChanges}
+          >
+            {saving ? "保存中…" : `保存（手动 ${selected.size} 个应用）`}
           </Button>
         </>
       }
     >
       {loading ? (
         <Spinner />
+      ) : loadFailed ? (
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+          <span>应用、菜单或当前授权数据加载失败。为避免误判应用分类，已禁止保存。</span>
+          <Button size="xs" variant="secondary" onClick={() => void retryLoad()} disabled={saving}>
+            重新加载
+          </Button>
+        </div>
       ) : apps.length === 0 ? (
         <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
           还没有应用。请先到「应用管理」创建，再回来配置可见范围。
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div
-            className={cn(
-              "rounded-lg border px-3.5 py-3",
-              selected.size === 0 ? "border-info/30 bg-info-soft/60" : "border-line bg-sunken",
-            )}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+          <section aria-labelledby="automatic-apps-title" className="flex flex-col gap-2">
+            <div className="rounded-lg border border-info/30 bg-info-soft/60 px-3.5 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-medium text-ink" role="status">
-                  当前：{savedCount === 0 ? "未设置（按菜单推导）" : `已设置 ${savedCount} 个应用`}
-                </span>
-                {dirty && (
-                  <Badge tone="warn">
-                    待保存：{selected.size === 0 ? "未设置" : `${selected.size} 个应用`}
-                  </Badge>
-                )}
+                <h3 id="automatic-apps-title" className="text-[13px] font-medium text-ink">
+                  有菜单的应用 · 随菜单自动
+                </h3>
+                <Badge tone="info">{visibleAutomaticCount} 个可见</Badge>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-5 text-ink-soft">
+                在“菜单”中勾选启用且可见的菜单后自动出现，取消相关菜单后自动隐藏；无需也不能在这里单独设置。
+              </p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {automaticApps.map((app) => {
+                const visible = app.enabled && inheritedAppIds.has(app.id);
+                return (
+                  <div
+                    key={app.id}
+                    className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-row-hover"
+                  >
+                    <Checkbox
+                      checked={visible}
+                      disabled
+                      onChange={() => undefined}
+                      label={
+                        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                          {app.name}
+                          <code className="font-mono text-[11px] text-muted">{app.code}</code>
+                          {!app.enabled && <span className="text-[11px] text-muted">已停用</span>}
+                        </span>
+                      }
+                    />
+                    <Badge tone={visible ? "success" : "neutral"}>
+                      {visible ? "菜单已授权" : "暂无有效菜单"}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section aria-labelledby="manual-apps-title" className="flex flex-col gap-2 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 id="manual-apps-title" className="text-[13px] font-medium text-ink">
+                  无菜单的应用 · 手动勾选
+                </h3>
+                <p className="mt-1 text-[12px] leading-5 text-muted">
+                  生活、设置、关于等没有菜单的应用，只能通过这里授权；未勾选则不显示。
+                </p>
               </div>
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={resetToInherited}
+                onClick={resetManualApps}
                 disabled={saving || loading || selected.size === 0}
-                title="清空勾选；点击底部保存后删除显式应用范围"
               >
-                恢复未设置
+                清空手动选择
               </Button>
             </div>
-            <p className="mt-1.5 text-[12px] leading-5 text-ink-soft">
-              {selected.size === 0
-                ? "保存后删除显式应用范围，按已授权且启用、可见菜单所属应用取并集；生活、设置、关于等无菜单应用不会自动出现。"
-                : "只显示勾选的应用，不再按菜单自动补充；未勾选的应用即使已有菜单权限，也不会出现在桌面。"}
-            </p>
-          </div>
-          <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
-            <Checkbox
-              checked={allSelected}
-              indeterminate={someSelected}
-              disabled={saving}
-              onChange={(checked) =>
-                setSelected(checked ? new Set(apps.map((app) => app.id)) : new Set())
-              }
-              label={`全选：全部 ${apps.length} 个应用`}
-            />
-            <span className="text-[11px] text-muted">已选 {selected.size} / {apps.length}</span>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-            {apps.map((app) => (
-              <div
-                key={app.id}
-                className="flex items-center rounded-lg px-2 py-1.5 hover:bg-row-hover"
-              >
-                <Checkbox
-                  checked={selected.has(app.id)}
-                  onChange={(checked) => setManyIn(setSelected, [app.id], checked)}
-                  label={
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      {app.name}
-                      <code className="font-mono text-[11px] text-muted">{app.code}</code>
-                      {!app.enabled && <span className="text-[11px] text-muted">已停用</span>}
-                    </span>
-                  }
-                />
+            <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
+              <Checkbox
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={saving || manualApps.length === 0}
+                onChange={(checked) =>
+                  setSelected(checked ? new Set(manualApps.map((app) => app.id)) : new Set())
+                }
+                label={`全选无菜单应用（${manualApps.length} 个）`}
+              />
+              <span className="text-[11px] text-muted">
+                已选 {selected.size} / {manualApps.length}
+              </span>
+            </div>
+            {manualApps.length === 0 ? (
+              <p className="px-2 py-3 text-[12px] text-muted">当前没有无菜单应用。</p>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                {manualApps.map((app) => (
+                  <div
+                    key={app.id}
+                    className="flex items-center rounded-lg px-2 py-1.5 hover:bg-row-hover"
+                  >
+                    <Checkbox
+                      checked={selected.has(app.id)}
+                      disabled={saving}
+                      onChange={(checked) => setManyIn(setSelected, [app.id], checked)}
+                      label={
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          {app.name}
+                          <code className="font-mono text-[11px] text-muted">{app.code}</code>
+                          {!app.enabled && <span className="text-[11px] text-muted">已停用</span>}
+                        </span>
+                      }
+                    />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+          </section>
+          {legacyBindingCount > 0 && (
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-5 text-warn" role="status">
+              检测到 {legacyBindingCount} 条菜单应用的旧范围记录；保存时会自动清理，此后完全以菜单授权为准。
+            </p>
+          )}
+          {dirty && (
+            <span className="sr-only" role="status">
+              有 {selected.size} 个无菜单应用待保存
+            </span>
+          )}
         </div>
       )}
     </Drawer>

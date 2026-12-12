@@ -313,7 +313,7 @@ export interface AdmRoleMenuVo extends AuditFields {
   roleId: string;
 }
 
-/** 角色 ↔ 应用可见范围绑定（adm_role_app_scope）；未配置时按角色菜单所属应用推导。 */
+/** 角色 ↔ 无菜单应用的手工可见绑定（adm_role_app_scope）；菜单应用由角色菜单授权推导。 */
 export interface AdmRoleAppScopeVo extends AuditFields {
   id: string;
   roleId: string;
