@@ -5,6 +5,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { LockLogsPage } from "@/pages/LockLogsPage";
 import { LoginLogsPage } from "@/pages/LoginLogsPage";
 import { MenusPage } from "@/pages/MenusPage";
+import { OnlineUsersPage } from "@/pages/OnlineUsersPage";
 import { OpLogsPage } from "@/pages/OpLogsPage";
 import { OrgTypesPage } from "@/pages/OrgTypesPage";
 import { OrgsPage } from "@/pages/OrgsPage";
@@ -44,6 +45,7 @@ export const PAGE_COMPONENTS: Record<string, ComponentType> = {
   realms: RealmsPage,
   apps: AppsPage,
   "login-logs": LoginLogsPage,
+  "online-users": OnlineUsersPage,
   "op-logs": OpLogsPage,
   "lock-logs": LockLogsPage,
 };
@@ -66,6 +68,7 @@ export const PAGE_PERMS: Record<string, string> = {
   realms: "GET:/adm/realm",
   apps: "GET:/adm/app",
   "login-logs": "GET:/adm/login-log",
+  "online-users": "GET:/adm/online-user/page",
   "op-logs": "GET:/adm/op-log",
   "lock-logs": "GET:/adm/lock-log",
 };

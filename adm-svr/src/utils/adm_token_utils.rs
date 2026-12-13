@@ -9,6 +9,9 @@
 //!   和区分 token 类型。
 //! * **会话在 Redis**：`adm:sess:active:{jti}` 的 TTL 就是空闲时长，网关每次
 //!   请求 `EXPIRE` 续期。登出 `DEL` 即刻失效；不活跃则 TTL 自己到期。
+//! * **在线集合**：`adm:sess:online` 是有序集合，member = `jti`、score = 空闲到期
+//!   时刻，由网关每请求 `ZADD`（登录时本模块补一次）。adm 的「在线用户」页与
+//!   同时在线数限额都读它；登出 / 顶号 / 强制下线 / 超时结算时 `ZREM`。
 //!
 //! ## 为什么没有 refresh token
 //!
@@ -36,6 +39,7 @@ use crate::utils::adm_option_cache_utils::{
     get_jwt_aud, get_session_init_ttl_ms, get_token_ttl_ms,
 };
 use robotech::cache::distributed::redis::RedisCache;
+use robotech::redis::get_redis_conn;
 use robotech::svc::SvcError;
 use sea_orm::{ColumnTrait, QueryFilter};
 use serde_json::{Map, Value};
@@ -51,6 +55,14 @@ pub const SESSION_KEY_PREFIX: &str = "adm:sess:active:";
 /// 活跃键会在空闲超时后被 Redis 删除， adm 不能在删除后才读取最后活跃时间，
 /// 因此另留一份 TTL 更长的元数据，供超时结算写出准确的 `logout_ms`。
 pub const SESSION_ACTIVITY_PREFIX: &str = "adm:sess:last:";
+
+/// 在线会话集合，gatex 每次续期时写入，键名必须与网关 `SESSION_ONLINE_KEY` 一致。
+///
+/// 有序集合：member = `jti`，score = 该会话的空闲到期时刻（毫秒）。
+/// - 计数与列表直接 `ZCOUNT` / `ZRANGEBYSCORE now..+inf`，O(log N)，不用扫库；
+/// - 过期成员靠 score 天然排除，物理清理见 [`trim_online`]；
+/// - 网关没升级（不写这个键）时读取会得到空集合，调用方按登录日志兜底。
+pub const SESSION_ONLINE_KEY: &str = "adm:sess:online";
 
 /// 网关写入、adm 读取的会话活跃信息。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -159,9 +171,8 @@ impl AdmTokenUtils {
         // 这里只写「登录到首个网关请求」之间的初值：登录路由是 public，不走认证管线，
         // 网关不会为它 EXPIRE；若拿令牌绝对上限（12h）当初值，登录后一直不发请求的
         // 会话就会白活 12 小时，空闲时钟根本没有启动。取 30 分钟，并再压一次令牌上限。
-        let ttl = std::time::Duration::from_secs(
-            (get_session_init_ttl_ms().min(get_token_ttl_ms()) / 1000).max(1),
-        );
+        let init_ttl_ms = get_session_init_ttl_ms().min(get_token_ttl_ms());
+        let ttl = std::time::Duration::from_secs((init_ttl_ms / 1000).max(1));
         let key = session_key(jti);
         if let Err(e) = RedisCache::set(&key, &"1", Some(ttl)).await {
             warn!("建立会话失败 jti={jti}: {e}");
@@ -174,6 +185,128 @@ impl AdmTokenUtils {
         };
         if let Err(e) = Self::save_activity(jti, &activity).await {
             warn!("建立会话活跃元数据失败 jti={jti}: {e}");
+        }
+        // 登录路由不经过网关，网关不会替它写在线集合；这里补一次，否则「刚登录、
+        // 还没发过任何请求」的会话在在线用户页里会缺席。
+        Self::mark_online(jti, now_ms().saturating_add(init_ttl_ms))
+            .await;
+    }
+
+    /// # 把会话登记到在线集合
+    ///
+    /// `expire_ms` 是空闲到期时刻：登录时用「登录时间 + 会话初值」，网关每次续期
+    /// 会覆盖成「本次请求 + 空闲时长」。Redis 故障只告警——在线集合是观测与限额的
+    /// 辅助数据，不能因为它写不进去就把一次成功的登录变成失败。
+    pub async fn mark_online(jti: u64, expire_ms: u64) {
+        let mut conn = match get_redis_conn() {
+            Ok(conn) => conn,
+            Err(error) => {
+                warn!("登记在线会话失败 jti={jti}: Redis 连接不可用: {error}");
+                return;
+            }
+        };
+        let result: redis::RedisResult<i64> = redis::cmd("ZADD")
+            .arg(SESSION_ONLINE_KEY)
+            .arg(expire_ms as i64)
+            .arg(jti.to_string())
+            .query_async(&mut conn)
+            .await;
+        if let Err(error) = result {
+            warn!("登记在线会话失败 jti={jti}: {error}");
+        }
+    }
+
+    /// # 从在线集合里移除会话
+    ///
+    /// 登出、被顶号、强制下线、空闲超时结算都要调；失败只告警——成员会在
+    /// [`trim_online`] 按 score 过期清理，最坏情况只是多留一条已死的记录。
+    pub async fn mark_offline(jti: u64) {
+        let mut conn = match get_redis_conn() {
+            Ok(conn) => conn,
+            Err(error) => {
+                warn!("移除在线会话失败 jti={jti}: Redis 连接不可用: {error}");
+                return;
+            }
+        };
+        let result: redis::RedisResult<i64> = redis::cmd("ZREM")
+            .arg(SESSION_ONLINE_KEY)
+            .arg(jti.to_string())
+            .query_async(&mut conn)
+            .await;
+        if let Err(error) = result {
+            warn!("移除在线会话失败 jti={jti}: {error}");
+        }
+    }
+
+    /// # 当前在线会话数
+    ///
+    /// 按 `score >= now` 统计，即「空闲到期时刻还没到」的会话。
+    /// Redis 不可用返回 `None`，调用方据此跳过限额判定而不是把登录全挡掉。
+    pub async fn online_count(now: u64) -> Option<u64> {
+        let mut conn = get_redis_conn().ok()?;
+        redis::cmd("ZCOUNT")
+            .arg(SESSION_ONLINE_KEY)
+            .arg(now as i64)
+            .arg("+inf")
+            .query_async(&mut conn)
+            .await
+            .ok()
+    }
+
+    /// # 当前在线会话明细
+    ///
+    /// ## 返回值
+    /// * `Some(Vec<(jti, 空闲到期毫秒)>)` - 按到期时刻升序（最可能先掉线的在前）
+    /// * `None` - Redis 不可用，或网关还没写过这个键（旧网关部署）
+    pub async fn online_members(now: u64, limit: usize) -> Option<Vec<(u64, u64)>> {
+        let mut conn = get_redis_conn().ok()?;
+        let exists: i64 = redis::cmd("EXISTS")
+            .arg(SESSION_ONLINE_KEY)
+            .query_async(&mut conn)
+            .await
+            .ok()?;
+        if exists == 0 {
+            // 键不存在 = 网关没升级到写在线集合的版本，交给调用方按登录日志兜底
+            return None;
+        }
+        let raw: Vec<String> = redis::cmd("ZRANGEBYSCORE")
+            .arg(SESSION_ONLINE_KEY)
+            .arg(now as i64)
+            .arg("+inf")
+            .arg("WITHSCORES")
+            .arg("LIMIT")
+            .arg(0)
+            .arg(limit as i64)
+            .query_async(&mut conn)
+            .await
+            .ok()?;
+        let mut members = Vec::with_capacity(raw.len() / 2);
+        for pair in raw.chunks(2) {
+            let [member, score] = pair else { continue };
+            let (Ok(jti), Ok(score)) = (member.parse::<u64>(), score.parse::<u64>()) else {
+                continue;
+            };
+            members.push((jti, score));
+        }
+        Some(members)
+    }
+
+    /// # 清理已过期的在线成员
+    ///
+    /// 网关每请求只做 `ZADD`，不删成员；过期成员靠 score 过滤，物理清理放在
+    /// adm 的结算任务里按轮执行，避免给每个请求再挂一条 `ZREMRANGEBYSCORE`。
+    pub async fn trim_online(now: u64) {
+        let Ok(mut conn) = get_redis_conn() else {
+            return;
+        };
+        let result: redis::RedisResult<i64> = redis::cmd("ZREMRANGEBYSCORE")
+            .arg(SESSION_ONLINE_KEY)
+            .arg("-inf")
+            .arg(format!("({now}"))
+            .query_async(&mut conn)
+            .await;
+        if let Err(error) = result {
+            warn!("清理在线会话集合失败: {error}");
         }
     }
 
@@ -217,6 +350,7 @@ impl AdmTokenUtils {
             .map(|_| ())
             .map_err(|e| SvcError::Runtime(anyhow::anyhow!("撤销会话失败: {e}")))?;
         Self::clear_activity(jti).await;
+        Self::mark_offline(jti).await;
         Ok(())
     }
 

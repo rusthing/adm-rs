@@ -31,11 +31,12 @@
 
 use crate::cst::{
     ADM_CODE_ACCOUNT_AMBIGUOUS, ADM_CODE_ACCOUNT_DISABLED, ADM_CODE_ACCOUNT_EXPIRED,
-    ADM_CODE_ACCOUNT_LOCKED, ADM_CODE_LOGIN_FAILED,
+    ADM_CODE_ACCOUNT_LOCKED, ADM_CODE_LOGIN_FAILED, ADM_CODE_ONLINE_LIMIT_REACHED,
     ADM_CODE_VERIFY_PASSWORD_FAILED, ADM_CODE_VERIFY_PASSWORD_RATE_LIMITED,
     ADM_CODE_VERIFY_PASSWORD_USER_UNAVAILABLE,
 };
 use crate::dao::{AdmLockLogDao, AdmLoginLogDao, AdmOpLogDao, AdmUserDao};
+use crate::svc::AdmOnlineSvc;
 use crate::dto::{
     AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto, AdmVerifyPasswordDto,
 };
@@ -45,6 +46,7 @@ use crate::mo::{
 };
 use crate::utils::{
     AdmPasswordUtils, AdmTokenUtils, get_login_fail_limit, get_login_lock_ms,
+    get_max_online_per_user, get_max_online_total,
     get_verify_password_fail_limit, get_verify_password_window_ms,
 };
 use crate::vo::{
@@ -974,6 +976,15 @@ impl AdmAuthSvc {
             .all(db)
             .await
             .map_err(robotech::dao::DaoError::parse_db_err)?;
+
+        // 6.1 全局同时在线数上限。必须**在顶号写入之前**判：
+        //     业务拒绝时调用方仍然会提交事务，如果先写了旧会话的 logout_ms，
+        //     用户就会「被登出、又登不进来」。这里只读，拒绝时事务里没有任何写入。
+        //     本次登录会让同设备的旧会话让位，所以它们不算占用新名额。
+        if let Some(denied) = Self::check_global_online_limit(previous.len()).await {
+            return Ok(denied);
+        }
+
         for old in previous {
             replaced_session_ids.push(old.id as u64);
             let mut old_active: adm_login_log::ActiveModel = old.into();
@@ -983,6 +994,10 @@ impl AdmAuthSvc {
             old_active.update_ms = ActiveValue::NotSet;
             AdmLoginLogDao::update(old_active, db).await?;
         }
+
+        // 6.2 单账号同时在线数上限：超限顶掉该账号最早的会话，不拒绝登录。
+        //     放在同设备顶号之后，避免把「换设备重登」误判成超限。
+        Self::trim_user_sessions(&user, replaced_session_ids, now, db).await?;
 
         // 清零失败计数、记录本次登录
         let mut active: adm_user::ActiveModel = user.clone().into();
@@ -1027,6 +1042,100 @@ impl AdmAuthSvc {
             login_log_id: login_log.id as u64,
             device_id,
         })))
+    }
+
+    /// # 全局同时在线数上限判定
+    ///
+    /// 达到上限就拒绝本次登录。踢人换自己进来会让在线人数随登录风暴来回抖动，
+    /// 容量问题应当扩容或调大上限来解决。
+    ///
+    /// ## 参数
+    /// * `releasing` - 本次登录会顶掉的同设备旧会话数；它们提交后就会释放名额，
+    ///   不能算进占用
+    ///
+    /// ## 返回值
+    /// * `None` - 未超限（或没配上限、Redis 不可用）
+    /// * `Some(Ro)` - 拒绝响应，调用方直接返回
+    async fn check_global_online_limit(releasing: usize) -> Option<Ro<AdmLoginVo>> {
+        let total_limit = get_max_online_total();
+        if total_limit == 0 {
+            return None;
+        }
+        // Redis 不可用时宁可让限额失效：把一次缓存抖动放大成「全站登不进来」，
+        // 比短暂少拦几次登录糟糕得多。
+        let total = AdmOnlineSvc::online_total().await?;
+        let total = total.saturating_sub(releasing as u64);
+        if total < total_limit {
+            return None;
+        }
+        warn!("[adm] 拒绝登录：同时在线会话数 {total} 已达上限 {total_limit}");
+        Some(
+            Ro::warn(format!(
+                "当前同时在线人数已达上限（{total_limit}），请稍后再试"
+            ))
+            .code(Some(ADM_CODE_ONLINE_LIMIT_REACHED.to_string())),
+        )
+    }
+
+    /// # 单账号同时在线数上限：顶掉最早的会话
+    ///
+    /// 达到上限时把该账号**最早**的会话写结束（原因 `replaced`），不拒绝登录。
+    /// 多设备用户不会被锁在门外，也挡住了单账号无限制挂机。
+    ///
+    /// ## 参数
+    /// * `user` - 通过口令校验的账号
+    /// * `replaced` - 本次登录已经顶掉的会话；这里继续追加，事务提交后统一吊销 Redis
+    /// * `now` - 登录时间戳（毫秒）
+    /// * `db` - 登录事务连接
+    async fn trim_user_sessions<C>(
+        user: &adm_user::Model,
+        replaced: &mut Vec<u64>,
+        now: u64,
+        db: &C,
+    ) -> Result<(), SvcError>
+    where
+        C: ConnectionTrait,
+    {
+        let per_user_limit = get_max_online_per_user();
+        if per_user_limit == 0 {
+            return Ok(());
+        }
+        let alive = AdmOnlineSvc::user_alive_sessions(user.id as u64, replaced).await?;
+        // 本次登录会再占一个名额，所以存活会话数达到上限就要先腾位置
+        if (alive.len() as u64) < per_user_limit {
+            return Ok(());
+        }
+        let need = (alive.len() as u64 + 1 - per_user_limit) as usize;
+        for (jti, _) in alive.into_iter().take(need) {
+            // 条件更新而不是先查后改：并发登录时只有一方能写成功，
+            // 另一方看到 rows_affected = 0 就不会重复吊销同一个会话。
+            let updated = adm_login_log::Entity::update_many()
+                .col_expr(
+                    adm_login_log::Column::LogoutMs,
+                    sea_orm::sea_query::Expr::value(now as i64),
+                )
+                .col_expr(
+                    adm_login_log::Column::LogoutReason,
+                    sea_orm::sea_query::Expr::value("replaced"),
+                )
+                .col_expr(
+                    adm_login_log::Column::UpdaterId,
+                    sea_orm::sea_query::Expr::value(SYSTEM_OPERATOR_ID),
+                )
+                .col_expr(
+                    adm_login_log::Column::UpdateMs,
+                    sea_orm::sea_query::Expr::value(now as i64),
+                )
+                .filter(adm_login_log::Column::Id.eq(jti as i64))
+                .filter(adm_login_log::Column::LogoutMs.is_null())
+                .exec(db)
+                .await
+                .map_err(robotech::dao::DaoError::parse_db_err)?;
+            if updated.rows_affected > 0 {
+                replaced.push(jti);
+            }
+        }
+        Ok(())
     }
 
     /// 把登录业务码映射为失败日志原因；未知业务拒绝统一为 `rejected`，

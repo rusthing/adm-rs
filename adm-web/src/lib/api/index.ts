@@ -16,6 +16,9 @@ import type {
   AdmMenuRefImportVo,
   AdmMenuRefResyncVo,
   AdmMenuVo,
+  AdmOnlineLimitVo,
+  AdmOnlineUserPageVo,
+  PageQuery,
   AdmOpTypeVo,
   AdmOrgTypeVo,
   AdmOrgUserVo,
@@ -96,6 +99,30 @@ export const loginLogApi = {
 
 export const loginFailLogApi = {
   ...crudApi<AdmLoginFailLogVo>("/adm/login-fail-log"),
+};
+
+/**
+ * 在线用户：列表与汇总一次返回，强制下线与上限设置是独立写接口。
+ *
+ * 不套 `crudApi`：在线会话不是一张可增删改的表，分页参数与响应结构都不一样。
+ */
+export const onlineUserApi = {
+  /** 在线会话分页 + 汇总；`page`/`size` 走查询串，其它筛选同名字段 */
+  page: (query?: PageQuery) =>
+    request<AdmOnlineUserPageVo>(`/adm/online-user/page${toQueryString(query)}`),
+  /** 读取同时在线数上限 */
+  limit: () => request<AdmOnlineLimitVo>("/adm/online-user/limit"),
+  /** 修改上限；`0` 表示不限制。后端 DTO 是 u64，必须传数字而不是字符串 */
+  saveLimit: (body: { maxOnlineTotal: number; maxOnlinePerUser: number }) =>
+    request<AdmOnlineLimitVo>("/adm/online-user/limit", { method: "PUT", body }),
+  /** 强制单条会话下线；`false` 表示会话已结束 */
+  kick: (id: string) =>
+    request<boolean>(`/adm/online-user/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** 强制某账号全部下线，返回本次结束的会话条数（U64 走 JSON 字符串） */
+  kickUser: (userId: string) =>
+    request<string>(`/adm/online-user/user/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    }),
 };
 
 export const opLogApi = crudApi<AdmOpLogVo>("/adm/op-log");

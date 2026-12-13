@@ -10,6 +10,7 @@ pub mod adm_menu_perm_ctrl;
 pub mod adm_menu_ref_ctrl;
 pub mod adm_op_log_ctrl;
 pub mod adm_op_type_ctrl;
+pub mod adm_online_user_ctrl;
 pub mod adm_option_ctrl;
 pub mod adm_org_ctrl;
 pub mod adm_org_type_ctrl;

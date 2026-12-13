@@ -11,6 +11,7 @@ mod adm_menu_ref_router;
 mod adm_menu_router;
 mod adm_op_log_router;
 mod adm_op_type_router;
+mod adm_online_user_router;
 mod adm_option_router;
 mod adm_org_router;
 mod adm_org_type_router;

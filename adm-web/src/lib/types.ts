@@ -1,4 +1,5 @@
 import type { AdmMenuContract, Authz as SharedAuthz } from "@/lib/adm-contract";
+import type { PageRx } from "@/lib/api-types";
 
 export type {
   RoResult,
@@ -320,6 +321,54 @@ export interface AdmLoginFailLogVo extends AuditFields {
   failDetail?: string;
   loginIp: string;
   loginMs: string;
+}
+
+/** 一条在线会话（`GET /adm/online-user/page`）。 */
+export interface AdmOnlineUserVo {
+  /** 会话 ID（= 登录日志 ID，令牌里的 jti） */
+  id: string;
+  userId?: string;
+  userName?: string;
+  nickName?: string;
+  loginIp: string;
+  /** web / ios / android / pc / other */
+  clientType?: string;
+  deviceId?: string;
+  loginMs: string;
+  /** 最后一次通过网关鉴权的请求时间 */
+  lastActiveMs: string;
+  /** 空闲到期时刻；到点后网关就不再认这条会话 */
+  expireMs: string;
+  /** 该会话的空闲时长 */
+  idleMs: string;
+}
+
+export interface AdmOnlineClientCountVo {
+  clientType?: string;
+  count: string;
+}
+
+/** 在线汇总；`gatewayTracking = false` 表示网关没写在线集合，按登录日志兜底。 */
+export interface AdmOnlineStatsVo {
+  onlineTotal: string;
+  onlineUsers: string;
+  clientCounts: AdmOnlineClientCountVo[];
+  /** 0 = 不限制 */
+  maxOnlineTotal: string;
+  /** 0 = 不限制 */
+  maxOnlinePerUser: string;
+  gatewayTracking: boolean;
+}
+
+export interface AdmOnlineUserPageVo {
+  page: PageRx<AdmOnlineUserVo>;
+  stats: AdmOnlineStatsVo;
+}
+
+/** 同时在线数上限；0 = 不限制 */
+export interface AdmOnlineLimitVo {
+  maxOnlineTotal: string;
+  maxOnlinePerUser: string;
 }
 
 /** 登录日志页专用最小目录；不含手机号、邮箱、证件号等账号资料。 */

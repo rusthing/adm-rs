@@ -42,6 +42,10 @@ pub const OPTION_JWT_AUD: &str = "jwt_aud";
 pub const OPTION_TOKEN_TTL_MS: &str = "token_ttl_ms";
 /// 登录后会话键初值（毫秒）在 `adm_option` 里的 code
 pub const OPTION_SESSION_INIT_TTL_MS: &str = "session_init_ttl_ms";
+/// 全局同时在线会话上限（条）在 `adm_option` 里的 code
+pub const OPTION_MAX_ONLINE_TOTAL: &str = "max_online_total";
+/// 单账号同时在线会话上限（条）在 `adm_option` 里的 code
+pub const OPTION_MAX_ONLINE_PER_USER: &str = "max_online_per_user";
 
 /// 登录失败锁定阈值默认值：5 次
 pub const DEFAULT_LOGIN_FAIL_LIMIT: i16 = 5;
@@ -65,6 +69,16 @@ const SESSION_INIT_ALERT_MS: u64 = 60 * 60 * 1000;
 /// 这个值只决定「登录成功」到「第一个经过网关验签的请求」之间的宽限：那段窗口里
 /// 没有任何续期者，用 12h 会让「登录后就走开」的会话白活 12 小时。
 const DEFAULT_SESSION_INIT_TTL_MS: u64 = 30 * 60 * 1000;
+/// 全局同时在线会话上限默认值：0 = 不限制
+///
+/// 默认不限制是刻意的：全局容量取决于网关与后端能扛多少并发，代码里猜一个数字
+/// 只会在某个业务高峰把整站登录挡死。真正启用要在「在线用户」页按部署容量设置。
+const DEFAULT_MAX_ONLINE_TOTAL: u64 = 0;
+/// 单账号同时在线会话上限默认值：3 条
+///
+/// 超限不拒绝登录，只顶掉该账号最早的那条会话——多设备用户不会被锁在门外，
+/// 也挡住了「一个账号在无数台机器上挂着」这种最常见的会话膨胀。
+const DEFAULT_MAX_ONLINE_PER_USER: u64 = 3;
 
 /// 选项快照：`code -> value`
 static ADM_OPTION_CACHE: ArcSwapOption<HashMap<String, String>> = ArcSwapOption::const_empty();
@@ -305,6 +319,40 @@ pub fn get_session_init_ttl_ms() -> u64 {
     value as u64
 }
 
+/// # 全局同时在线会话上限
+///
+/// 取 `adm_option.max_online_total`，没配置用 [`DEFAULT_MAX_ONLINE_TOTAL`]。
+/// **0 表示不限制**：这里不像登录失败阈值那样把 0 当非法值，因为「不限制」
+/// 正是默认部署形态；负数按不限制处理。
+pub fn get_max_online_total() -> u64 {
+    let value = get_option_i64(OPTION_MAX_ONLINE_TOTAL, DEFAULT_MAX_ONLINE_TOTAL as i64);
+    if value < 0 {
+        warn!(
+            "adm_option[{OPTION_MAX_ONLINE_TOTAL}]={value} is invalid, fallback to {DEFAULT_MAX_ONLINE_TOTAL}"
+        );
+        return DEFAULT_MAX_ONLINE_TOTAL;
+    }
+    value as u64
+}
+
+/// # 单账号同时在线会话上限
+///
+/// 取 `adm_option.max_online_per_user`，没配置用
+/// [`DEFAULT_MAX_ONLINE_PER_USER`]。**0 表示不限制**。
+pub fn get_max_online_per_user() -> u64 {
+    let value = get_option_i64(
+        OPTION_MAX_ONLINE_PER_USER,
+        DEFAULT_MAX_ONLINE_PER_USER as i64,
+    );
+    if value < 0 {
+        warn!(
+            "adm_option[{OPTION_MAX_ONLINE_PER_USER}]={value} is invalid, fallback to {DEFAULT_MAX_ONLINE_PER_USER}"
+        );
+        return DEFAULT_MAX_ONLINE_PER_USER;
+    }
+    value as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,5 +435,19 @@ mod tests {
         assert_eq!(get_token_ttl_ms(), DEFAULT_TOKEN_TTL_MS);
         assert_eq!(get_session_init_ttl_ms(), DEFAULT_SESSION_INIT_TTL_MS);
         assert_eq!(get_jwt_aud(), "otherAud");
+
+        // 在线数上限：0 是合法值（不限制），负数才回退默认
+        let mut online = HashMap::new();
+        online.insert(OPTION_MAX_ONLINE_TOTAL.to_string(), "500".to_string());
+        online.insert(OPTION_MAX_ONLINE_PER_USER.to_string(), "2".to_string());
+        ADM_OPTION_CACHE.store(Some(Arc::new(online.clone())));
+        assert_eq!(get_max_online_total(), 500);
+        assert_eq!(get_max_online_per_user(), 2);
+
+        online.insert(OPTION_MAX_ONLINE_TOTAL.to_string(), "0".to_string());
+        online.insert(OPTION_MAX_ONLINE_PER_USER.to_string(), "-1".to_string());
+        ADM_OPTION_CACHE.store(Some(Arc::new(online)));
+        assert_eq!(get_max_online_total(), 0);
+        assert_eq!(get_max_online_per_user(), DEFAULT_MAX_ONLINE_PER_USER);
     }
 }

@@ -98,12 +98,16 @@ impl AdmLoginSessionSvc {
                 if updated.rows_affected > 0 {
                     settled += 1;
                     AdmTokenUtils::clear_activity(jti).await;
+                    AdmTokenUtils::mark_offline(jti).await;
                 }
             }
             if batch_len < BATCH_SIZE {
                 break;
             }
         }
+        // 顺带清理在线集合里 score 已过期的成员：网关每请求只 ZADD，不删成员，
+        // 物理清理统一放这里（30 秒一轮），不增加请求链路的 Redis 往返。
+        AdmTokenUtils::trim_online(now).await;
         Ok(settled)
     }
 

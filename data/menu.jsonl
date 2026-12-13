@@ -10,6 +10,7 @@
 {"a":"adm","t":"004001","c":"login-logs","n":"登录日志","p":"/login-logs","cp":"login-logs","lt":1,"ic":"log-in","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"004002","c":"op-logs","n":"操作日志","p":"/op-logs","cp":"op-logs","lt":1,"ic":"scroll-text","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"004003","c":"lock-logs","n":"锁定日志","p":"/lock-logs","cp":"lock-logs","lt":1,"ic":"lock","v":true,"k":false,"en":true,"rm":"账号锁定 / 解锁记录只读"}
+{"a":"adm","t":"004004","c":"online-users","n":"在线用户","p":"/online-users","cp":"online-users","lt":1,"ic":"activity","v":true,"k":false,"en":true,"rm":"实时在线会话、强制下线与同时在线数上限"}
 {"a":"adm","t":"005","c":"settings","n":"系统配置","p":"/settings","cp":null,"lt":1,"ic":"settings","v":true,"k":false,"en":true,"rm":"领域 / 应用 / 权限与菜单 / 首页配置入口"}
 {"a":"adm","t":"005001","c":"realms","n":"领域管理","p":"/realms","cp":"realms","lt":1,"ic":"globe","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"005002","c":"apps","n":"应用管理","p":"/apps","cp":"apps","lt":1,"ic":"app-window","v":true,"k":false,"en":true,"rm":null}

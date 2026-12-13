@@ -52,6 +52,13 @@ pub const ADM_CODE_VERIFY_PASSWORD_USER_UNAVAILABLE: &str = "ADM00009";
 /// 但你不能做这件事」。前端据此跳登录页还是提示联系管理员。
 pub const ADM_CODE_FORBIDDEN: &str = "ADM00011";
 
+/// 全局同时在线会话数已达上限，拒绝本次登录
+///
+/// 与 [`ADM_CODE_ACCOUNT_LOCKED`] 分开：账号本身没问题，是**整站容量**满了。
+/// 前端应提示「稍后再试」而不是「联系管理员解锁」，运维看到这个码才该去扩容或
+/// 调 `adm_option.max_online_total`。
+pub const ADM_CODE_ONLINE_LIMIT_REACHED: &str = "ADM00012";
+
 /// 高危操作审核口令二次确认：当前用户尚未设置审核口令
 ///
 /// **保留但不再返回**：审核口令为空时服务端会回退校验登录口令，不再把
