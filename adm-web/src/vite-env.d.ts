@@ -5,6 +5,10 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE?: string;
   /** 本壳的应用编码（与 adm_app.code 对齐），跨壳引用判定用 */
   readonly VITE_APP_CODE?: string;
+  /** Tailwind 作用域类；完整 kit 端在 app.config.ts 中显式配置 */
+  readonly VITE_SCOPE_CLASS?: string;
+  /** 头像等 oss-rs 独立文件通道前缀，默认 /oss-rs-svr */
+  readonly VITE_OSS_RS_BASE?: string;
   /** 认证模式：`required`（缺省）或 `disabled`（仅开发环境免登录） */
   readonly VITE_AUTH_MODE?: "required" | "disabled";
   /** 认证接口前缀（登录 / me / 登出），与 VITE_API_BASE 保持一致 */

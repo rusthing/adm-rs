@@ -11,7 +11,7 @@
  * 因此带运算符的筛选统一由 `search/page` 承载（见 lib/api 的 `searchPage`）。
  */
 
-import type { PageQuery } from "@/lib/types";
+import type { PageQuery } from "@/lib/api-types";
 
 /** 筛选控件类型。 */
 export type CrudFilterType = "keyword" | "select" | "boolean" | "date-range" | "entity";

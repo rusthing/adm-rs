@@ -1,49 +1,15 @@
-/** 与 adm-api 的序列化形态一一对应；所有 u64（ID / 毫秒）在 JSON 里都是字符串。 */
+import type { AdmMenuContract, Authz as SharedAuthz } from "@/lib/adm-contract";
 
-export type RoResult = 1 | -1 | -2 | -3;
-
-export interface Ro<T = unknown> {
-  result: RoResult;
-  msg: string;
-  timestamp: string;
-  extra?: T;
-  detail?: string;
-  code?: string;
-}
-
-export interface PageRx<T> {
-  pageNum: string;
-  total: string;
-  list: T[];
-}
-
-/** 树形删除预检中的一个子节点 */
-export interface TreeDeletePreviewItem {
-  /** 服务端按字符串返回，避免大整数精度丢失 */
-  id: string;
-  name: string;
-}
-
-/**
- * 树形删除预检：服务端返回将级联删除的子孙数量与名单，
- * 以及是否因外部引用被阻塞；前端不自行估算。
- */
-export interface TreeDeletePreview {
-  count: number;
-  items: TreeDeletePreviewItem[];
-  blocked: boolean;
-  blockReason?: string;
-}
-
-export type QueryValue = string | number | boolean | null | undefined;
-
-export interface PageQuery {
-  _page?: number;
-  _size?: number;
-  _keyword?: string;
-  _orderBy?: string;
-  [key: string]: QueryValue;
-}
+export type {
+  RoResult,
+  Ro,
+  PageRx,
+  TreeDeletePreviewItem,
+  TreeDeletePreview,
+  QueryValue,
+  PageQuery,
+  FormValues,
+} from "@/lib/api-types";
 
 export interface AdmLoginVo {
   token: string;
@@ -134,28 +100,10 @@ export interface AdmPermGroupVo extends AuditFields {
   enabled: boolean;
 }
 
-export interface AdmMenuVo extends AuditFields {
-  id: string;
-  appId: string;
-  treeCode: string;
-  code: string;
-  name: string;
-  path: string;
-  component?: string;
-  linkType: number;
-  icon?: string;
-  keepAlive: boolean;
-  visible: boolean;
-  remark?: string;
-  enabled: boolean;
-  /** 引用来源菜单 ID：非空表示这一行是聚合应用摘来的引用行 */
-  refMenuId?: string;
-  /** 引用来源应用 ID / 编码 / 入口前缀 / 菜单编码；非引用行为空 */
-  refAppId?: string;
-  refAppCode?: string;
-  refAppHomeUrl?: string;
+export type AdmMenuVo = AdmMenuContract & Partial<AuditFields> & {
+  /** 引用来源菜单编码；仅 adm 管理页使用。 */
   refMenuCode?: string;
-}
+};
 
 /**
  * 一次批量装配的结果：`imported / skipped` 是 u64，服务端按字符串下发以免精度丢失。
@@ -583,18 +531,9 @@ export interface AdmDashboardSaveInput {
  * 后端已按 role-user / role-menu / role-perm 过滤：`menus` 只含当前用户
  * 可见的菜单，`permUrns` 只含已授权且启用的权限。
  */
-export interface Authz {
-  userId: string;
+export type Authz = Omit<SharedAuthz<AdmDashboardVo>, "roles" | "perms" | "menus" | "scopes"> & {
   roles: AdmRoleVo[];
   perms: AdmPermVo[];
   menus: AdmMenuVo[];
-  /** 权限 URN，形如 `GET:/adm/user` */
-  permUrns: string[];
-  /** 角色可见范围；仅用于展示，过滤由后端 DAO 层统一执行 */
   scopes: AdmRoleScopeVo[];
-  /** 当前生效的首页配置 */
-  dashboard?: AdmDashboardVo;
-  loadedAt: string;
-}
-
-export type FormValues = Record<string, string | boolean | number | undefined>;
+};

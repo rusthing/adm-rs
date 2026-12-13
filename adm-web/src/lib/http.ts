@@ -1,5 +1,5 @@
 import { authHeaders, handleUnauthorized } from "@/lib/auth-core";
-import type { PageQuery, Ro } from "@/lib/types";
+import type { PageQuery, Ro } from "@/lib/api-types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 
@@ -22,10 +22,14 @@ export class ApiError extends Error {
   }
 }
 
-interface RequestOptions extends Omit<RequestInit, "body"> {
+export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
+  /** 跳过空值的 query 序列化；也可直接把查询串拼在 path 上。 */
+  query?: PageQuery;
   /** 默认带 X-User-Id；鉴权以 Authorization 为准，服务端中间件会用令牌里的用户覆盖该头 */
   userHeader?: boolean;
+  /** 覆盖业务 API 基址；adm 账户接口使用独立的 AUTH_BASE。 */
+  baseUrl?: string;
 }
 
 /** 把查询对象拼成 query string，跳过空值。 */
@@ -47,7 +51,9 @@ export function toQueryString(query?: PageQuery): string {
  * - 成功时返回 `extra`（列表/对象/登录结果都在这里）
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T | undefined> {
-  const { body, userHeader = true, headers: inputHeaders, ...rest } = options;
+  const { body, query, userHeader = true, baseUrl = API_BASE, headers: inputHeaders, ...rest } = options;
+  const requestBase = baseUrl.replace(/\/+$/, "");
+  const requestUrl = `${requestBase}${path}${toQueryString(query)}`;
   const headers = new Headers(inputHeaders);
 
   if (body !== undefined && !headers.has("Content-Type")) {
@@ -62,7 +68,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(requestUrl, {
       ...rest,
       // 认证走 adm 下发的 HttpOnly Cookie，浏览器只在带凭据时才会自动附带
       credentials: "include",
@@ -71,11 +77,18 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     });
   } catch (error) {
     throw new ApiError(
-      API_BASE
-        ? `无法连接接口（${API_BASE}${path}）：${error instanceof Error ? error.message : "网络错误"}`
+      requestBase
+        ? `无法连接接口（${requestUrl}）：${error instanceof Error ? error.message : "网络错误"}`
         : `无法连接接口（${path}）：${error instanceof Error ? error.message : "网络错误"}`,
       { status: 0 },
     );
+  }
+
+  // 先处理 401 再解析响应体：网关/登录页可能返回空体或 HTML，不能让 JSON 解析
+  // 错误抢先阻断会话清理。
+  if (response.status === 401) {
+    // 令牌无效/过期/已登出：即使构建成 disabled 也要清掉本地会话并回登录页。
+    handleUnauthorized();
   }
 
   const text = await response.text();
@@ -98,10 +111,6 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         : response.status === 403
           ? "当前账号没有执行该操作的权限"
           : `请求失败（HTTP ${response.status}）`;
-    if (response.status === 401) {
-      // 令牌无效/过期/已登出：即使构建成 disabled 也要清掉本地会话并回登录页。
-      handleUnauthorized();
-    }
     throw new ApiError(payload?.msg || statusHint, {
       status: response.status,
       result: payload?.result,

@@ -35,9 +35,9 @@ use adm_svr::config::{AppConfig, setup_app_config};
 #[derive(Parser, Debug)]
 #[command(about = "读 data/ → 校验 → dry-run → 幂等写库并刷新权限快照")]
 struct Args {
-    /// adm-svr 配置文件（含 [db] / [redis] / [auth]）
-    #[arg(long)]
-    config: String,
+    /// adm-svr 配置文件（含 [db] / [redis] / [auth]）；--check-only 时可省略
+    #[arg(long, required_unless_present = "check_only")]
+    config: Option<String>,
     /// 数据目录；可重复，每个目录一份 meta.jsonl
     #[arg(long = "data-dir", required = true)]
     data_dirs: Vec<String>,
@@ -56,6 +56,9 @@ struct Args {
     /// 额外代码路由清单：`svc:path`，path 可以是 yaml 声明文件或 `METHOD /path` 文本
     #[arg(long = "code-routes")]
     code_routes: Vec<String>,
+    /// 只做数据与代码路由静态校验，不读取配置、不连接数据库/Redis
+    #[arg(long)]
+    check_only: bool,
     /// 以 JSON 输出差异
     #[arg(long)]
     json: bool,
@@ -2605,6 +2608,9 @@ async fn main() -> Result<()> {
     if args.apply && !args.yes {
         bail!("--apply 必须同时给出 --yes，避免误写线上库");
     }
+    if args.check_only && args.apply {
+        bail!("--check-only 不能与 --apply 同时使用");
+    }
 
     let datasets = load_dirs(&args.data_dirs)?;
     let mut diff = Diff::default();
@@ -2616,14 +2622,28 @@ async fn main() -> Result<()> {
     let code = code_routes(&datasets, &args.code_routes)?;
     diff_code_routes(&datasets, &code, &mut diff);
 
+    if args.check_only {
+        print_diff(&diff, args.json)?;
+        if diff.is_blocked() {
+            bail!("静态校验发现冲突或代码有但数据未声明");
+        }
+        println!(
+            "静态校验通过：{} 个应用数据目录，{} 条路由声明",
+            datasets.len(),
+            datasets.iter().map(|dataset| dataset.routes.len()).sum::<usize>()
+        );
+        return Ok(());
+    }
+
     // 初始化配置 / ID / 数据库 / Redis
+    let config_path = args.config.as_deref().expect("非 check-only 模式必须提供 --config");
     let settings = config::Config::builder()
-        .add_source(File::from(PathBuf::from(&args.config)))
+        .add_source(File::from(PathBuf::from(config_path)))
         .build()
-        .with_context(|| format!("加载配置 {} 失败", args.config))?;
+        .with_context(|| format!("加载配置 {config_path} 失败"))?;
     let mut app_config: AppConfig = settings
         .try_deserialize()
-        .with_context(|| format!("配置 {} 反序列化失败", args.config))?;
+        .with_context(|| format!("配置 {config_path} 反序列化失败"))?;
     // 写入脚本固定用 0 号 node，避免触发注册中心自动分配
     app_config.id_worker.node = Some(0);
     setup_app_config(app_config.clone(), &None);

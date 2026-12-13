@@ -6,7 +6,7 @@
  * 渲染放在 `./scope-panel.tsx`，逻辑可以直接单测。
  */
 
-import type { PageQuery } from "@/lib/types";
+import type { PageQuery } from "@/lib/api-types";
 
 export interface CrudScopeOption {
   value: string;

@@ -44,10 +44,18 @@ export const DEV_USER_ID = "0";
  */
 const CREDENTIALS: RequestCredentials = "include";
 
-/** 认证接口前缀；由各端 `.env.*` 的 `VITE_AUTH_BASE` 指定 */
-export const AUTH_BASE = String(import.meta.env.VITE_AUTH_BASE ?? "")
+/**
+ * adm 网关服务前缀。
+ *
+ * 兼容历史上直接写到 `/adm` 的配置（如 `/adm-rs-svr/adm`）：这里统一去掉末尾
+ * `/adm`，下面的登录 / me / 登出再补 `/adm/auth/*`，避免双写。
+ */
+const rawAuthBase = String(import.meta.env.VITE_AUTH_BASE ?? "")
   .trim()
   .replace(/\/+$/, "");
+export const AUTH_BASE = /(^|\/)adm$/.test(rawAuthBase)
+  ? rawAuthBase.slice(0, -4).replace(/\/+$/, "")
+  : rawAuthBase;
 
 /**
  * 设备标识（v1.3.0）

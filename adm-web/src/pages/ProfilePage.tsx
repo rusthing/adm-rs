@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
-import { authApi, userApi } from "@/lib/api";
+import { admAuthApi, currentUserApi } from "@/lib/adm-api";
 import { cn, formatMs } from "@/lib/utils";
-import type { AdmPermVo, AdmUserVo } from "@/lib/types";
+import type { AdmAccountUser, AdmAccountPerm } from "@/lib/adm-contract";
 import { sm3 } from "@/lib/sm3";
 import { Badge, Button, Field, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast, useConfirm } from "@/components/ui/overlay";
@@ -44,7 +44,7 @@ export function ProfilePage() {
 
   const userQuery = useQuery({
     queryKey: ["user", "profile", session?.userId],
-    queryFn: () => userApi.get(session!.userId),
+    queryFn: () => currentUserApi.get(session!.userId),
     enabled: Boolean(session),
   });
 
@@ -69,7 +69,7 @@ export function ProfilePage() {
    * 展开后先列权限名，再列这条权限下的 URN，避免几百条 URN 平铺成一整块。
    */
   const permGroups = useMemo(() => {
-    const bySubject = new Map<string, AdmPermVo[]>();
+    const bySubject = new Map<string, AdmAccountPerm[]>();
     for (const perm of authz?.perms ?? []) {
       const subject = perm.subject || "未分类";
       const list = bySubject.get(subject) ?? [];
@@ -110,8 +110,7 @@ export function ProfilePage() {
     if (!session) return;
     setSavingProfile(true);
     try {
-      await userApi.modify({
-        id: session.userId,
+      await currentUserApi.modifyProfile(session.userId, {
         nickName: optionalText(form.nickName),
         // 空串折成 null：ModifyDto 的 Some(None) 表示清空，不传等于「不修改」
         accountAvatar: optionalText(form.accountAvatar),
@@ -146,10 +145,10 @@ export function ProfilePage() {
     if (!confirmed) return;
     setClearingField(field);
     try {
-      await userApi.modify({ id: session.userId, [field]: null });
+      await currentUserApi.modifyProfile(session.userId, { [field]: null });
       setForm((current) => ({ ...current, [field]: "" }));
       // 只更新缓存里的该字段，避免整份 refetch 把其他未保存的草稿冲掉。
-      queryClient.setQueryData<AdmUserVo | undefined>(["user", "profile", session.userId], (current) =>
+      queryClient.setQueryData<AdmAccountUser | undefined>(["user", "profile", session.userId], (current) =>
         current ? { ...current, [field]: undefined } : current,
       );
       toast.success(`${label}已清除`);
@@ -177,7 +176,7 @@ export function ProfilePage() {
     }
     setSavingPassword(true);
     try {
-      await authApi.changePassword({
+      await admAuthApi.changePassword({
         oldPswd: sm3(oldPassword),
         newPswd: sm3(newPassword),
       });

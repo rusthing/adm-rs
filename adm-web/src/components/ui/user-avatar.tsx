@@ -11,7 +11,7 @@
  */
 import { useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Trash2 } from "lucide-react";
-import { uploadAvatar } from "@/lib/api";
+import { uploadAvatar } from "@/lib/avatar";
 import { Button } from "@/components/ui/primitives";
 
 /** 头像尺寸：列表里 28、卡片里 40、个人页 64 */

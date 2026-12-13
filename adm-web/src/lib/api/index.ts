@@ -1,4 +1,5 @@
 import { API_BASE, request, toQueryString } from "@/lib/http";
+import { crudApi, type CrudApi } from "@/lib/crud-api";
 import { authHeaders } from "@/lib/auth-core";
 import type {
   AdmAppVo,
@@ -38,74 +39,13 @@ import type {
   AdmVerifyAuditPasswordVo,
   AdmWidgetServiceVo,
   AdmWidgetTypeVo,
-  PageQuery,
-  PageRx,
-  TreeDeletePreview,
 } from "@/lib/types";
 
 /** 业务接口要求 `Authorization: Bearer`；`X-User-Id` 由 http.ts 从会话里自动补，服务端中间件会覆盖成令牌里的用户。 */
 type Payload = Record<string, unknown>;
 
-export interface CrudApi<T> {
-  prefix: string;
-  page: (query?: PageQuery) => Promise<PageRx<T>>;
-  /**
-   * 检索分页：`{prefix}/search/page`，支持 Bean Searcher 字段运算符。
-   * 用于带日期范围（`字段-op=bt`）等非等值条件的搜索行。
-   */
-  searchPage: (query?: PageQuery) => Promise<PageRx<T>>;
-  /**
-   * 检索列表（不分页）：`{prefix}/search/list`，与 search/page 同一套 Bean Searcher
-   * 运算符，但一次返回全部命中行。树形列表用它整棵树取出，前端只做收起 / 展开。
-   */
-  searchList: (query?: PageQuery) => Promise<T[]>;
-  list: (query?: PageQuery) => Promise<T[]>;
-  get: (id: string) => Promise<T | undefined>;
-  /** 新增成功时服务端在 extra 里回传新建实体，调用方可据此建关联（如组织→领域）。 */
-  add: (body: Payload) => Promise<T | undefined>;
-  modify: (body: Payload) => Promise<unknown>;
-  save: (body: Payload) => Promise<unknown>;
-  /** 与 `save` 只差一步：有 id 但记录不存在时按该 id 补建，而不是报错 */
-  upsert: (body: Payload) => Promise<unknown>;
-  remove: (id: string) => Promise<unknown>;
-  /**
-   * 树形删除预检：返回将级联删除的子孙数量、名单与引用阻塞原因。
-   * 对应 `GET {prefix}/delete-preview/{id}`，仅树形实体提供。
-   */
-  deletePreview: (id: string) => Promise<TreeDeletePreview | undefined>;
-  /**
-   * 统一重排：提交同组完整 id 顺序，服务端整体重算为连续序号。
-   * 对应 `POST {prefix}/reorder`，请求体为 `{ ids }`。
-   */
-  reorder: (ids: string[]) => Promise<unknown>;
-}
-
-/** 22 个宏生成接口里前端实际用到的 9 个（树形实体多一个删除预检）。 */
-export function crudApi<T>(prefix: string): CrudApi<T> {
-  return {
-    prefix,
-    page: async (query) => {
-      const data = await request<PageRx<T>>(`${prefix}/page${toQueryString(query)}`);
-      return data ?? { pageNum: "1", total: "0", list: [] };
-    },
-    searchPage: async (query) => {
-      const data = await request<PageRx<T>>(`${prefix}/search/page${toQueryString(query)}`);
-      return data ?? { pageNum: "1", total: "0", list: [] };
-    },
-    searchList: async (query) =>
-      (await request<T[]>(`${prefix}/search/list${toQueryString(query)}`)) ?? [],
-    list: async (query) => (await request<T[]>(`${prefix}/list${toQueryString(query)}`)) ?? [],
-    get: (id) => request<T>(`${prefix}/${encodeURIComponent(id)}`),
-    add: (body) => request<T>(`${prefix}`, { method: "POST", body }),
-    modify: (body) => request(`${prefix}`, { method: "PUT", body }),
-    save: (body) => request(`${prefix}/save`, { method: "POST", body }),
-    upsert: (body) => request(`${prefix}/upsert`, { method: "POST", body }),
-    remove: (id) => request(`${prefix}/${encodeURIComponent(id)}`, { method: "DELETE" }),
-    deletePreview: (id) =>
-      request<TreeDeletePreview>(`${prefix}/delete-preview/${encodeURIComponent(id)}`),
-    reorder: (ids) => request(`${prefix}/reorder`, { method: "POST", body: { ids } }),
-  };
-}
+export { crudApi };
+export type { CrudApi };
 
 /**
  * 上传头像到 oss-rs-svr，返回可直接存进 `account_avatar` 的相对路径。

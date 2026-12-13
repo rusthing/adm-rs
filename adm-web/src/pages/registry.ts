@@ -70,6 +70,11 @@ export const PAGE_PERMS: Record<string, string> = {
   "lock-logs": "GET:/adm/lock-log",
 };
 
+/** 聚合首页读取当前用户可见的 dashboard widget，无单一资源列表 URN。 */
+export const PAGE_PERM_EXCEPTIONS: Record<string, string> = {
+  dashboard: "个人工作台按 /adm/auth/me 返回的 dashboard 与各 widget 自身权限渲染，无单一列表 URN",
+};
+
 /** 组件是否已注册；空 component（目录节点）不算。 */
 export function isRegisteredComponent(component: string | undefined): boolean {
   return Boolean(component && PAGE_COMPONENTS[component]);

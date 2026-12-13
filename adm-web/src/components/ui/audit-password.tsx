@@ -6,34 +6,9 @@
  * 服务端在响应里用 `pswdKind` 告知本次实际校验的类型，仅用于提示文案。
  */
 import { Field, Input } from "@/components/ui/primitives";
-import { authApi } from "@/lib/api";
-import { ApiError } from "@/lib/http";
-import { sm3 } from "@/lib/sm3";
-import type { AdmVerifyAuditPasswordVo } from "@/lib/types";
+import { verifyAuditPassword } from "@/lib/adm-api";
 
-/** 校验审核口令；失败统一抛 `Error`，`message` 可直接展示给用户。 */
-export async function verifyAuditPassword(
-  plain: string,
-): Promise<AdmVerifyAuditPasswordVo | undefined> {
-  const text = plain.trim();
-  if (!text) throw new Error("请输入审核口令");
-  try {
-    return await authApi.verifyAuditPassword(sm3(text));
-  } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
-    switch (error.code) {
-      case "ADM00007":
-        // 后端按实际校验的口令类型给出「审核口令不正确」或「登录口令不正确」
-        throw error;
-      case "ADM00008":
-        throw new Error("口令尝试过于频繁，请稍后再试");
-      case "ADM00009":
-        throw new Error("当前账号不可用，无法完成审核");
-      default:
-        throw error;
-    }
-  }
-}
+export { verifyAuditPassword };
 
 export function AuditPasswordField({
   id = "audit-password",

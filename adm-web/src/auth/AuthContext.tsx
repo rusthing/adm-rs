@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { authApi, login as loginApi, logout as logoutApi } from "@/lib/api";
+import { admAuthApi } from "@/lib/adm-api";
 import {
   SESSION_EXPIRED_EVENT,
   clearAuthz,
@@ -12,14 +12,15 @@ import {
   saveAuthz,
   saveSession,
 } from "@/lib/auth-storage";
-import { startSessionWatch } from "@/lib/auth-core";
-import { sm3 } from "@/lib/sm3";
-import type { AdmMeVo, AuthSession, Authz } from "@/lib/types";
+import { loginWithPassword, logoutRemote, startSessionWatch } from "@/lib/auth-core";
+import type { AdmMeContract, Authz, Authz as SharedAuthz } from "@/lib/adm-contract";
+import type { AuthSession } from "@/lib/types";
 import { matchPermUrn } from "@/auth/perm";
+import { appConfig } from "@/app.config";
 
-interface AuthContextValue {
+interface AuthContextValue<TAuthz extends SharedAuthz = SharedAuthz> {
   session: AuthSession | null;
-  authz: Authz | null;
+  authz: TAuthz | null;
   authzError: string | null;
   authzLoading: boolean;
   login: (account: string, password: string) => Promise<void>;
@@ -39,7 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  * 而不是把别人的菜单和权限缓存到本地。
  */
 async function loadAuthz(expectedUserId: string): Promise<Authz> {
-  const me: AdmMeVo = (await authApi.me()) as AdmMeVo;
+  const me: AdmMeContract | undefined = await admAuthApi.me();
   if (!me) throw new Error("没有取到账号权限信息，请重新登录");
   if (me.user?.id !== expectedUserId) {
     throw new Error("账号信息与当前登录状态不一致，请重新登录");
@@ -86,7 +87,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const authzQuery = useQuery<Authz>({
     queryKey: ["authz", sessionKey],
-    queryFn: () => loadAuthz(session!.userId),
+    queryFn: async () => {
+      try {
+        return await loadAuthz(session!.userId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "权限信息加载失败";
+        const fallback = appConfig.authzFallback?.(session!.userId, reason);
+        if (fallback) return fallback;
+        throw error;
+      }
+    },
     enabled: Boolean(session),
     staleTime: 0,
     initialDataUpdatedAt: 0,
@@ -103,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authzLoading = Boolean(session) && authzQuery.isPending && !authz;
 
   useEffect(() => {
-    if (authzQuery.data) saveAuthz(authzQuery.data);
+    if (authzQuery.data && !authzQuery.data.ephemeral) saveAuthz(authzQuery.data);
   }, [authzQuery.data]);
 
   /** 401 / 本地令牌过期：统一清会话、清查询缓存并带原地址回登录页。 */
@@ -128,18 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (account: string, password: string) => {
-      const result = await loginApi({ account: account.trim(), loginPswd: sm3(password) });
-      const next: AuthSession = {
-        token: "",
-        tokenType: result.tokenType,
-        expireMs: result.expireMs,
-        userId: result.userId,
-        name: result.name,
-        nickName: result.nickName,
-        loginPswdDefault: result.loginPswdDefault,
-        auditPswdSet: result.auditPswdSet,
-        loginLogId: result.loginLogId,
-      };
+      const next = await loginWithPassword(account, password);
       // 切换用户时先清掉上一位用户的权限缓存与所有查询缓存（首页、列表、鉴权视图），
       // 否则 React Query 可能把上一位用户的数据带到新会话里。
       clearAuthz();
@@ -153,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await logoutApi();
+      await logoutRemote();
     } catch {
       /* 令牌已失效时登出接口可能返回业务错误；本地会话仍需清掉 */
     }
@@ -206,8 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthContextValue {
+export function useAuth<TAuthz extends SharedAuthz = SharedAuthz>(): AuthContextValue<TAuthz> {
   const context = useContext(AuthContext);
   if (!context) throw new Error("useAuth 必须在 AuthProvider 内使用");
-  return context;
+  return context as unknown as AuthContextValue<TAuthz>;
 }

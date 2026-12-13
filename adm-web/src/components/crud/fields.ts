@@ -4,7 +4,7 @@
  * 与渲染分离后这部分可以直接单测，CrudPage 只负责把结果画出来。
  */
 import type { ReactNode } from "react";
-import type { FormValues } from "@/lib/types";
+import type { FormValues } from "@/lib/api-types";
 
 export type FormMode = "create" | "edit";
 

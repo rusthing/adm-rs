@@ -2,10 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
-import { buildNavSections, findNavTrail, groupNodeIds, sectionNodes } from "@/components/layout/nav";
+import {
+  buildNavSections,
+  findNavTrail,
+  groupNodeIds,
+  scopeMenusToApp,
+  sectionNodes,
+} from "@/components/layout/nav";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import type { NavNode, NavSection } from "@/components/layout/nav";
-import { useAppOptions } from "@/lib/queries";
+import { useShellApps } from "./use-shell-apps";
+import { appConfig } from "@/app.config";
 import { shellKind } from "@/lib/shell";
 import { cn } from "@/lib/utils";
 import {
@@ -29,7 +36,7 @@ import {
 import { Badge, Button } from "@/components/ui/primitives";
 
 /** 桌面侧栏折叠状态；只影响 ≥ lg，移动端始终是抽屉 */
-const COLLAPSE_KEY = "adm.shell.collapsed";
+const COLLAPSE_KEY = appConfig.shellPrefsKey;
 const COLLAPSED_WIDTH = 64;
 
 function readCollapsed(): boolean {
@@ -398,11 +405,22 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 应用名只用于分组标题；接口失败也能继续按 appId 分组（回退成短 ID），不阻断侧栏。
-  const appsQuery = useAppOptions(Boolean(authz?.menus?.length));
+  // 应用目录：既给分组标题用，也用来按 APP_CODE 定位本端 appId。
+  // /auth/me 下发的是当前账号有权看到的全部菜单（平台管理员能拿到十几个应用），
+  // 本壳只显示自己应用那棵，否则 overview 等重名组件会把别的应用入口带进侧栏。
+  const appsQuery = useShellApps(Boolean(authz?.menus?.length));
+  const selfApp = appsQuery.data?.find((app) => app.code === appConfig.code);
+  // 内置 ephemeral 菜单的 appId 就是本端 code；目录尚未返回/失败时用它兜底，
+  // 但不能按 code 过滤真实数据库的雪花 appId。
+  const scopedMenus = useMemo(() => {
+    const menus = authz?.menus ?? [];
+    if (selfApp) return scopeMenusToApp(menus, selfApp.id);
+    if (authz?.ephemeral && menus.every((menu) => menu.appId === appConfig.code)) return menus;
+    return menus;
+  }, [authz?.menus, authz?.ephemeral, selfApp]);
   const sections = useMemo(
-    () => buildNavSections(authz?.menus ?? [], appsQuery.data ?? []),
-    [authz?.menus, appsQuery.data],
+    () => buildNavSections(scopedMenus, appsQuery.data ?? []),
+    [scopedMenus, appsQuery.data],
   );
   // 分段已经是剪枝后的结果，展平只用于路径匹配；有节点就一定有可展示入口。
   const navTree = useMemo(() => sectionNodes(sections), [sections]);
@@ -412,6 +430,8 @@ export function AppShell() {
   const groupIds = useMemo(() => groupNodeIds(navTree), [navTree]);
   const expandedInitRef = useRef(false);
   const roleNames = authz?.roles.map((role) => role.name) ?? [];
+  const HeaderAccessory = appConfig.headerAccessory;
+  const fullBleed = appConfig.fullBleed?.(location.pathname) ?? false;
 
   useEffect(() => {
     try {
@@ -504,8 +524,8 @@ export function AppShell() {
             <ShieldCheck size={16} />
           </div>
           <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
-            <div className="text-[13.5px] font-semibold leading-tight text-ink">后台管理</div>
-            <div className="text-[10.5px] leading-tight text-muted">账号 · 角色 · 权限</div>
+            <div className="text-[13.5px] font-semibold leading-tight text-ink">{appConfig.brandName}</div>
+            <div className="text-[10.5px] leading-tight text-muted">{appConfig.brandSubtitle}</div>
           </div>
           <button
             type="button"
@@ -589,7 +609,7 @@ export function AppShell() {
                 {import.meta.env.DEV ? "开发环境" : "生产环境"}
               </span>
             </span>
-            <span className={cn("font-mono", collapsed && "lg:hidden")}>adm-web</span>
+            <span className={cn("font-mono", collapsed && "lg:hidden")}>{appConfig.commandBrand}</span>
           </div>
           {/* 移动端抽屉里也能进入个人中心 / 退出；联邦窗口由宿主统一提供，隐藏 */}
           <div className="mt-2.5 flex gap-1.5 lg:hidden" data-federated-hide-user>
@@ -659,7 +679,7 @@ export function AppShell() {
                 <span className="font-medium text-ink">个人中心</span>
               </nav>
             ) : (
-              <div className="text-[12px] text-muted">后台管理</div>
+              <div className="text-[12px] text-muted">{appConfig.brandName}</div>
             )}
           </div>
 
@@ -689,6 +709,7 @@ export function AppShell() {
               <LoaderCircle size={13} className="animate-spin" /> 权限加载
             </span>
           )}
+          {HeaderAccessory && <HeaderAccessory />}
           {roleNames.length > 0 && (
             <div className="hidden md:block">
               <Badge tone="neutral">{roleNames.length} 个角色</Badge>
@@ -720,30 +741,52 @@ export function AppShell() {
             </div>
           )}
 
-          {authzError && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-danger/25 bg-danger-soft px-4 py-2 text-[12px] text-danger">
-              <AlertTriangle size={14} />
-              权限信息加载失败：{authzError}。
-              {authz ? "暂时显示上次保存的菜单和权限，刷新成功后会自动更新。" : "菜单与页面暂不可用，可重试或重新登录。"}
-              <Button size="sm" variant="ghost" onClick={() => void refreshAuthz()}>
-                重试
-              </Button>
-            </div>
-          )}
+          {(() => {
+            const notice = authz ? appConfig.authzNotice?.(authz) : null;
+            if (notice) {
+              return (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-warn/30 bg-warn-soft px-4 py-2 text-[12px] text-warn">
+                  <AlertTriangle size={14} />
+                  {notice}
+                  <Button size="sm" variant="ghost" onClick={() => void refreshAuthz()}>
+                    重试
+                  </Button>
+                </div>
+              );
+            }
+            if (!authzError) return null;
+            return (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-danger/25 bg-danger-soft px-4 py-2 text-[12px] text-danger">
+                <AlertTriangle size={14} />
+                权限信息加载失败：{authzError}。
+                {authz ? "暂时显示上次保存的菜单和权限，刷新成功后会自动更新。" : "菜单与页面暂不可用，可重试或重新登录。"}
+                <Button size="sm" variant="ghost" onClick={() => void refreshAuthz()}>
+                  重试
+                </Button>
+              </div>
+            );
+          })()}
 
-          <main className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col overflow-y-auto px-4 pt-5 pb-2 sm:px-6">
+          <main
+            className={cn(
+              "w-full flex-1 px-4 pt-5 sm:px-6",
+              fullBleed
+                ? "flex min-h-0 flex-col overflow-hidden pb-0"
+                : "mx-auto flex min-h-0 max-w-[1680px] flex-col overflow-y-auto pb-2",
+            )}
+          >
             <Outlet />
           </main>
         </div>
 
         {/* 右列固定底栏：不进入 main 的滚动流，也不会被 flex 压缩 */}
         <footer className="mx-auto flex w-full max-w-[1680px] shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 pb-3 pt-2 text-[11px] text-muted sm:px-6">
-          <span>后台管理</span>
-          <span>账号 · 角色 · 菜单 · 权限</span>
+          <span>{appConfig.footerName}</span>
+          <span>{appConfig.footerDescription}</span>
         </footer>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} brand="adm-web" />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} brand={appConfig.commandBrand} />
     </div>
   );
 }

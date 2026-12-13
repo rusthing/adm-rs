@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import { appConfig } from "@/app.config";
 import { Button } from "@/components/ui/primitives";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 
@@ -28,9 +29,9 @@ export function overlayPortalTarget(): HTMLElement {
   if (portalHost) return portalHost;
   if (!portalRoot) {
     portalRoot = document.createElement("div");
-    portalRoot.className = "adm-federated adm-overlay-portal";
+    portalRoot.className = `${appConfig.scopeClass} adm-overlay-portal`;
   }
-  const pageRoot = document.querySelector(".adm-federated:not(.adm-overlay-portal)");
+  const pageRoot = document.querySelector(`.${appConfig.scopeClass}:not(.adm-overlay-portal)`);
   const theme = pageRoot?.getAttribute("data-theme");
   if (theme) portalRoot.setAttribute("data-theme", theme);
   else portalRoot.removeAttribute("data-theme");

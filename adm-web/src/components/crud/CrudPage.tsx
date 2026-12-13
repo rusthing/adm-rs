@@ -13,9 +13,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { crudApi } from "@/lib/api";
-import type { CrudApi } from "@/lib/api";
-import type { FormValues, PageQuery, TreeDeletePreview } from "@/lib/types";
+import { crudApi } from "@/lib/crud-api";
+import type { CrudApi } from "@/lib/crud-api";
+import type { FormValues, PageQuery, TreeDeletePreview } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 import {
   Button,

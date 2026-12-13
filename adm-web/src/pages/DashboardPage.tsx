@@ -7,7 +7,7 @@ import { fetchWidget } from "@/lib/widget-fetch";
 import { Badge, EmptyState, PageHeader, Panel, Spinner } from "@/components/ui/primitives";
 import { WidgetRenderer } from "@/components/dashboard/WidgetRenderer";
 import { formatMs, shortId } from "@/lib/utils";
-import type { DashboardWidgetView } from "@/lib/types";
+import type { Authz, DashboardWidgetView } from "@/lib/types";
 import { Globe, LayoutDashboard, RefreshCw, Settings2 } from "lucide-react";
 
 /**
@@ -43,7 +43,7 @@ class CardBoundary extends Component<{ widgetKey: string; children: ReactNode },
 }
 
 export function DashboardPage() {
-  const { session, authz, authzError, authzLoading, refreshAuthz, hasPerm } = useAuth();
+  const { session, authz, authzError, authzLoading, refreshAuthz, hasPerm } = useAuth<Authz>();
 
   // queryKey 带上 userId：切账号后即使缓存未被清空，也不会复用上一位用户的生效配置。
   const effectiveQuery = useQuery({
