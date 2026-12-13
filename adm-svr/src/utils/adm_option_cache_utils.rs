@@ -46,6 +46,18 @@ pub const OPTION_SESSION_INIT_TTL_MS: &str = "session_init_ttl_ms";
 pub const OPTION_MAX_ONLINE_TOTAL: &str = "max_online_total";
 /// 单账号同时在线会话上限（条）在 `adm_option` 里的 code
 pub const OPTION_MAX_ONLINE_PER_USER: &str = "max_online_per_user";
+/// 初始密码生成方式在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_MODE: &str = "init_password_mode";
+/// 固定初始口令明文在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_FIXED: &str = "init_password_fixed";
+/// 随机初始口令长度在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_LENGTH: &str = "init_password_length";
+/// 随机初始口令字符集在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_CHARSET: &str = "init_password_charset";
+/// 派生方式截取位数 / 随机尾巴位数在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_SUFFIX_LEN: &str = "init_password_suffix_len";
+/// 自定义初始口令模板在 `adm_option` 里的 code
+pub const OPTION_INIT_PASSWORD_TEMPLATE: &str = "init_password_template";
 
 /// 登录失败锁定阈值默认值：5 次
 pub const DEFAULT_LOGIN_FAIL_LIMIT: i16 = 5;

@@ -323,6 +323,29 @@ export interface AdmLoginFailLogVo extends AuditFields {
   loginMs: string;
 }
 
+/** 初始密码生成规则（`GET|PUT /adm/user/init-password-rule`）。 */
+export interface AdmInitPasswordRuleVo {
+  /** fixed / random / login_name / mobile_last / person_code / id_card_last / pinyin / template */
+  mode: string;
+  /** 固定口令明文；mode=fixed 时使用 */
+  fixed: string;
+  /** 随机口令长度，1~64 */
+  length: string;
+  /** digit / lower / upper / alpha / alnum / alnum_symbol */
+  charset: string;
+  /** 派生方式截取位数 / 追加的随机数字位数，0~32 */
+  suffixLen: string;
+  /** 自定义模板 */
+  template: string;
+}
+
+/** 一次生成的初始口令；明文仅此一次返回。 */
+export interface AdmInitPasswordVo {
+  userId: string;
+  password: string;
+  mode: string;
+}
+
 /** 一条在线会话（`GET /adm/online-user/page`）。 */
 export interface AdmOnlineUserVo {
   /** 会话 ID（= 登录日志 ID，令牌里的 jti） */

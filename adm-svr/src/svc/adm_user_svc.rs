@@ -26,11 +26,18 @@
 //! 登录（`AdmAuthSvc::login`）用同一个 [`AdmPasswordUtils::verify`] 校验，
 //! 两边口径一致，改算法只改那一处。
 
-use crate::config::get_adm_config;
-use crate::dao::AdmLockLogDao;
-use crate::dto::{AdmUserAddDto, AdmUserModifyDto, AdmUserSaveDto, AdmUserSyncDto};
-use crate::mo::{adm_lock_log, adm_user};
-use crate::utils::{AdmPasswordUtils, normalize_id_card};
+use crate::dao::{AdmLockLogDao, AdmOptionDao};
+use crate::dto::{
+    AdmInitPasswordRuleDto, AdmUserAddDto, AdmUserModifyDto, AdmUserSaveDto, AdmUserSyncDto,
+};
+use crate::mo::{adm_lock_log, adm_option, adm_person, adm_user};
+use crate::utils::{
+    InitPasswordContext, InitPasswordRule, AdmPasswordUtils,
+    OPTION_INIT_PASSWORD_CHARSET, OPTION_INIT_PASSWORD_FIXED, OPTION_INIT_PASSWORD_LENGTH,
+    OPTION_INIT_PASSWORD_MODE, OPTION_INIT_PASSWORD_SUFFIX_LEN, OPTION_INIT_PASSWORD_TEMPLATE,
+    normalize_id_card, refresh_adm_option_cache,
+};
+use crate::vo::{AdmInitPasswordRuleVo, AdmInitPasswordVo};
 use robotech::dao::DaoError;
 use robotech::db::get_db_conn;
 use robotech::macros::svc;
@@ -126,10 +133,20 @@ where
     reject_manual_lock(dto.locked)?;
     let (login_pswd, login_pswd_salt) =
         seal_pswd_pair(dto.login_pswd.take(), dto.login_pswd_salt.take())?;
-    // 新增时登录口令必须给出：库列 NOT NULL，缺了会在插入阶段报 500，
-    // 不如在这里明确拒绝
-    let (Some(login_pswd), Some(login_pswd_salt)) = (login_pswd, login_pswd_salt) else {
-        return Err(required_login_pswd());
+    // 留空不再是错误：库列 NOT NULL，先塞一条临时随机口令保证账号可用，
+    // 页面在 afterCreate 里调 init-password 按规则真正生成并把明文交给管理员。
+    // 临时值也按两级摘要落库，不存在「明文/一次摘要直接进库」的窗口。
+    let (login_pswd, login_pswd_salt) = match (login_pswd, login_pswd_salt) {
+        (Some(pswd), Some(salt)) => (pswd, salt),
+        _ => {
+            let temp = InitPasswordRule::load().random();
+            let salt = AdmPasswordUtils::gen_salt();
+            // 留空创建出来的账号随后会被 init-password 覆盖；先标记成初始口令，
+            // 万一页面中断，用户也不会以为自己已经设过正式口令。
+            // 管理员显式填了口令时不能打这个标记，否则会被强制改一次。
+            dto.login_pswd_default = Some(true);
+            (AdmPasswordUtils::seal(&sm3_hex(&temp), &salt), salt)
+        }
     };
     dto.login_pswd = Some(login_pswd);
     dto.login_pswd_salt = Some(login_pswd_salt);
@@ -148,43 +165,112 @@ where
     Ok(dto)
 }
 
-/// # 新增用户缺少登录口令
-fn required_login_pswd() -> SvcError {
-    let mut error = ValidationError::new("login_password_required");
-    error.message = Some(Cow::Owned("新增用户必须设置登录口令".to_string()));
-    SvcError::Validation(error)
-}
+/// 初始密码生成方式白名单，与前端选项一一对应
+const INIT_PASSWORD_MODES: [&str; 8] = [
+    "fixed",
+    "random",
+    "login_name",
+    "mobile_last",
+    "person_code",
+    "id_card_last",
+    "pinyin",
+    "template",
+];
+/// 随机字符集白名单
+const INIT_PASSWORD_CHARSETS: [&str; 6] = [
+    "digit",
+    "lower",
+    "upper",
+    "alpha",
+    "alnum",
+    "alnum_symbol",
+];
 
-/// # 重置登录口令为配置里的默认值
-///
-/// ## 参数
-/// * `user_id` - 被重置的用户 ID
-/// * `operator_id` - 执行重置的当前用户 ID（写审计列）
-///
-/// ## 返回
-/// * `Ok(Ro<()>)` - 重置成功；库里的 `login_pswd_default` 置为 `true`
-/// * `Err(SvcError)` - 用户不存在或数据库故障
-///
-/// ## 默认值来源
-///
-/// `[adm] default-password`。它可以是明文（`123456`）也可以直接是
-/// `SM3(明文)`：前者由服务端算一次摘要，后者原样使用，避免重复摘要。
 impl AdmUserSvc {
-    pub async fn reset_password(user_id: u64, operator_id: u64) -> Result<Ro<()>, SvcError> {
+    /// # 读取初始密码生成规则
+    pub async fn init_password_rule() -> Result<Ro<AdmInitPasswordRuleVo>, SvcError> {
+        Ok(Ro::success("查询成功".to_string()).extra(Some(Self::rule_vo(&InitPasswordRule::load()))))
+    }
+
+    /// # 保存初始密码生成规则
+    ///
+    /// 六个字段分别 upsert 到 `adm_option`，写完立即刷新本进程快照，
+    /// 下一次新建/重置就按新规则生效。
+    #[allow(clippy::result_large_err)]
+    pub async fn save_init_password_rule(
+        dto: AdmInitPasswordRuleDto,
+        operator_id: u64,
+    ) -> Result<Ro<AdmInitPasswordRuleVo>, SvcError> {
+        if !INIT_PASSWORD_MODES.contains(&dto.mode.trim()) {
+            return Err(invalid_rule("生成方式不在支持的范围内"));
+        }
+        if !INIT_PASSWORD_CHARSETS.contains(&dto.charset.trim()) {
+            return Err(invalid_rule("随机字符集不在支持的范围内"));
+        }
+        if !(1..=64).contains(&dto.length) {
+            return Err(invalid_rule("随机口令长度需在 1~64 之间"));
+        }
+        if dto.suffix_len > 32 {
+            return Err(invalid_rule("派生口令截取位数需在 0~32 之间"));
+        }
+        if dto.fixed.trim().is_empty() {
+            return Err(invalid_rule("固定初始口令不能为空"));
+        }
+        if dto.template.trim().is_empty() || dto.template.chars().count() > 200 {
+            return Err(invalid_rule("自定义模板需在 1~200 字符之间"));
+        }
+
+        let items: [(&str, &str, String, &str); 6] = [
+            (OPTION_INIT_PASSWORD_MODE, "初始密码生成方式", dto.mode.trim().to_string(), "八种生成方式之一"),
+            (OPTION_INIT_PASSWORD_FIXED, "固定初始口令", dto.fixed.trim().to_string(), "mode=fixed 时使用；页面中可见明文"),
+            (OPTION_INIT_PASSWORD_LENGTH, "随机初始口令长度", dto.length.to_string(), "mode=random 时生效，1~64"),
+            (OPTION_INIT_PASSWORD_CHARSET, "随机初始口令字符集", dto.charset.trim().to_string(), "digit/lower/upper/alpha/alnum/alnum_symbol"),
+            (OPTION_INIT_PASSWORD_SUFFIX_LEN, "派生口令截取位数", dto.suffix_len.to_string(), "派生截取位数 / 随机尾巴位数，0~32"),
+            (OPTION_INIT_PASSWORD_TEMPLATE, "自定义初始口令模板", dto.template.trim().to_string(), "mode=template 时生效"),
+        ];
+        let db = get_db_conn()?;
+        let now = now_ms() as i64;
+        for (code, name, value, remark) in items {
+            Self::upsert_option(code, name, &value, remark, operator_id, now, db.as_ref()).await?;
+        }
+        refresh_adm_option_cache().await;
+        Ok(Ro::success("已保存".to_string()).extra(Some(Self::rule_vo(&InitPasswordRule::load()))))
+    }
+
+    /// # 按当前规则生成并设置初始口令
+    ///
+    /// 明文只随响应回一次；落库的是两级 SM3 摘要，`login_pswd_default` 置为 true，
+    /// 用户下次登录会被要求修改。
+    #[allow(clippy::result_large_err)]
+    pub async fn generate_init_password(
+        user_id: u64,
+        operator_id: u64,
+    ) -> Result<Ro<AdmInitPasswordVo>, SvcError> {
         let db = get_db_conn()?;
         let user = AdmUserDao::get_by_id::<_, adm_user::Model>(U64(user_id), db.as_ref())
             .await?
             .ok_or_else(|| SvcError::NotFound(format!("用户 {user_id} 不存在")))?;
-
-        let config = get_adm_config()?;
-        let default_password = config.default_password.trim();
-        let first_hash = if AdmPasswordUtils::is_first_hash(default_password) {
-            default_password.to_lowercase()
-        } else {
-            sm3_hex(default_password)
+        let person = match user.person_id {
+            Some(id) => adm_person::Entity::find_by_id(id)
+                .one(db.as_ref())
+                .await
+                .map_err(DaoError::parse_db_err)?,
+            None => None,
         };
+
+        let rule = InitPasswordRule::load();
+        let ctx = InitPasswordContext {
+            login_name: user.name.clone(),
+            nick_name: user.nick_name.clone(),
+            mobile: user.mobile.clone().or_else(|| person.as_ref().and_then(|p| p.mobile.clone())),
+            id_card: user.id_card.clone().or_else(|| person.as_ref().and_then(|p| p.id_card.clone())),
+            person_code: person.as_ref().and_then(|p| p.code.clone()),
+            pinyin: person.as_ref().and_then(|p| p.name_pinyin_abbr.clone()),
+            user_id,
+        };
+        let plain = rule.generate(&ctx);
         let salt = AdmPasswordUtils::gen_salt();
-        let sealed = AdmPasswordUtils::seal(&first_hash, &salt);
+        let sealed = AdmPasswordUtils::seal(&sm3_hex(&plain), &salt);
 
         let mut active: adm_user::ActiveModel = user.into();
         active.login_pswd = Set(sealed);
@@ -194,7 +280,75 @@ impl AdmUserSvc {
         active.update_ms = ActiveValue::NotSet;
         AdmUserDao::update(active, db.as_ref()).await?;
 
-        Ok(Ro::success("口令已重置为默认值".to_string()))
+        Ok(Ro::success("初始口令已生成".to_string()).extra(Some(AdmInitPasswordVo {
+            user_id: U64(user_id),
+            password: plain,
+            mode: rule.mode,
+        })))
+    }
+
+    /// # 重置登录口令（按当前初始密码规则生成）
+    pub async fn reset_password(
+        user_id: u64,
+        operator_id: u64,
+    ) -> Result<Ro<AdmInitPasswordVo>, SvcError> {
+        Self::generate_init_password(user_id, operator_id).await
+    }
+
+    /// # 把规则转成页面 VO
+    fn rule_vo(rule: &InitPasswordRule) -> AdmInitPasswordRuleVo {
+        AdmInitPasswordRuleVo {
+            mode: rule.mode.clone(),
+            fixed: rule.fixed.clone(),
+            length: U64(rule.length),
+            charset: rule.charset.clone(),
+            suffix_len: U64(rule.suffix_len),
+            template: rule.template.clone(),
+        }
+    }
+
+    /// # 按 code upsert 一个选项行
+    async fn upsert_option<C>(
+        code: &str,
+        name: &str,
+        value: &str,
+        remark: &str,
+        operator_id: u64,
+        now: i64,
+        db: &C,
+    ) -> Result<(), SvcError>
+    where
+        C: ConnectionTrait,
+    {
+        let existing = adm_option::Entity::find()
+            .filter(adm_option::Column::Code.eq(code))
+            .one(db)
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        match existing {
+            Some(row) => {
+                let mut active: adm_option::ActiveModel = row.into();
+                active.value = Set(value.to_string());
+                active.updater_id = Set(operator_id as i64);
+                active.update_ms = ActiveValue::NotSet;
+                AdmOptionDao::update(active, db).await?;
+            }
+            None => {
+                let active = adm_option::ActiveModel {
+                    id: ActiveValue::NotSet,
+                    code: Set(code.to_string()),
+                    name: Set(name.to_string()),
+                    value: Set(value.to_string()),
+                    remark: Set(if remark.is_empty() { None } else { Some(remark.to_string()) }),
+                    creater_id: Set(operator_id as i64),
+                    create_ms: Set(now),
+                    updater_id: Set(operator_id as i64),
+                    update_ms: Set(now),
+                };
+                AdmOptionDao::insert(active, db).await?;
+            }
+        }
+        Ok(())
     }
 
     /// # 手工解锁账号
@@ -263,6 +417,13 @@ impl AdmUserSvc {
         commit_transaction(tx).await?;
         Ok(Ro::success("账号已解锁".to_string()))
     }
+}
+
+/// # 初始密码规则不合法
+fn invalid_rule(message: &str) -> SvcError {
+    let mut error = ValidationError::new("invalid_init_password_rule");
+    error.message = Some(Cow::Owned(message.to_string()));
+    SvcError::Validation(error)
 }
 
 /// # 解锁原因不合法

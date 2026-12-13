@@ -6,6 +6,8 @@ import type {
   AdmDashboardSaveInput,
   AdmDashboardVo,
   AdmDashboardWidgetVo,
+  AdmInitPasswordRuleVo,
+  AdmInitPasswordVo,
   AdmLoginFailLogVo,
   AdmLoginLogVo,
   AdmLoginUserDirectory,
@@ -141,9 +143,31 @@ export const opLogApi = crudApi<AdmOpLogVo>("/adm/op-log");
 
 export const userApi = {
   ...crudApi<AdmUserVo>("/adm/user"),
-  /** 把指定用户的登录口令重置为服务端配置的默认口令 */
+  /** 读取初始密码生成规则 */
+  initPasswordRule: () => request<AdmInitPasswordRuleVo>("/adm/user/init-password-rule"),
+  /** 保存规则；fixed 固定口令也在其中，能读选项的管理员可见明文 */
+  saveInitPasswordRule: (rule: {
+    mode: string;
+    fixed: string;
+    length: number;
+    charset: string;
+    suffixLen: number;
+    template: string;
+  }) =>
+    request<AdmInitPasswordRuleVo>("/adm/user/init-password-rule", {
+      method: "PUT",
+      body: rule,
+    }),
+  /** 新建账号留空口令后补生成；明文仅此一次返回 */
+  generateInitPassword: (id: string) =>
+    request<AdmInitPasswordVo>(`/adm/user/${encodeURIComponent(id)}/init-password`, {
+      method: "POST",
+    }),
+  /** 按当前初始密码生成规则重置登录口令；明文仅此一次返回 */
   resetPassword: (id: string) =>
-    request(`/adm/user/${encodeURIComponent(id)}/reset-password`, { method: "POST" }),
+    request<AdmInitPasswordVo>(`/adm/user/${encodeURIComponent(id)}/reset-password`, {
+      method: "POST",
+    }),
   /** 手工解锁账号，必须给出解锁原因（写入锁定流水） */
   unlock: (id: string, unlockReason: string) =>
     request(`/adm/user/${encodeURIComponent(id)}/unlock`, {

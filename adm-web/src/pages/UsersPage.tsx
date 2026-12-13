@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
+import { onlineUserApi, roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
 import type { CrudColumn, CrudField, FormMode } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { ScopePanel } from "@/components/crud/scope-panel";
@@ -9,12 +9,24 @@ import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import type { CrudScopeDef } from "@/components/crud/scope";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
-import { Badge, Button, Checkbox, Input, Select, Spinner } from "@/components/ui/primitives";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  CopyButton,
+  ErrorBlock,
+  Input,
+  Select,
+  Spinner,
+} from "@/components/ui/primitives";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { AvatarPicker, ThirdPartyAvatars, UserAvatar } from "@/components/ui/user-avatar";
 import { sm3 } from "@/lib/sm3";
 import type {
+  AdmInitPasswordRuleVo,
+  AdmInitPasswordVo,
   AdmOrgUserVo,
   AdmOrgVo,
   AdmPersonVo,
@@ -38,7 +50,15 @@ import {
   useUserOptions,
 } from "@/lib/queries";
 import { formatMs, shortId } from "@/lib/utils";
-import { KeyRound, LockOpen, Plus, UserCog } from "lucide-react";
+import {
+  Gauge,
+  KeyRound,
+  LockOpen,
+  LogOut,
+  Plus,
+  Trash2,
+  UserCog,
+} from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -468,6 +488,479 @@ function AddUsersModal({
   );
 }
 
+const INIT_PASSWORD_MODES = [
+  { value: "fixed", label: "固定口令", hint: "所有账号都用同一个口令，最简单，但泄露后可横向登录。" },
+  { value: "random", label: "随机口令", hint: "按长度与字符集随机生成，每个账号不同。" },
+  { value: "login_name", label: "登录名 + 随机尾巴", hint: "形如 loginname1234。" },
+  { value: "mobile_last", label: "手机号后 N 位", hint: "纯账号没填手机号时回退为随机口令。" },
+  { value: "person_code", label: "人员工号 + 随机尾巴", hint: "没关联人员档案时回退为随机口令。" },
+  { value: "id_card_last", label: "身份证后 N 位", hint: "未实名账号回退为随机口令。" },
+  { value: "pinyin", label: "姓名拼音缩写 + 随机尾巴", hint: "取自人员档案的姓名拼音缩写。" },
+  { value: "template", label: "自定义模板", hint: "占位符见下方输入框说明。" },
+] as const;
+
+const INIT_PASSWORD_CHARSETS = [
+  { value: "digit", label: "仅数字" },
+  { value: "lower", label: "小写字母" },
+  { value: "upper", label: "大写字母" },
+  { value: "alpha", label: "字母" },
+  { value: "alnum", label: "字母 + 数字" },
+  { value: "alnum_symbol", label: "字母 + 数字 + 符号" },
+] as const;
+
+/** 账号专属同时在线上限（与「在线用户」页共用同一接口）。 */
+function UserLimitModal({
+  user,
+  saving,
+  onClose,
+  onSave,
+}: {
+  user: AdmUserVo | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (userId: string, value: number | null) => void;
+}) {
+  const userId = user?.id ?? null;
+  const query = useQuery({
+    queryKey: ["online-user", "user-limit", userId],
+    queryFn: () => onlineUserApi.userLimit(userId as string),
+    enabled: Boolean(userId),
+    staleTime: 0,
+  });
+  const [value, setValue] = useState("0");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    setValue(String(Number(query.data?.maxOnlinePerUser ?? 0)));
+    setError(null);
+  }, [userId, query.dataUpdatedAt]);
+
+  const submit = (clear: boolean) => {
+    if (!userId) return;
+    const parsed = Number(value);
+    if (!clear && (!Number.isInteger(parsed) || parsed < 0)) {
+      setError("必须是不小于 0 的整数；0 = 该账号不限制");
+      return;
+    }
+    setError(null);
+    onSave(userId, clear ? null : parsed);
+  };
+
+  const inherited = query.data?.inherited ?? true;
+  return (
+    <Modal
+      open={Boolean(user)}
+      onClose={onClose}
+      title="账号专属上限"
+      description={user ? `${user.name} 的同时在线会话数上限` : undefined}
+      width="max-w-[440px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          {!inherited && (
+            <Button variant="ghost" onClick={() => submit(true)} loading={saving}>
+              恢复全局默认
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => submit(false)} loading={saving}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      {query.isLoading ? (
+        <Spinner label="读取当前上限…" />
+      ) : query.isError ? (
+        <ErrorBlock
+          title="读取失败"
+          error={query.error instanceof Error ? query.error : new Error("查询失败")}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <div className="space-y-2">
+          <label className="block">
+            <span className="mb-1 block text-[12px] text-muted">该账号同时在线会话数</span>
+            <Input
+              value={value}
+              onChange={(event) => setValue(event.target.value.trim())}
+              inputMode="numeric"
+              className="h-9 text-[13px]"
+            />
+            <span className="mt-1 block text-[11px] text-muted">
+              超限顶掉该账号最早的会话；0 = 该账号不限制
+            </span>
+          </label>
+          {error && <p className="text-[11.5px] text-danger">{error}</p>}
+          <p className="text-[11.5px] text-muted">
+            {inherited
+              ? `当前继承全局默认 ${query.data?.maxOnlinePerUser ?? "--"}，保存后即为该账号单独指定。`
+              : "该账号已有专属上限；点「恢复全局默认」可以删掉这条配置。"}
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** 从指定领域或组织移除绑定（精确移除，不联动删除账号或人员档案）。 */
+function RemoveBindingModal({
+  user,
+  realms,
+  orgs,
+  realmUserBindings,
+  orgUserBindings,
+  onClose,
+  onRemoved,
+}: {
+  user: AdmUserVo | null;
+  realms: AdmRealmVo[];
+  orgs: AdmOrgVo[];
+  realmUserBindings: AdmRealmUserVo[];
+  orgUserBindings: AdmOrgUserVo[];
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const open = Boolean(user);
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"realm" | "org">("realm");
+  const [realmId, setRealmId] = useState("");
+  const [orgId, setOrgId] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setMode("realm");
+    setRealmId("");
+    setOrgId("");
+  }, [open, user?.id]);
+
+  const userRealmIds = useMemo(() => {
+    if (!user) return [];
+    return [
+      ...new Set(
+        realmUserBindings
+          .filter((binding) => binding.userId === user.id)
+          .map((binding) => binding.realmId),
+      ),
+    ];
+  }, [realmUserBindings, user]);
+  const realmOptions = realms.filter((realm) => userRealmIds.includes(realm.id));
+  const orgOptions = useMemo(() => {
+    if (!user || !realmId) return [];
+    const bound = new Set(
+      orgUserBindings
+        .filter((binding) => binding.userId === user.id && binding.realmId === realmId)
+        .map((binding) => binding.orgId),
+    );
+    return orgs.filter((org) => bound.has(org.id));
+  }, [orgUserBindings, orgs, realmId, user]);
+
+  useEffect(() => {
+    if (realmId && !userRealmIds.includes(realmId)) setRealmId("");
+  }, [realmId, userRealmIds]);
+  useEffect(() => {
+    if (orgId && !orgOptions.some((org) => org.id === orgId)) setOrgId("");
+  }, [orgId, orgOptions]);
+
+  const remove = async () => {
+    if (!user || !realmId) return;
+    const binding =
+      mode === "realm"
+        ? realmUserBindings.find((item) => item.userId === user.id && item.realmId === realmId)
+        : orgUserBindings.find(
+            (item) => item.userId === user.id && item.realmId === realmId && item.orgId === orgId,
+          );
+    if (!binding) {
+      toast.error("当前绑定已不存在，请刷新后重试");
+      return;
+    }
+    setSaving(true);
+    try {
+      if (mode === "realm") await realmUserApi.remove(binding.id);
+      else await orgUserApi.remove(binding.id);
+      toast.success(mode === "realm" ? "已从该领域移除" : "已从该组织移除");
+      await queryClient.invalidateQueries({ queryKey: optionKeys.realmUser });
+      await queryClient.invalidateQueries({ queryKey: optionKeys.orgUser });
+      onRemoved();
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "移除失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="从领域/组织移除"
+      description={user ? `移除「${user.name}」的绑定；不会删除账号或人员档案。` : undefined}
+      width="max-w-[520px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button variant="danger" onClick={() => void remove()} loading={saving} disabled={!realmId || (mode === "org" && !orgId)}>
+            移除
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <OptionButtons
+          ariaLabel="移除方式"
+          value={mode}
+          onChange={(next) => {
+            setMode(next === "org" ? "org" : "realm");
+            setOrgId("");
+          }}
+          options={[
+            { value: "realm", label: "从领域移除" },
+            { value: "org", label: "从组织移除" },
+          ]}
+        />
+        <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+          领域
+          <Select value={realmId} onChange={(event) => setRealmId(event.target.value)} className="h-8 w-auto min-w-[180px] text-[12.5px]">
+            <option value="">请选择该用户所在领域</option>
+            {realmOptions.map((realm) => (
+              <option key={realm.id} value={realm.id}>
+                {realm.name}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {mode === "org" && (
+          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+            组织
+            <Select value={orgId} onChange={(event) => setOrgId(event.target.value)} className="h-8 w-auto min-w-[220px] text-[12.5px]">
+              <option value="">请选择该用户所在组织</option>
+              {orgOptions.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {`${"　".repeat(orgDepth(org.treeCode))}${org.name}`}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        <p className="text-[11.5px] leading-relaxed text-muted">
+          {mode === "realm"
+            ? "只解除该领域的 realm_user 绑定；组织任职记录保持不变。"
+            : "只解除这一个组织的 org_user 绑定；该用户的领域绑定与其它组织任职保持不变。"}
+        </p>
+        {realmOptions.length === 0 && (
+          <p className="text-[11.5px] text-warn">该用户当前没有领域绑定，无法移除。</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** 初始密码生成规则配置。 */
+function InitPasswordRuleModal({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const query = useQuery({
+    queryKey: ["init-password-rule"],
+    queryFn: () => userApi.initPasswordRule(),
+    enabled: open,
+    staleTime: 0,
+  });
+  const [form, setForm] = useState<AdmInitPasswordRuleVo>({
+    mode: "fixed",
+    fixed: "123456",
+    length: "10",
+    charset: "alnum",
+    suffixLen: "4",
+    template: "{name}{rand:4}",
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open && query.data) {
+      setForm(query.data);
+      setError(null);
+    }
+    // 只在打开时回填，避免后台刷新覆盖正在编辑的内容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query.dataUpdatedAt]);
+
+  const patch = (next: Partial<AdmInitPasswordRuleVo>) => setForm((value) => ({ ...value, ...next }));
+  const save = async () => {
+    const length = Number(form.length);
+    const suffixLen = Number(form.suffixLen);
+    if (!Number.isInteger(length) || length < 1 || length > 64) {
+      setError("随机口令长度需在 1~64 之间");
+      return;
+    }
+    if (!Number.isInteger(suffixLen) || suffixLen < 0 || suffixLen > 32) {
+      setError("截取位数需在 0~32 之间");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await userApi.saveInitPasswordRule({
+        mode: form.mode,
+        fixed: form.fixed,
+        length,
+        charset: form.charset,
+        suffixLen,
+        template: form.template,
+      });
+      toast.success("初始密码生成规则已保存");
+      if (saved) setForm(saved);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const modeHint = INIT_PASSWORD_MODES.find((item) => item.value === form.mode)?.hint ?? "";
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="初始密码生成规则"
+      description="新建账号留空口令、以及管理端重置口令时按此规则生成；生成的明文只显示一次。"
+      width="max-w-[640px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button variant="primary" onClick={() => void save()} loading={saving}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      {query.isLoading ? (
+        <Spinner label="读取当前规则…" />
+      ) : query.isError ? (
+        <ErrorBlock
+          title="读取失败"
+          error={query.error instanceof Error ? query.error : new Error("查询失败")}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-[12px] text-muted">生成方式</span>
+            <Select value={form.mode} onChange={(event) => patch({ mode: event.target.value })} className="h-9 w-full text-[12.5px]">
+              {INIT_PASSWORD_MODES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+            <span className="mt-1 block text-[11px] text-muted">{modeHint}</span>
+          </label>
+
+          {form.mode === "fixed" && (
+            <label className="block">
+              <span className="mb-1 block text-[12px] text-muted">固定初始口令</span>
+              <Input value={form.fixed} onChange={(event) => patch({ fixed: event.target.value })} className="h-9 text-[13px]" />
+              <span className="mt-1 block text-[11px] text-warn">
+                按你的选择，固定口令存在 adm_option 里，能读选项的管理员可以看到明文。
+              </span>
+            </label>
+          )}
+
+          {(form.mode === "random" || form.mode === "template") && (
+            <div className="flex flex-wrap gap-3">
+              <label className="block">
+                <span className="mb-1 block text-[12px] text-muted">随机串长度（1~64）</span>
+                <Input value={form.length} onChange={(event) => patch({ length: event.target.value })} inputMode="numeric" className="h-9 w-[140px] text-[13px]" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[12px] text-muted">字符集</span>
+                <Select value={form.charset} onChange={(event) => patch({ charset: event.target.value })} className="h-9 w-[180px] text-[12.5px]">
+                  {INIT_PASSWORD_CHARSETS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+          )}
+
+          {["login_name", "mobile_last", "person_code", "id_card_last", "pinyin"].includes(form.mode) && (
+            <label className="block">
+              <span className="mb-1 block text-[12px] text-muted">截取位数 / 随机尾巴位数（0~32）</span>
+              <Input value={form.suffixLen} onChange={(event) => patch({ suffixLen: event.target.value })} inputMode="numeric" className="h-9 w-[160px] text-[13px]" />
+            </label>
+          )}
+
+          {form.mode === "template" && (
+            <label className="block">
+              <span className="mb-1 block text-[12px] text-muted">模板</span>
+              <Input value={form.template} onChange={(event) => patch({ template: event.target.value })} className="h-9 text-[13px]" />
+              <span className="mt-1 block text-[11px] leading-relaxed text-muted">
+                可用占位符：{"{name} {nickName} {mobile} {personCode} {idCard} {pinyin} {userId} {rand:N}"}，例如 {"{pinyin}{rand:4}"}。
+              </span>
+            </label>
+          )}
+
+          {error && <p className="text-[12px] text-danger">{error}</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** 生成的明文只在这里展示一次。 */
+function GeneratedPasswordModal({
+  value,
+  onClose,
+}: {
+  value: AdmInitPasswordVo | null;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={Boolean(value)}
+      onClose={onClose}
+      title="初始口令已生成"
+      description="请立即复制并交给用户；关闭后无法再次查看，只能重新生成。"
+      width="max-w-[520px]"
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          我已保存
+        </Button>
+      }
+    >
+      {value && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-row-hover px-3 py-2.5">
+            <code className="min-w-0 flex-1 break-all font-mono text-[15px] text-ink">{value.password}</code>
+            <CopyButton value={value.password} label="复制初始口令" />
+          </div>
+          <p className="text-[11.5px] leading-relaxed text-muted">
+            该账号已标记为「初始口令」，下次登录会被要求修改。生成方式：
+            {INIT_PASSWORD_MODES.find((item) => item.value === value.mode)?.label ?? value.mode}
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function UsersPage() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -477,6 +970,11 @@ export function UsersPage() {
   const [unlockTarget, setUnlockTarget] = useState<AdmUserVo | null>(null);
   const [unlockReason, setUnlockReason] = useState("");
   const [unlocking, setUnlocking] = useState(false);
+  const [limitTarget, setLimitTarget] = useState<AdmUserVo | null>(null);
+  const [limitSaving, setLimitSaving] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<AdmUserVo | null>(null);
+  const [ruleOpen, setRuleOpen] = useState(false);
+  const [generated, setGenerated] = useState<AdmInitPasswordVo | null>(null);
   const personsQuery = usePersonOptions();
 
   /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
@@ -841,9 +1339,8 @@ export function UsersPage() {
       key: "loginPswd-create",
       label: "登录口令",
       type: "password",
-      required: true,
       createOnly: true,
-      hint: "必填。明文只在浏览器内做一次 SM3 后提交。",
+      hint: "留空则按「初始密码生成规则」自动生成；填了则明文只在浏览器内做一次 SM3 后提交。",
     },
     {
       name: "loginPswd",
@@ -957,17 +1454,53 @@ export function UsersPage() {
   const resetPassword = async (row: AdmUserVo) => {
     const ok = await confirm({
       title: "重置登录口令",
-      description: `确定把「${row.name}」的登录口令重置为服务端默认口令？重置后该账号下次登录需立即修改。`,
+      description: `确定按当前初始密码生成规则重置「${row.name}」的登录口令？重置后该账号下次登录需立即修改。`,
       confirmText: "重置",
       tone: "danger",
     });
     if (!ok) return;
     try {
-      await userApi.resetPassword(row.id);
-      toast.success(`已重置「${row.name}」的登录口令`);
+      const result = await userApi.resetPassword(row.id);
+      if (result) setGenerated(result);
+      else toast.success(`已重置「${row.name}」的登录口令`);
       await queryClient.invalidateQueries({ queryKey: ["user"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "重置口令失败");
+    }
+  };
+
+  const saveUserLimit = async (userId: string, value: number | null) => {
+    setLimitSaving(true);
+    try {
+      const saved = await onlineUserApi.saveUserLimit(userId, value);
+      toast.success(
+        value === null
+          ? "已恢复全局默认上限"
+          : `已设置上限 ${Number(saved?.maxOnlinePerUser ?? 0) === 0 ? "不限制" : saved?.maxOnlinePerUser}`,
+      );
+      setLimitTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["online-user", "user-limit"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "保存上限失败");
+    } finally {
+      setLimitSaving(false);
+    }
+  };
+
+  /** 新建时口令留空：创建完成后按规则生成一次，把明文交给管理员；填了口令就不覆盖。 */
+  const afterCreate = async (values: FormValues, created: AdmUserVo) => {
+    if (String(values.loginPswd ?? "").trim()) return;
+    try {
+      const result = await userApi.generateInitPassword(created.id);
+      if (result) setGenerated(result);
+      else toast.success("账号已创建");
+    } catch (error) {
+      // 表单已经提交成功，这里失败不能回滚；明确提示管理员去行内「重置口令」补生成。
+      toast.error(
+        error instanceof Error
+          ? `账号已创建，但生成初始口令失败：${error.message}`
+          : "账号已创建，但生成初始口令失败，请用行内「重置口令」重试",
+      );
     }
   };
 
@@ -982,9 +1515,14 @@ export function UsersPage() {
         itemLabel={(row) => row.name}
         defaultOrderBy="update_ms:desc"
         toolbarExtra={
-          <Button variant="secondary" onClick={() => setAddOpen(true)}>
-            <Plus size={15} /> 添加用户
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => setAddOpen(true)}>
+              <Plus size={15} /> 添加用户
+            </Button>
+            <Button variant="ghost" onClick={() => setRuleOpen(true)}>
+              初始密码规则
+            </Button>
+          </>
         }
         searchPlaceholder="搜索登录名 / 昵称 / 手机号 / 邮箱 / 身份证 / 实名 / 备注"
         extraQuery={extraQuery}
@@ -1016,19 +1554,48 @@ export function UsersPage() {
         emptyDescription="种子带 admin（系统管理员）、super（平台管理员）、owl（审计员）、system（纯账号）四个账号；都在这里维护。"
         toForm={toForm}
         toPayload={toPayload}
-        rowActions={(row) => (
+        // 删除收进「更多操作」菜单，但仍走 CrudPage 内置的审核口令 + 确认弹窗。
+        canDelete={false}
+        afterCreate={(values, created) => void afterCreate(values, created)}
+        rowActions={(row, helpers) => (
           <>
             <Button size="sm" variant="ghost" onClick={() => void openRoles(row)}>
               <UserCog size={13} /> 角色
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void resetPassword(row)}>
-              <KeyRound size={13} /> 重置口令
             </Button>
             {row.locked && (
               <Button size="sm" variant="ghost" onClick={() => openUnlock(row)}>
                 <LockOpen size={13} /> 解锁
               </Button>
             )}
+            <RowActionsMenu
+              items={[
+                {
+                  key: "limit",
+                  label: "设置上限",
+                  icon: Gauge,
+                  onSelect: () => setLimitTarget(row),
+                },
+                {
+                  key: "reset-password",
+                  label: "重置口令",
+                  icon: KeyRound,
+                  onSelect: () => void resetPassword(row),
+                },
+                {
+                  key: "remove-binding",
+                  label: "从领域/组织移除",
+                  icon: LogOut,
+                  onSelect: () => setRemoveTarget(row),
+                },
+                {
+                  key: "delete",
+                  label: "删除",
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: () => void helpers.remove(row),
+                },
+              ]}
+            />
           </>
         )}
       />
@@ -1095,6 +1662,27 @@ export function UsersPage() {
           />
         </label>
       </Modal>
+
+      <UserLimitModal
+        user={limitTarget}
+        saving={limitSaving}
+        onClose={() => setLimitTarget(null)}
+        onSave={(userId, value) => void saveUserLimit(userId, value)}
+      />
+
+      <RemoveBindingModal
+        user={removeTarget}
+        realms={realms}
+        orgs={orgs}
+        realmUserBindings={realmUserBindings.data ?? []}
+        orgUserBindings={orgUserBindings.data ?? []}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={() => void queryClient.invalidateQueries({ queryKey: ["user"] })}
+      />
+
+      <InitPasswordRuleModal open={ruleOpen} onClose={() => setRuleOpen(false)} />
+
+      <GeneratedPasswordModal value={generated} onClose={() => setGenerated(null)} />
     </>
   );
 }
