@@ -36,3 +36,17 @@ pub struct AdmOnlineLimitDto {
     /// 单账号同时在线会话上限
     pub max_online_per_user: u64,
 }
+
+/// # 账号级同时在线数上限
+///
+/// `maxOnlinePerUser` 传 `null`（或整个字段省略）表示**删除该账号的专属配置**，
+/// 回到全局默认；传数字（含 `0`，表示该账号不限制）则写入/覆盖。
+///
+/// 用 `Option` 而不是约定一个魔法值（如 -1）：数字里没有一个值能安全地表示
+/// 「删掉这条配置」——`0` 已经是「不限制」的合法业务值。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmUserOnlineLimitDto {
+    /// 该账号的同时在线会话上限；`null` = 删除专属配置、回到全局默认
+    pub max_online_per_user: Option<u64>,
+}

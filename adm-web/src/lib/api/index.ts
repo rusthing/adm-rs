@@ -18,6 +18,7 @@ import type {
   AdmMenuVo,
   AdmOnlineLimitVo,
   AdmOnlineUserPageVo,
+  AdmUserOnlineLimitVo,
   PageQuery,
   AdmOpTypeVo,
   AdmOrgTypeVo,
@@ -115,6 +116,17 @@ export const onlineUserApi = {
   /** 修改上限；`0` 表示不限制。后端 DTO 是 u64，必须传数字而不是字符串 */
   saveLimit: (body: { maxOnlineTotal: number; maxOnlinePerUser: number }) =>
     request<AdmOnlineLimitVo>("/adm/online-user/limit", { method: "PUT", body }),
+  /** 读取某账号的专属上限（没有配置时 inherited=true，值为全局默认） */
+  userLimit: (userId: string) =>
+    request<AdmUserOnlineLimitVo>(
+      `/adm/online-user/user/${encodeURIComponent(userId)}/limit`,
+    ),
+  /** 设置/删除某账号的专属上限；传 null 删除配置、回到全局默认 */
+  saveUserLimit: (userId: string, maxOnlinePerUser: number | null) =>
+    request<AdmUserOnlineLimitVo>(
+      `/adm/online-user/user/${encodeURIComponent(userId)}/limit`,
+      { method: "PUT", body: { maxOnlinePerUser } },
+    ),
   /** 强制单条会话下线；`false` 表示会话已结束 */
   kick: (id: string) =>
     request<boolean>(`/adm/online-user/${encodeURIComponent(id)}`, { method: "DELETE" }),

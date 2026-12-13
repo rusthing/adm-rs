@@ -36,6 +36,14 @@ const _: () = {
             template: "/adm/online-user/limit",
         },
         robotech::web::RouteSpec {
+            method: "GET",
+            template: "/adm/online-user/user/{id}/limit",
+        },
+        robotech::web::RouteSpec {
+            method: "PUT",
+            template: "/adm/online-user/user/{id}/limit",
+        },
+        robotech::web::RouteSpec {
             method: "DELETE",
             template: "/adm/online-user/{id}",
         },
@@ -53,6 +61,10 @@ fn build_online_user_router() -> Router {
         .route("/adm/online-user/page", get(page))
         .route("/adm/online-user/stats", get(stats))
         .route("/adm/online-user/limit", get(get_limit).put(save_limit))
+        .route(
+            "/adm/online-user/user/{id}/limit",
+            get(get_user_limit).put(save_user_limit),
+        )
         .route("/adm/online-user/user/{id}", delete(kick_user))
         .route("/adm/online-user/{id}", delete(kick))
         .layer(from_fn(crate::web::auth::require_auth))

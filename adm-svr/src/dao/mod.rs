@@ -27,6 +27,7 @@ mod adm_role_menu_dao;
 mod adm_role_perm_dao;
 mod adm_role_user_dao;
 mod adm_user_dao;
+mod adm_user_online_limit_dao;
 
 pub use adm_app_dao::*;
 pub use adm_lock_log_dao::*;
@@ -57,3 +58,4 @@ pub use adm_role_menu_dao::*;
 pub use adm_role_perm_dao::*;
 pub use adm_role_user_dao::*;
 pub use adm_user_dao::*;
+pub use adm_user_online_limit_dao::*;

@@ -46,8 +46,7 @@ use crate::mo::{
 };
 use crate::utils::{
     AdmPasswordUtils, AdmTokenUtils, get_login_fail_limit, get_login_lock_ms,
-    get_max_online_per_user, get_max_online_total,
-    get_verify_password_fail_limit, get_verify_password_window_ms,
+    get_max_online_total, get_verify_password_fail_limit, get_verify_password_window_ms,
 };
 use crate::vo::{
     AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmPermVo, AdmUserVo, AdmVerifyAuditPasswordVo,
@@ -1096,7 +1095,9 @@ impl AdmAuthSvc {
     where
         C: ConnectionTrait,
     {
-        let per_user_limit = get_max_online_per_user();
+        // 账号专属上限优先，没有配置才用全局默认；`super` 这类多节点共用凭证
+        // 可以单独放宽，不必为了它把全站的单账号上限一起抬高。
+        let per_user_limit = AdmOnlineSvc::effective_per_user_limit(user.id as u64).await;
         if per_user_limit == 0 {
             return Ok(());
         }

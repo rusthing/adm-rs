@@ -341,6 +341,10 @@ export interface AdmOnlineUserVo {
   expireMs: string;
   /** 该会话的空闲时长 */
   idleMs: string;
+  /** 该账号生效的同时在线会话上限（账号专属优先）；0 = 不限制 */
+  maxOnlinePerUser: string;
+  /** 该上限是否来自账号专属配置 */
+  perUserLimitCustom: boolean;
 }
 
 export interface AdmOnlineClientCountVo {
@@ -369,6 +373,13 @@ export interface AdmOnlineUserPageVo {
 export interface AdmOnlineLimitVo {
   maxOnlineTotal: string;
   maxOnlinePerUser: string;
+}
+
+/** 某账号的同时在线数上限；`inherited = true` 表示用的是全局默认。 */
+export interface AdmUserOnlineLimitVo {
+  userId: string;
+  maxOnlinePerUser: string;
+  inherited: boolean;
 }
 
 /** 登录日志页专用最小目录；不含手机号、邮箱、证件号等账号资料。 */

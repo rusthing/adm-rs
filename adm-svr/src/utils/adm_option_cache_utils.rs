@@ -74,11 +74,15 @@ const DEFAULT_SESSION_INIT_TTL_MS: u64 = 30 * 60 * 1000;
 /// 默认不限制是刻意的：全局容量取决于网关与后端能扛多少并发，代码里猜一个数字
 /// 只会在某个业务高峰把整站登录挡死。真正启用要在「在线用户」页按部署容量设置。
 const DEFAULT_MAX_ONLINE_TOTAL: u64 = 0;
-/// 单账号同时在线会话上限默认值：3 条
+/// 单账号同时在线会话上限默认值：5 条
 ///
 /// 超限不拒绝登录，只顶掉该账号最早的那条会话——多设备用户不会被锁在门外，
 /// 也挡住了「一个账号在无数台机器上挂着」这种最常见的会话膨胀。
-const DEFAULT_MAX_ONLINE_PER_USER: u64 = 3;
+///
+/// 取 5 而不是 3：线上存在 `super` 这类被多台节点共用凭证程序化登录的账号，
+/// 3 会让这些登录点互相顶号。对这类账号应当用 `adm_user_online_limit` 单独放宽，
+/// 默认值本身不必为它们收紧到影响正常多设备使用的程度。
+const DEFAULT_MAX_ONLINE_PER_USER: u64 = 5;
 
 /// 选项快照：`code -> value`
 static ADM_OPTION_CACHE: ArcSwapOption<HashMap<String, String>> = ArcSwapOption::const_empty();

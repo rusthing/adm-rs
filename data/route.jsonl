@@ -171,6 +171,7 @@
 {"m":"GET","p":"/adm/online-user/limit","a":"authz","g":"001004004"}
 {"m":"GET","p":"/adm/online-user/page","a":"authz","g":"001004004"}
 {"m":"GET","p":"/adm/online-user/stats","a":"authz","g":"001004004"}
+{"m":"GET","p":"/adm/online-user/user/{id}/limit","a":"authz","g":"001004004"}
 {"m":"GET","p":"/adm/op-log","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/ex","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/ex/{id}","a":"authz","g":"001004002"}
@@ -676,6 +677,7 @@
 {"m":"PUT","p":"/adm/menu","a":"authz","g":"001005008"}
 {"m":"PUT","p":"/adm/menu-perm","a":"authz","g":"001003005"}
 {"m":"PUT","p":"/adm/online-user/limit","a":"authz","g":"001004004"}
+{"m":"PUT","p":"/adm/online-user/user/{id}/limit","a":"authz","g":"001004004"}
 {"m":"PUT","p":"/adm/op-type","a":"authz","g":"001005011"}
 {"m":"PUT","p":"/adm/option","a":"authz","g":"001005012"}
 {"m":"PUT","p":"/adm/org","a":"authz","g":"001002001"}

@@ -161,19 +161,23 @@ function SessionDrawer({
   now,
   canReadOps,
   canKick,
+  canEditLimit,
   kicking,
   onClose,
   onKick,
   onKickUser,
+  onUserLimit,
 }: {
   row: AdmOnlineUserVo | null;
   now: number;
   canReadOps: boolean;
   canKick: boolean;
+  canEditLimit: boolean;
   kicking: boolean;
   onClose: () => void;
   onKick: (row: AdmOnlineUserVo) => void;
   onKickUser: (row: AdmOnlineUserVo) => void;
+  onUserLimit: (row: AdmOnlineUserVo) => void;
 }) {
   const left = row ? remaining(Number(row.expireMs), now) : null;
   return (
@@ -186,6 +190,11 @@ function SessionDrawer({
       footer={
         row && canKick ? (
           <>
+            {row.userId && canEditLimit && (
+              <Button variant="ghost" onClick={() => onUserLimit(row)} icon={<Settings2 size={14} />}>
+                专属上限
+              </Button>
+            )}
             {row.userId && (
               <Button variant="ghost" onClick={() => onKickUser(row)} disabled={kicking}>
                 该账号全部下线
@@ -229,6 +238,13 @@ function SessionDrawer({
                   空闲上限 {Math.max(1, Math.round(Number(row.idleMs) / 60000))} 分钟
                 </span>
               )}
+            </span>
+            <span className="text-muted">本账号上限</span>
+            <span className="text-ink-soft">
+              {limitText(row.maxOnlinePerUser)}
+              <Badge tone={row.perUserLimitCustom ? "accent" : "neutral"} className="ml-1.5">
+                {row.perUserLimitCustom ? "专属" : "全局默认"}
+              </Badge>
             </span>
             <span className="text-muted">会话 ID</span>
             <span className="font-mono text-[11px] text-ink-soft">{row.id}</span>
@@ -340,6 +356,110 @@ function LimitModal({
   );
 }
 
+/** 账号专属上限：设置数字，或清空回到全局默认 */
+function UserLimitModal({
+  row,
+  saving,
+  onClose,
+  onSave,
+}: {
+  row: AdmOnlineUserVo | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (userId: string, value: number | null) => void;
+}) {
+  const userId = row?.userId ?? null;
+  const query = useQuery({
+    queryKey: ["online-user", "user-limit", userId],
+    queryFn: () => onlineUserApi.userLimit(userId as string),
+    enabled: Boolean(userId),
+    staleTime: 0,
+  });
+  const [value, setValue] = useState("0");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    setValue(String(Number(query.data?.maxOnlinePerUser ?? 0)));
+    setError(null);
+    // 每次打开都用服务端当前值回填；refetch 后也要跟上
+  }, [userId, query.dataUpdatedAt]);
+
+  const submit = (clear: boolean) => {
+    if (!userId) return;
+    if (!clear) {
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        setError("必须是不小于 0 的整数；0 = 该账号不限制");
+        return;
+      }
+    }
+    setError(null);
+    onSave(userId, clear ? null : Number(value));
+  };
+
+  const inherited = query.data?.inherited ?? true;
+  return (
+    <Modal
+      open={Boolean(row)}
+      onClose={onClose}
+      title="账号专属上限"
+      description={row ? `${row.userName ?? row.userId ?? "--"} 的同时在线会话数上限` : undefined}
+      width="max-w-[420px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            取消
+          </Button>
+          {!inherited && (
+            <Button variant="ghost" onClick={() => submit(true)} loading={saving}>
+              恢复全局默认
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => submit(false)} loading={saving}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      {query.isLoading ? (
+        <Spinner label="读取当前上限…" />
+      ) : query.isError ? (
+        <ErrorBlock
+          title="读取失败"
+          error={query.error instanceof Error ? query.error : new Error("查询失败")}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <div className="space-y-2">
+          <label className="block">
+            <span className="mb-1 block text-[12px] text-muted">该账号同时在线会话数</span>
+            <input
+              value={value}
+              onChange={(event) => setValue(event.target.value.trim())}
+              inputMode="numeric"
+              className="h-9 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+            />
+            <span className="mt-1 block text-[11px] text-muted">
+              超限顶掉该账号最早的会话；0 = 该账号不限制
+            </span>
+          </label>
+          <p className="text-[11.5px] text-muted">
+            {inherited
+              ? `当前继承全局默认 ${limitText(query.data?.maxOnlinePerUser)}，保存后即为该账号单独指定。`
+              : "该账号已有专属上限；点「恢复全局默认」可以删掉这条配置。"}
+          </p>
+          {error && (
+            <p role="alert" className="rounded-lg bg-danger/10 px-2.5 py-2 text-[11.5px] text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function OnlineUsersPage() {
   const { hasPerm } = useAuth();
   const toast = useToast();
@@ -356,6 +476,7 @@ export function OnlineUsersPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [selected, setSelected] = useState<AdmOnlineUserVo | null>(null);
   const [limitOpen, setLimitOpen] = useState(false);
+  const [limitUser, setLimitUser] = useState<AdmOnlineUserVo | null>(null);
   const [busy, setBusy] = useState(false);
   // 空闲剩余要自己走秒：接口 10 秒刷一次，倒计时不能跟着跳
   const [now, setNow] = useState(() => Date.now());
@@ -474,6 +595,23 @@ export function OnlineUsersPage() {
     }
   };
 
+  const saveUserLimit = async (userId: string, value: number | null) => {
+    setBusy(true);
+    try {
+      const saved = await onlineUserApi.saveUserLimit(userId, value);
+      toast.success(
+        value === null ? "已恢复全局默认" : "已保存",
+        saved ? `${saved.userId} · ${limitText(saved.maxOnlinePerUser)}` : undefined,
+      );
+      setLimitUser(null);
+      await query.refetch();
+    } catch (error) {
+      toast.error("保存失败", error instanceof Error ? error.message : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -538,7 +676,7 @@ export function OnlineUsersPage() {
           value={limitText(stats?.maxOnlinePerUser)}
           suffix={Number(stats?.maxOnlinePerUser ?? 0) > 0 ? "条" : undefined}
           icon={<Clock3 size={15} />}
-          footer="超限顶掉最早会话"
+          footer="超限顶掉最早会话 · 可在行内为个别账号单独指定"
         />
       </div>
 
@@ -657,6 +795,19 @@ export function OnlineUsersPage() {
                         <Badge tone={left.tone}>{left.text}</Badge>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right">
+                        {canEditLimit && row.userId && (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            icon={<Settings2 size={12} />}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setLimitUser(row);
+                            }}
+                          >
+                            上限
+                          </Button>
+                        )}
                         {canKick && (
                           <Button
                             size="xs"
@@ -693,10 +844,19 @@ export function OnlineUsersPage() {
         now={now}
         canReadOps={canReadOps}
         canKick={canKick}
+        canEditLimit={canEditLimit}
         kicking={busy}
         onClose={() => setSelected(null)}
         onKick={(row) => void kick(row)}
         onKickUser={(row) => void kickUser(row)}
+        onUserLimit={(row) => setLimitUser(row)}
+      />
+
+      <UserLimitModal
+        row={limitUser}
+        saving={busy}
+        onClose={() => setLimitUser(null)}
+        onSave={(userId, value) => void saveUserLimit(userId, value)}
       />
 
       <LimitModal

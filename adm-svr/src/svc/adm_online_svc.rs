@@ -28,16 +28,16 @@
 //! 判定发生在登录事务里（口令与账号状态都通过之后），踢掉的会话在事务提交后
 //! 才吊销 Redis，顺序与现有顶号逻辑一致：先写库，再删键。
 
-use crate::dao::{AdmLoginLogDao, AdmOptionDao, AdmUserDao};
-use crate::dto::{AdmOnlineLimitDto, AdmOnlineUserQueryDto};
-use crate::mo::{adm_login_log, adm_option, adm_user};
+use crate::dao::{AdmLoginLogDao, AdmOptionDao, AdmUserDao, AdmUserOnlineLimitDao};
+use crate::dto::{AdmOnlineLimitDto, AdmOnlineUserQueryDto, AdmUserOnlineLimitDto};
+use crate::mo::{adm_login_log, adm_option, adm_user, adm_user_online_limit};
 use crate::utils::{
     AdmTokenUtils, OPTION_MAX_ONLINE_PER_USER, OPTION_MAX_ONLINE_TOTAL, get_max_online_per_user,
     get_max_online_total, refresh_adm_option_cache,
 };
 use crate::vo::{
     AdmOnlineClientCountVo, AdmOnlineLimitVo, AdmOnlineStatsVo, AdmOnlineUserPageVo,
-    AdmOnlineUserVo,
+    AdmOnlineUserVo, AdmUserOnlineLimitVo,
 };
 use robotech::api::{PageRx, Ro, U64};
 use robotech::db::get_db_conn;
@@ -102,6 +102,8 @@ impl AdmOnlineSvc {
             .into_iter()
             .collect();
         let users = Self::load_users(&user_ids).await?;
+        // 账号级上限覆盖：列表里标出哪些账号被单独指定过
+        let overrides = Self::load_user_overrides(&user_ids).await?;
 
         // 汇总按全部在线会话算，不受关键字筛选影响：KPI 卡片的数字不能因为
         // 用户在搜索框里打了两个字就变小。
@@ -166,7 +168,7 @@ impl AdmOnlineSvc {
         let end = (start + size as usize).min(filtered.len());
         let list: Vec<AdmOnlineUserVo> = filtered[start..end]
             .iter()
-            .map(|row| Self::to_vo(row, &users))
+            .map(|row| Self::to_vo(row, &users, &overrides))
             .collect();
 
         Ok(
@@ -261,6 +263,131 @@ impl AdmOnlineSvc {
         }
         refresh_adm_option_cache().await;
         Ok(Ro::success("已保存".to_string()).extra(Some(Self::limit())))
+    }
+
+    /// # 读取某账号的同时在线数上限
+    ///
+    /// ## 参数
+    /// * `user_id` - 账号 ID
+    ///
+    /// ## 返回值
+    /// * `Ro<AdmUserOnlineLimitVo>` - 生效值，以及它是否来自全局默认
+    pub async fn user_limit(user_id: u64) -> Result<Ro<AdmUserOnlineLimitVo>, SvcError> {
+        let db = get_db_conn()?;
+        let custom = Self::find_user_override(user_id, db.as_ref()).await?;
+        Ok(Ro::success("查询成功".to_string()).extra(Some(AdmUserOnlineLimitVo {
+            user_id: U64(user_id),
+            max_online_per_user: U64(custom.unwrap_or_else(get_max_online_per_user)),
+            inherited: custom.is_none(),
+        })))
+    }
+
+    /// # 保存某账号的同时在线数上限
+    ///
+    /// `dto.max_online_per_user` 为 `None` 时**删除**该账号的专属配置，回到全局
+    /// 默认；为数字（含 0，表示该账号不限制）时写入或覆盖。
+    ///
+    /// ## 参数
+    /// * `user_id` - 账号 ID
+    /// * `dto` - 专属上限，`None` 表示删除配置
+    /// * `operator_id` - 操作者 ID，写审计列
+    ///
+    /// ## 错误
+    /// * 账号不存在（`adm_user_online_limit.user_id` 有外键，先给出明确提示而不是
+    ///   把外键错误抛到前端）
+    pub async fn save_user_limit(
+        user_id: u64,
+        dto: AdmUserOnlineLimitDto,
+        operator_id: u64,
+    ) -> Result<Ro<AdmUserOnlineLimitVo>, SvcError> {
+        let db = get_db_conn()?;
+        let now = now_ms() as i64;
+
+        let exists = adm_user::Entity::find_by_id(user_id as i64)
+            .one(db.as_ref())
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+        if exists.is_none() {
+            return Ok(Ro::warn(format!("账号 {user_id} 不存在")).extra(None));
+        }
+
+        let existing = adm_user_online_limit::Entity::find()
+            .filter(adm_user_online_limit::Column::UserId.eq(user_id as i64))
+            .one(db.as_ref())
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+
+        match (dto.max_online_per_user, existing) {
+            // 删除专属配置
+            (None, Some(row)) => {
+                adm_user_online_limit::Entity::delete_by_id(row.id)
+                    .exec(db.as_ref())
+                    .await
+                    .map_err(robotech::dao::DaoError::parse_db_err)?;
+            }
+            (None, None) => {}
+            // 覆盖已有配置
+            (Some(value), Some(row)) => {
+                let mut active: adm_user_online_limit::ActiveModel = row.into();
+                active.max_online_per_user = Set(value as i64);
+                active.updater_id = Set(operator_id as i64);
+                AdmUserOnlineLimitDao::update(active, db.as_ref()).await?;
+            }
+            // 新建配置
+            (Some(value), None) => {
+                let active = adm_user_online_limit::ActiveModel {
+                    id: ActiveValue::NotSet,
+                    user_id: Set(user_id as i64),
+                    max_online_per_user: Set(value as i64),
+                    creater_id: Set(operator_id as i64),
+                    create_ms: Set(now),
+                    updater_id: Set(operator_id as i64),
+                    update_ms: Set(now),
+                    ..Default::default()
+                };
+                AdmUserOnlineLimitDao::insert(active, db.as_ref()).await?;
+            }
+        }
+
+        Self::user_limit(user_id).await
+    }
+
+    /// # 某账号实际生效的同时在线数上限（登录判定用）
+    ///
+    /// 账号专属配置优先，没有才回落到 `adm_option.max_online_per_user`。
+    /// **0 表示不限制**。
+    ///
+    /// 读失败时回落全局默认而不是报错：限额是保护性功能，不能因为一次查询失败
+    /// 就把登录挡下来。
+    pub async fn effective_per_user_limit(user_id: u64) -> u64 {
+        let fallback = get_max_online_per_user();
+        let Ok(db) = get_db_conn() else {
+            return fallback;
+        };
+        match Self::find_user_override(user_id, db.as_ref()).await {
+            Ok(Some(value)) => value,
+            Ok(None) => fallback,
+            Err(error) => {
+                warn!("读取账号 {user_id} 的专属在线数上限失败，回落全局默认: {error}");
+                fallback
+            }
+        }
+    }
+
+    /// 查某账号的专属上限；没有记录返回 `None`
+    async fn find_user_override<C>(user_id: u64, db: &C) -> Result<Option<u64>, SvcError>
+    where
+        C: sea_orm::ConnectionTrait,
+    {
+        let row = adm_user_online_limit::Entity::find()
+            .filter(adm_user_online_limit::Column::UserId.eq(user_id as i64))
+            .one(db)
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+        // 负数是不该出现的数据（写入路径只收 u64）；当作没有配置，回落全局默认
+        Ok(row.and_then(|row| {
+            (row.max_online_per_user >= 0).then_some(row.max_online_per_user as u64)
+        }))
     }
 
     /// # 强制下线单条会话
@@ -508,6 +635,26 @@ impl AdmOnlineSvc {
         map
     }
 
+    /// 批量取账号级上限覆盖：`user_id -> max_online_per_user`
+    ///
+    /// 列表只展示这个账号有没有专属值，一次查询取齐，不要在渲染每行时各查一次。
+    async fn load_user_overrides(ids: &[i64]) -> Result<HashMap<i64, u64>, SvcError> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let db = get_db_conn()?;
+        let rows = adm_user_online_limit::Entity::find()
+            .filter(adm_user_online_limit::Column::UserId.is_in(ids.iter().copied()))
+            .all(db.as_ref())
+            .await
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| row.max_online_per_user >= 0)
+            .map(|row| (row.user_id, row.max_online_per_user as u64))
+            .collect())
+    }
+
     /// 按用户 ID 批量取账号名；走 DAO 以继续应用数据范围策略。
     async fn load_users(ids: &[i64]) -> Result<HashMap<i64, (String, Option<String>)>, SvcError> {
         if ids.is_empty() {
@@ -563,8 +710,13 @@ impl AdmOnlineSvc {
     fn to_vo(
         row: &OnlineRow,
         users: &HashMap<i64, (String, Option<String>)>,
+        overrides: &HashMap<i64, u64>,
     ) -> AdmOnlineUserVo {
         let user = row.log.user_id.and_then(|id| users.get(&id));
+        let custom = row
+            .log
+            .user_id
+            .and_then(|id| overrides.get(&id).copied());
         AdmOnlineUserVo {
             id: U64(row.log.id as u64),
             user_id: row.log.user_id.map(|id| U64(id as u64)),
@@ -577,6 +729,8 @@ impl AdmOnlineSvc {
             last_active_ms: U64(row.last_active_ms),
             expire_ms: U64(row.expire_ms),
             idle_ms: U64(row.idle_ms),
+            max_online_per_user: U64(custom.unwrap_or_else(get_max_online_per_user)),
+            per_user_limit_custom: custom.is_some(),
         }
     }
 }

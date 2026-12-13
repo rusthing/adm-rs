@@ -37,6 +37,14 @@ pub struct AdmOnlineUserVo {
     pub expire_ms: U64,
     /// 该会话的空闲时长（毫秒）
     pub idle_ms: U64,
+    /// 该账号生效的同时在线会话上限；0 = 不限制
+    ///
+    /// 已按「账号专属值优先、否则全局默认」解析过，页面直接展示即可。
+    pub max_online_per_user: U64,
+    /// 这个上限是否来自账号专属配置（`adm_user_online_limit`）
+    ///
+    /// `true` 表示该账号被单独指定过，页面可以标注出来；`false` 表示用全局默认。
+    pub per_user_limit_custom: bool,
 }
 
 /// # 按客户端类型分组的在线会话数
@@ -89,6 +97,20 @@ pub struct AdmOnlineUserPageVo {
 pub struct AdmOnlineLimitVo {
     /// 全局同时在线会话上限；0 = 不限制
     pub max_online_total: U64,
-    /// 单账号同时在线会话上限；0 = 不限制
+    /// 单账号同时在线会话上限（全局默认）；0 = 不限制
     pub max_online_per_user: U64,
+}
+
+/// # 某账号的同时在线数上限
+///
+/// 账号级配置优先，没有配置才回落到 `adm_option.max_online_per_user`。
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmUserOnlineLimitVo {
+    /// 账号 ID
+    pub user_id: U64,
+    /// 该账号生效的同时在线会话上限；0 = 不限制
+    pub max_online_per_user: U64,
+    /// `true` 表示用的是全局默认值（本账号没有专属配置）
+    pub inherited: bool,
 }

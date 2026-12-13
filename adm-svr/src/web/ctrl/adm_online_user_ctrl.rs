@@ -6,6 +6,8 @@
 //! GET    /adm/online-user/page        在线会话分页 + 汇总
 //! GET    /adm/online-user/limit       读取同时在线数上限
 //! PUT    /adm/online-user/limit       修改上限（0 = 不限制）
+//! GET    /adm/online-user/user/{id}/limit   读取某账号的专属上限
+//! PUT    /adm/online-user/user/{id}/limit   设置/删除某账号的专属上限
 //! DELETE /adm/online-user/{id}        强制单条会话下线
 //! DELETE /adm/online-user/user/{id}   强制某账号全部下线
 //! ```
@@ -13,9 +15,11 @@
 //! 身份、数据范围、接口级授权都在路由上的 `require_auth` 中间件里做完；
 //! 处理器只从 `X-User-Id` 取操作者 ID 写审计列。
 
-use crate::dto::{AdmOnlineLimitDto, AdmOnlineUserQueryDto};
+use crate::dto::{AdmOnlineLimitDto, AdmOnlineUserQueryDto, AdmUserOnlineLimitDto};
 use crate::svc::AdmOnlineSvc;
-use crate::vo::{AdmOnlineLimitVo, AdmOnlineStatsVo, AdmOnlineUserPageVo};
+use crate::vo::{
+    AdmOnlineLimitVo, AdmOnlineStatsVo, AdmOnlineUserPageVo, AdmUserOnlineLimitVo,
+};
 use crate::web::auth::current_user_id;
 use axum::Json;
 use axum::debug_handler;
@@ -94,6 +98,55 @@ pub async fn save_limit(
         current_user_id(&headers).map_err(|detail| CtrlError::Runtime(anyhow::anyhow!(detail)))?;
     Ok(Json(
         AdmOnlineSvc::save_limit(dto, operator_id).await?,
+    ))
+}
+
+/// # 读取某账号的同时在线数上限
+///
+/// ## 路径参数
+/// * `id` - 用户 ID
+#[utoipa::path(
+    get,
+    path = "/adm/online-user/user/{id}/limit",
+    params(("id" = u64, Path, description = "用户 ID")),
+    responses((status = OK, body = Ro<AdmUserOnlineLimitVo>))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn get_user_limit(
+    Path(id): Path<u64>,
+) -> Result<Json<Ro<AdmUserOnlineLimitVo>>, CtrlError> {
+    Ok(Json(AdmOnlineSvc::user_limit(id).await?))
+}
+
+/// # 设置或删除某账号的同时在线数上限
+///
+/// 请求体 `maxOnlinePerUser` 为 `null` 表示删除专属配置、回到全局默认；数字
+/// （含 0）表示写入或覆盖。
+///
+/// ## 路径参数
+/// * `id` - 用户 ID
+///
+/// ## 请求头
+/// * `X-User-Id` - 由 `require_auth` 中间件校验后注入
+#[utoipa::path(
+    put,
+    path = "/adm/online-user/user/{id}/limit",
+    params(("id" = u64, Path, description = "用户 ID")),
+    request_body = AdmUserOnlineLimitDto,
+    responses((status = OK, body = Ro<AdmUserOnlineLimitVo>))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn save_user_limit(
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+    Json(dto): Json<AdmUserOnlineLimitDto>,
+) -> Result<Json<Ro<AdmUserOnlineLimitVo>>, CtrlError> {
+    let operator_id =
+        current_user_id(&headers).map_err(|detail| CtrlError::Runtime(anyhow::anyhow!(detail)))?;
+    Ok(Json(
+        AdmOnlineSvc::save_user_limit(id, dto, operator_id).await?,
     ))
 }
 

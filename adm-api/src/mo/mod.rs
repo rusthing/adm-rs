@@ -37,5 +37,6 @@ pub mod adm_role_perm;
 pub mod adm_role_realm_scope;
 pub mod adm_role_user;
 pub mod adm_user;
+pub mod adm_user_online_limit;
 pub mod adm_widget_endpoint;
 pub mod adm_widget_type;
