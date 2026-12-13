@@ -12,7 +12,7 @@ vi.stubGlobal("localStorage", {
 });
 beforeEach(() => store.clear());
 
-const { authHeaders, authUrl, SESSION_KEY, handleUnauthorized } = await import("./auth-core");
+const { authHeaders, authUrl, SESSION_KEY, handleUnauthorized, loginErrorText } = await import("./auth-core");
 
 function seedSession() {
   localStorage.setItem(
@@ -25,6 +25,14 @@ function seedSession() {
     }),
   );
 }
+
+describe("登录错误文案", () => {
+  it("全局同时在线数限额拒绝登录时给出可读提示", () => {
+    expect(loginErrorText({ code: "ADM00012", msg: "raw" })).toBe(
+      "当前同时在线人数已达上限，请稍后再试",
+    );
+  });
+});
 
 describe("v1.2 Cookie 通道", () => {
   it("Web 端不拼 Authorization，也不带身份头", () => {
