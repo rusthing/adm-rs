@@ -272,8 +272,7 @@
           "review": "随 nav.ts 的 run-error 映射一并删除"
         }
       ]
-    },
-    "event": {"root": "event/event-web", "profile": "full", "scope": "event-federated", "remote": "event-web", "expose": "./event-app", "port": 5187}
+    }
   },
   "exceptions": [
     {"app": "uiam", "owner": "uiam-web", "reason": "联邦宿主与 macOS 风格桌面，保留独立布局和工具链，只遵守宿主契约", "review": "新增/修改 remote 加载、主题、路由历史或会话逻辑时"},
