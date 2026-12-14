@@ -242,6 +242,47 @@ export interface AdmAppVo extends AuditFields {
   enabled: boolean;
 }
 
+/** 应用访问认证状态；只包含用户名与测试状态，不包含密码/token/密文。 */
+export interface AdmAppAuthStatusVo {
+  appId: string;
+  appCode: string;
+  adapter: string;
+  openMode: string;
+  personalEnabled: boolean;
+  sharedEnabled: boolean;
+  allowSharedFallback: boolean;
+  configJson?: string;
+  sharedConfigured: boolean;
+  sharedUsername?: string;
+  sharedLastTestStatus?: string;
+  sharedLastTestMessage?: string;
+  sharedLastTestMs?: string;
+  personalConfigured: boolean;
+  personalUsername?: string;
+  personalLastTestStatus?: string;
+  personalLastTestMessage?: string;
+  personalLastTestMs?: string;
+  credentialVersion: string;
+}
+
+export interface AdmAppAuthConfigInput {
+  adapter: string;
+  openMode: string;
+  personalEnabled: boolean;
+  sharedEnabled: boolean;
+  allowSharedFallback: boolean;
+  configJson: string | null;
+}
+
+export interface AdmSharedCredentialInput {
+  username: string | null;
+  /** 留空表示保留原秘密；清除必须显式传 clearSecret。 */
+  secret?: string;
+  clearSecret?: boolean;
+  /** 审核口令 SM3 摘要；服务端在保存/清除前独立校验。 */
+  auditPswd: string;
+}
+
 export interface AdmOpTypeVo extends AuditFields {
   id: string;
   code: string;

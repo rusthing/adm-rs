@@ -1,4 +1,4 @@
-use crate::mo::adm_app;
+use crate::mo::{adm_app, adm_app_auth, adm_app_shared_credential, adm_user_app_credential};
 use crate::vo::AdmAppDirectoryVo;
 use robotech::dao::DaoError;
 use robotech::db::get_db_conn;
@@ -24,9 +24,7 @@ fn directory_query(client_type: Option<i16>) -> Select<adm_app::Entity> {
     if let Some(client_type) = client_type {
         query = query.filter(adm_app::Column::ClientType.eq(client_type));
     }
-    if let Some(app_ids) = crate::svc::current_scope()
-        .and_then(|ctx| ctx.sets.app_ids.clone())
-    {
+    if let Some(app_ids) = crate::svc::current_scope().and_then(|ctx| ctx.sets.app_ids.clone()) {
         query = query.filter(adm_app::Column::Id.is_in(app_ids));
     }
     query
@@ -53,20 +51,78 @@ impl AdmAppSvc {
             .all(db.as_ref())
             .await
             .map_err(DaoError::parse_db_err)?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let auths = adm_app_auth::Entity::find()
+            .filter(adm_app_auth::Column::AppId.is_in(rows.iter().map(|row| row.id)))
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let app_ids = rows.iter().map(|row| row.id).collect::<Vec<_>>();
+        let mut auth_by_app = auths
+            .into_iter()
+            .map(|row| (row.app_id, row))
+            .collect::<std::collections::HashMap<_, _>>();
+        // 目录只回传“是否已配置”，不回传共享用户名、测试详情或任何秘密。
+        let shared = adm_app_shared_credential::Entity::find()
+            .filter(adm_app_shared_credential::Column::AppId.is_in(app_ids.clone()))
+            .filter(adm_app_shared_credential::Column::Enabled.eq(true))
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let shared_configured = shared
+            .into_iter()
+            .map(|row| row.app_id)
+            .collect::<std::collections::HashSet<_>>();
+        let user_id = crate::svc::current_scope().map(|ctx| ctx.user_id as i64);
+        let personal_configured = if let Some(user_id) = user_id {
+            let personal = adm_user_app_credential::Entity::find()
+                .filter(adm_user_app_credential::Column::AppId.is_in(app_ids))
+                .filter(adm_user_app_credential::Column::UserId.eq(user_id))
+                .filter(adm_user_app_credential::Column::Enabled.eq(true))
+                .all(db.as_ref())
+                .await
+                .map_err(DaoError::parse_db_err)?;
+            Some(
+                personal
+                    .into_iter()
+                    .map(|row| row.app_id)
+                    .collect::<std::collections::HashSet<_>>(),
+            )
+        } else {
+            None
+        };
         Ok(rows
             .into_iter()
-            .map(|row| AdmAppDirectoryVo {
-                code: row.code,
-                name: row.name,
-                client_type: row.client_type,
-                kind: row.kind,
-                home_url: row.home_url,
-                icon: row.icon,
-                remote_name: row.remote_name,
-                remote_module: row.remote_module,
-                remote_entry: row.remote_entry,
-                sort_order: row.sort_order,
-                remark: row.remark,
+            .map(|row| {
+                let auth = auth_by_app.remove(&row.id);
+                AdmAppDirectoryVo {
+                    app_id: robotech::api::U64(row.id as u64),
+                    code: row.code,
+                    name: row.name,
+                    client_type: row.client_type,
+                    kind: row.kind,
+                    home_url: row.home_url,
+                    icon: row.icon,
+                    remote_name: row.remote_name,
+                    remote_module: row.remote_module,
+                    remote_entry: row.remote_entry,
+                    sort_order: row.sort_order,
+                    remark: row.remark,
+                    auth_adapter: auth.as_ref().map(|item| item.adapter.clone()),
+                    open_mode: auth.as_ref().map(|item| item.open_mode.clone()),
+                    personal_enabled: auth.as_ref().map(|item| item.personal_enabled),
+                    personal_configured: personal_configured
+                        .as_ref()
+                        .map(|ids| ids.contains(&row.id)),
+                    shared_enabled: auth.as_ref().map(|item| item.shared_enabled),
+                    shared_configured: Some(
+                        auth.as_ref().is_some_and(|item| item.shared_enabled)
+                            && shared_configured.contains(&row.id),
+                    ),
+                    allow_shared_fallback: auth.map(|item| item.allow_shared_fallback),
+                }
             })
             .collect())
     }
@@ -76,6 +132,7 @@ impl AdmAppSvc {
 mod tests {
     use super::*;
     use crate::svc::{AdmScopeCtx, AdmScopeSets, with_scope};
+    use robotech::api::U64;
     use sea_orm::{DatabaseBackend, QueryTrait};
 
     fn ctx(app_ids: Option<Vec<i64>>) -> AdmScopeCtx {
@@ -102,6 +159,47 @@ mod tests {
         statement.split(" WHERE ").nth(1).unwrap_or_default()
     }
 
+    #[test]
+    fn directory_serializes_only_non_secret_desktop_fields() {
+        let vo = AdmAppDirectoryVo {
+            app_id: U64(9_007_199_254_740_993),
+            code: "demo".into(),
+            name: "Demo".into(),
+            client_type: 1,
+            kind: 1,
+            home_url: Some("/demo/".into()),
+            icon: None,
+            remote_name: None,
+            remote_module: None,
+            remote_entry: None,
+            sort_order: 1,
+            remark: None,
+            auth_adapter: Some("basic".into()),
+            open_mode: Some("iframe".into()),
+            personal_enabled: Some(true),
+            personal_configured: Some(false),
+            shared_enabled: Some(true),
+            shared_configured: Some(true),
+            allow_shared_fallback: Some(false),
+        };
+        let value = serde_json::to_value(vo).unwrap();
+        assert_eq!(value["appId"], "9007199254740993");
+        for forbidden in [
+            "secret",
+            "secretCiphertext",
+            "secretNonce",
+            "configJson",
+            "sharedUsername",
+            "sharedLastTestMessage",
+            "createrId",
+            "updaterId",
+        ] {
+            assert!(value.get(forbidden).is_none(), "目录不得包含 {forbidden}");
+        }
+        assert_eq!(value["sharedConfigured"], true);
+        assert_eq!(value["personalConfigured"], false);
+    }
+
     #[tokio::test]
     async fn directory_without_request_context_has_no_app_predicate() {
         let statement = directory_query(Some(1))
@@ -117,7 +215,10 @@ mod tests {
     async fn directory_with_empty_app_scope_matches_nothing() {
         let statement = sql(Some(vec![-1]), Some(1)).await;
         let where_clause = predicate(&statement);
-        assert!(where_clause.contains("\"adm_app\".\"id\" IN (-1)"), "{statement}");
+        assert!(
+            where_clause.contains("\"adm_app\".\"id\" IN (-1)"),
+            "{statement}"
+        );
         assert!(where_clause.contains("client_type"), "{statement}");
     }
 
@@ -125,7 +226,10 @@ mod tests {
     async fn directory_is_filtered_by_app_scope() {
         let statement = sql(Some(vec![7, 8]), None).await;
         let where_clause = predicate(&statement);
-        assert!(where_clause.contains("\"adm_app\".\"id\" IN (7, 8)"), "{statement}");
+        assert!(
+            where_clause.contains("\"adm_app\".\"id\" IN (7, 8)"),
+            "{statement}"
+        );
         assert!(!where_clause.contains("client_type"), "{statement}");
     }
 }

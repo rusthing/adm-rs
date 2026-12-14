@@ -3,6 +3,9 @@ import { crudApi, type CrudApi } from "@/lib/crud-api";
 import { authHeaders } from "@/lib/auth-core";
 import type {
   AdmAppVo,
+  AdmAppAuthStatusVo,
+  AdmAppAuthConfigInput,
+  AdmSharedCredentialInput,
   AdmDashboardSaveInput,
   AdmDashboardVo,
   AdmDashboardWidgetVo,
@@ -197,6 +200,22 @@ export const permApi = crudApi<AdmPermVo>("/adm/perm");
 export const permGroupApi = crudApi<AdmPermGroupVo>("/adm/perm-group");
 export const realmApi = crudApi<AdmRealmVo>("/adm/realm");
 export const appApi = crudApi<AdmAppVo>("/adm/app");
+
+/** 应用访问认证策略与共享凭证；独立于通用应用 CRUD，避免秘密字段进入列表/编辑回显。 */
+export const appAccessApi = {
+  status: (appId: string) =>
+    request<AdmAppAuthStatusVo>(`/adm/app/${encodeURIComponent(appId)}/access`),
+  saveConfig: (appId: string, body: AdmAppAuthConfigInput) =>
+    request<void>(`/adm/app/${encodeURIComponent(appId)}/access/config`, {
+      method: "PUT",
+      body,
+    }),
+  saveShared: (appId: string, body: AdmSharedCredentialInput) =>
+    request<void>(`/adm/app/${encodeURIComponent(appId)}/access/shared`, {
+      method: "PUT",
+      body,
+    }),
+};
 export const orgApi = crudApi<AdmOrgVo>("/adm/org");
 export const orgTypeApi = crudApi<AdmOrgTypeVo>("/adm/org-type");
 export const personApi = crudApi<AdmPersonVo>("/adm/person");

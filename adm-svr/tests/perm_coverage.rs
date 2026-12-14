@@ -483,7 +483,8 @@ fn perm_urns() -> Vec<PermUrn> {
     // 这里合并统计，保持「接口 ↔ URN」仍按最终库状态严格双向相等。
     let add_missing = read_migration("20261204150000_add-missing-app-directory-urn.sql");
     assert!(
-        add_missing.contains("'GET:/adm/app/directory'") && add_missing.contains("where not exists"),
+        add_missing.contains("'GET:/adm/app/directory'")
+            && add_missing.contains("where not exists"),
         "增量迁移必须幂等补 GET:/adm/app/directory"
     );
     urns.push(PermUrn {
@@ -492,7 +493,8 @@ fn perm_urns() -> Vec<PermUrn> {
     });
     let login_directory = read_migration("20261209123000_add-login-user-directory-urn.sql");
     assert!(
-        login_directory.contains("'GET:/adm/login-log/user-directory'") && login_directory.contains("where not exists"),
+        login_directory.contains("'GET:/adm/login-log/user-directory'")
+            && login_directory.contains("where not exists"),
         "增量迁移必须幂等补登录日志用户目录 URN"
     );
     urns.push(PermUrn {
@@ -510,7 +512,10 @@ fn perm_urns() -> Vec<PermUrn> {
             menu_ref.contains(&format!("'{urn}'")) && menu_ref.contains("where not exists"),
             "菜单引用增量迁移缺少幂等 URN：{urn}"
         );
-        urns.push(PermUrn { perm_id, urn: urn.to_string() });
+        urns.push(PermUrn {
+            perm_id,
+            urn: urn.to_string(),
+        });
     }
     let login_fail = read_migration("20261210100000_add-login-fail-log.sql");
     assert!(
@@ -551,10 +556,14 @@ fn perm_urns() -> Vec<PermUrn> {
         (653, "DELETE:/adm/role-app-scope/{id}"),
     ] {
         assert!(
-            role_app_scope.contains(&format!("'{urn}'")) && role_app_scope.contains("where not exists"),
+            role_app_scope.contains(&format!("'{urn}'"))
+                && role_app_scope.contains("where not exists"),
             "角色应用范围迁移缺少幂等 URN：{urn}"
         );
-        urns.push(PermUrn { perm_id, urn: urn.to_string() });
+        urns.push(PermUrn {
+            perm_id,
+            urn: urn.to_string(),
+        });
     }
     let desktop_layout = read_migration("20261211150000_add-uiam-desktop-layout-perms.sql");
     assert!(
@@ -566,6 +575,21 @@ fn perm_urns() -> Vec<PermUrn> {
         perm_id: 655,
         urn: "GET:/adm/role/options/desktop-layout".to_string(),
     });
+    let app_access = read_migration("20261213132000_add-app-access-perm-urns.sql");
+    for (perm_id, urn) in [
+        (58, "GET:/adm/app/{id}/access"),
+        (60, "PUT:/adm/app/{id}/access/config"),
+        (60, "PUT:/adm/app/{id}/access/shared"),
+    ] {
+        assert!(
+            app_access.contains(&format!("'{urn}'")) && app_access.contains("where not exists"),
+            "应用访问认证迁移缺少幂等 URN：{urn}"
+        );
+        urns.push(PermUrn {
+            perm_id,
+            urn: urn.to_string(),
+        });
+    }
     urns
 }
 
@@ -599,7 +623,11 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/menu-perm", "menu_perm", "菜单绑定"),
         ("/adm/perm-group", "perm_group", "权限分组"),
         ("/adm/role-group", "role_group", "角色分组"),
-        ("/adm/role/options/desktop-layout", "desktop_layout", "桌面布局"),
+        (
+            "/adm/role/options/desktop-layout",
+            "desktop_layout",
+            "桌面布局",
+        ),
         ("/adm/role-app-scope", "role_app_scope", "角色应用范围"),
         ("/adm/role-menu", "role_menu", "角色菜单"),
         ("/adm/role-perm", "role_perm", "角色权限"),
@@ -663,19 +691,44 @@ fn every_route_has_exact_permission_point() {
         "认证豁免接口清单变了：确认新接口确实该免认证，再补进这张表"
     );
 
-    assert_eq!(urns.len(), 682, "URN 数量应为 682（含桌面角色选项）");
+    // 个人凭证接口挂 require_auth，但只能操作当前登录用户自己的数据，
+    // 因此不挂管理权限 URN，也绝不能归入上面的匿名豁免。
+    let login_only: BTreeSet<Route> = [
+        ("GET", "/adm/my/app-access"),
+        ("PUT", "/adm/my/app-access/{app_id}"),
+        ("DELETE", "/adm/my/app-access/{app_id}"),
+    ]
+    .into_iter()
+    .map(|(method, path)| (method.to_string(), path.to_string()))
+    .collect();
+    for route in &login_only {
+        assert!(routes.contains(route), "个人凭证路由不存在：{route:?}");
+        assert!(
+            !auth_routes.contains(route),
+            "个人凭证路由不能匿名豁免：{route:?}"
+        );
+    }
+
+    assert_eq!(urns.len(), 685, "URN 数量应为 685（含应用访问认证）");
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns
         .iter()
         .map(|item| {
-            split_urn(&item.urn)
-                .unwrap_or_else(|| panic!("权限 URN 格式非法：{}", item.urn))
+            split_urn(&item.urn).unwrap_or_else(|| panic!("权限 URN 格式非法：{}", item.urn))
         })
         .collect();
     assert_eq!(urn_routes.len(), urns.len(), "存在重复或非法的 URN");
 
-    let missing: Vec<String> = routes
+    // `/internal/**` 走独立 HMAC 服务认证，不是用户会话，也不对应管理权限 URN。
+    let internal_routes: BTreeSet<Route> = routes
+        .iter()
+        .filter(|(_, path)| path.starts_with("/internal/"))
+        .cloned()
+        .collect();
+    let non_urn_routes: BTreeSet<Route> = login_only.union(&internal_routes).cloned().collect();
+    let permission_routes: BTreeSet<Route> = routes.difference(&non_urn_routes).cloned().collect();
+    let missing: Vec<String> = permission_routes
         .difference(&urn_routes)
         .map(|(m, p)| format!("{m}:{p}"))
         .collect();
@@ -686,7 +739,7 @@ fn every_route_has_exact_permission_point() {
     );
 
     let phantom: Vec<String> = urn_routes
-        .difference(&routes)
+        .difference(&permission_routes)
         .map(|(m, p)| format!("{m}:{p}"))
         .collect();
     assert!(
@@ -705,9 +758,14 @@ fn code_catalog_covers_every_seed_group() {
     use adm_svr::svc::perm_group_catalog::find_by_tree_code;
 
     for group in perm_groups() {
-        let def = find_by_tree_code(&group.tree_code)
-            .unwrap_or_else(|| panic!("代码目录缺少历史分组 {}（{}）", group.tree_code, group.name));
-        assert_eq!(def.id, group.id, "分组 {} 的 id 与种子不一致", group.tree_code);
+        let def = find_by_tree_code(&group.tree_code).unwrap_or_else(|| {
+            panic!("代码目录缺少历史分组 {}（{}）", group.tree_code, group.name)
+        });
+        assert_eq!(
+            def.id, group.id,
+            "分组 {} 的 id 与种子不一致",
+            group.tree_code
+        );
         assert_eq!(
             def.name, group.name,
             "分组 {} 的名称与种子不一致",
@@ -880,11 +938,7 @@ fn permission_rows_follow_contract() {
                 "接口 {path} 的 subject 应为 {subject_name}，实际 {}",
                 perm.subject
             );
-            assert!(
-                item.urn.chars().count() <= 100,
-                "urn 超长：{}",
-                item.urn
-            );
+            assert!(item.urn.chars().count() <= 100, "urn 超长：{}", item.urn);
         }
     }
 
@@ -973,7 +1027,10 @@ fn desktop_layout_incremental_seed_is_complete() {
         "GET:/uiam/widgets/layout/manage",
         "PUT:/uiam/widgets/layout",
     ] {
-        assert!(sql.contains(&format!("'{urn}'")), "桌面布局种子缺少 URN：{urn}");
+        assert!(
+            sql.contains(&format!("'{urn}'")),
+            "桌面布局种子缺少 URN：{urn}"
+        );
     }
     for op in ["query", "modify"] {
         assert!(
@@ -1083,8 +1140,14 @@ fn restructure_clears_legacy_links_before_reseeding() {
     let first_insert = sql
         .find("insert into adm_perm (id, group_id, subject")
         .expect("迁移应写入新权限");
-    for marker in ["delete from adm_menu_perm", "delete from adm_role_perm", "delete from adm_perm"] {
-        let at = sql.find(marker).unwrap_or_else(|| panic!("迁移缺少 {marker}"));
+    for marker in [
+        "delete from adm_menu_perm",
+        "delete from adm_role_perm",
+        "delete from adm_perm",
+    ] {
+        let at = sql
+            .find(marker)
+            .unwrap_or_else(|| panic!("迁移缺少 {marker}"));
         assert!(at < first_insert, "{marker} 必须发生在新权限写入之前");
     }
 

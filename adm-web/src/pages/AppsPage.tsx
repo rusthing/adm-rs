@@ -1,6 +1,11 @@
+import { useState } from "react";
+import { KeyRound } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { AppAccessDrawer } from "@/components/apps/AppAccessDrawer";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { Badge } from "@/components/ui/primitives";
+import { useAuth } from "@/auth/AuthContext";
 import type { AdmAppVo, FormValues } from "@/lib/types";
 
 /**
@@ -59,6 +64,16 @@ function optionalText(value: FormValues[string]): string | null {
  * 改了就找不到对应窗口。
  */
 export function AppsPage() {
+  const { hasPerm } = useAuth();
+  const canReadAccess = hasPerm("GET:/adm/app/{id}/access");
+  const [accessApp, setAccessApp] = useState<AdmAppVo | null>(null);
+  const [accessOpen, setAccessOpen] = useState(false);
+
+  const openAccess = (row: AdmAppVo) => {
+    setAccessApp(row);
+    setAccessOpen(true);
+  };
+
   const columns: CrudColumn<AdmAppVo>[] = [
     { key: "name", label: "应用", render: (row) => <span className="font-medium text-ink">{row.name}</span> },
     { key: "code", label: "编码", render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
@@ -210,6 +225,7 @@ export function AppsPage() {
   });
 
   return (
+    <>
     <CrudPage<AdmAppVo>
       title="应用管理"
       subtitle="应用既是菜单树的归属单位，也是 uiam 桌面的应用目录：端类型决定谁看得见，入口地址决定点开去哪。"
@@ -228,6 +244,30 @@ export function AppsPage() {
       emptyDescription="种子带平台管理、各控制台与内置面板；老 admin-web 以「外部应用」登记。新建应用后，再到「菜单管理」给它建菜单树（外部应用不需要菜单）。"
       toForm={toForm}
       toPayload={toPayload}
+      rowActions={
+        canReadAccess
+          ? (row) => (
+              <RowActionsMenu
+                items={[
+                  {
+                    key: "access",
+                    label: "访问认证",
+                    icon: KeyRound,
+                    onSelect: () => openAccess(row),
+                  },
+                ]}
+              />
+            )
+          : undefined
+      }
     />
+    {accessApp && (
+      <AppAccessDrawer
+        app={accessApp}
+        open={accessOpen}
+        onClose={() => setAccessOpen(false)}
+      />
+    )}
+  </>
   );
 }

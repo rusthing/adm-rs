@@ -48,6 +48,12 @@ redis = { workspace = true }
 p521 = "0.14.0"
 # p521 0.14 的密钥生成吃 rand_core 0.10 的 TryCryptoRng，SysRng 就是系统熵源
 getrandom = { version = "0.4", features = ["sys_rng"] }
+# 第三方应用凭证的可逆认证加密；主密钥只从部署环境读取
+aes-gcm = "0.10.3"
+base64 = "0.22.1"
+hmac = "0.12.1"
+hex = "0.4.3"
+subtle = "2.6.1"
 
 wheel-rs = { workspace = true }
 idworker = { workspace = true, features = ["utils"] }
