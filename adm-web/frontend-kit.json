@@ -2,6 +2,7 @@
   "version": "1.0.0",
   "master": "adm-rs/adm-web",
   "scopeClassSuffix": "-federated",
+  "packageManager": "pnpm@12.14.0",
   "dependencies": {
     "@tanstack/react-query": "^5.59.0",
     "lucide-react": "^0.468.0",
@@ -158,6 +159,18 @@
           "owner": "dtw-web",
           "reason": "除母版导航用例外，包含 dtw 全量菜单按 appId 收敛与 ephemeral code 兜底的专项回归，不能被 adm 测试覆盖",
           "review": "随 nav.ts 的 scope/ephemeral 差异一并复核删除或保留"
+        },
+        {
+          "file": "src/components/layout/use-shell-apps.ts",
+          "owner": "dtw-web",
+          "reason": "复用统一目录查询、pending/error 与失败关闭语义，但保留 dtw 的 shouldKeepEphemeralMenus 定制判断和既有菜单类型",
+          "review": "dtw ephemeral 策略与其他端统一后取消覆盖；adm 目录接口、异步作用域状态或失败关闭规则变化时重新合并"
+        },
+        {
+          "file": "src/components/layout/CommandPalette.tsx",
+          "owner": "dtw-web",
+          "reason": "保留 dtw 命令面板的既有交互和菜单类型，仅接入 AppShell 传入的收敛菜单，禁止回退全量 authz.menus",
+          "review": "dtw 命令面板与 adm 实现合并后取消覆盖；adm 搜索、键盘导航或菜单数据结构变化时人工对账"
         },
         {
           "file": "src/components/ui/OptionButtons.tsx",

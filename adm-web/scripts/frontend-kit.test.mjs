@@ -35,6 +35,7 @@ afterEach(() => {
   for (const path of fixtures.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
+// 该组会多次启动真实 CLI 并复制完整 kit；慢机/并发构建时默认 5s 容易误报超时。
 describe("frontend-kit localOverrides", () => {
   it("首次同步不隐式批准；普通 sync 不刷新批准哈希；approve 后才通过", () => {
     const target = makeTarget();
@@ -89,7 +90,54 @@ describe("frontend-kit localOverrides", () => {
     expect(missingTargetApproval.code).toBe(1);
     expect(missingTargetApproval.output).toContain("尚未批准");
     expect(existsSync(file)).toBe(true);
-  });
+  }, 30_000);
+
+  it("packageManager 缺失或与 kit 基线不一致时报告漂移，独立仓脚本同样生效", () => {
+    const target = makeTarget();
+    const manifestPath = resolve(target, "frontend-kit.json");
+    const packagePath = resolve(target, "package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.profile = "full";
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(packagePath, `${JSON.stringify({ packageManager: "npm@11.0.0" }, null, 2)}\n`);
+
+    const wrongVersion = run(["check", "--to", target]);
+    expect(wrongVersion.code).toBe(1);
+    expect(wrongVersion.output).toContain("packageManager=npm@11.0.0");
+    expect(wrongVersion.output).toContain("pnpm@12.14.0");
+
+    // 同步器会把 packageManager 基线和独立仓脚本一起写入目标；之后直接运行目标脚本，
+    // 验证检查使用的是目标自己的 manifest，而不是只在 adm 母版测试里有效。
+    expect(run(["sync", "--to", target]).code, "sync 用于准备独立仓脚本与锁").toBe(1);
+    const standaloneCli = resolve(target, "scripts/frontend-kit.mjs");
+    expect(existsSync(standaloneCli)).toBe(true);
+    const standaloneWrong = spawnSync(process.execPath, [standaloneCli, "check"], {
+      cwd: target,
+      encoding: "utf8",
+    });
+    expect(standaloneWrong.status).toBe(1);
+    expect(standaloneWrong.stdout + standaloneWrong.stderr).toContain("packageManager=npm@11.0.0");
+
+    const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
+    delete pkg.packageManager;
+    writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+    const missingPackageManager = spawnSync(process.execPath, [standaloneCli, "check"], {
+      cwd: target,
+      encoding: "utf8",
+    });
+    expect(missingPackageManager.status).toBe(1);
+    expect(missingPackageManager.stdout + missingPackageManager.stderr).toContain("packageManager=缺失");
+
+    const targetManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    delete targetManifest.packageManager;
+    writeFileSync(manifestPath, `${JSON.stringify(targetManifest, null, 2)}\n`);
+    const missingBaseline = spawnSync(process.execPath, [standaloneCli, "check"], {
+      cwd: target,
+      encoding: "utf8",
+    });
+    expect(missingBaseline.status).toBe(1);
+    expect(missingBaseline.stdout + missingBaseline.stderr).toContain("frontend-kit.json 缺少 packageManager 基线");
+  }, 30_000);
 
   it("同步器自身也纳入锁文件，独立仓旧版或被篡改时 check 失败", () => {
     const target = makeTarget();
@@ -106,5 +154,5 @@ describe("frontend-kit localOverrides", () => {
     const drift = spawnSync(process.execPath, [script, "check"], { cwd: target, encoding: "utf8" });
     expect(drift.status).toBe(1);
     expect(drift.stdout + drift.stderr).toContain("漂移 scripts/frontend-kit.mjs");
-  });
+  }, 30_000);
 });
