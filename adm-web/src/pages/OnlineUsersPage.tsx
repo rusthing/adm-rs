@@ -726,27 +726,7 @@ export function OnlineUsersPage() {
         </header>
 
         <div className="min-h-0 flex-1 overflow-auto">
-          {query.isLoading ? (
-            <Spinner label="在线会话加载中…" />
-          ) : query.isError ? (
-            <div className="p-4">
-              <ErrorBlock
-                title="在线会话加载失败"
-                error={query.error instanceof Error ? query.error : new Error("查询失败")}
-                onRetry={() => void query.refetch()}
-              />
-            </div>
-          ) : rows.length === 0 ? (
-            <EmptyState
-              title="当前没有在线会话"
-              description={
-                keyword || clientType
-                  ? "换个关键字或清空筛选再试。"
-                  : "有人登录后这里会出现他的会话，页面每 10 秒自动刷新。"
-              }
-            />
-          ) : (
-            <table className="w-full min-w-[860px] border-collapse text-left">
+          <table className="w-full min-w-[860px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-sunken">
                 <tr className="border-b border-line text-[11px] text-muted">
                   <th className="px-3 py-2 font-medium">账号</th>
@@ -759,7 +739,32 @@ export function OnlineUsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
+                {query.isLoading || query.isError || rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="border-b border-line px-3 py-2">
+                      <div className="flex min-h-[240px] items-center justify-center">
+                        {query.isLoading ? (
+                          <Spinner label="在线会话加载中…" />
+                        ) : query.isError ? (
+                          <ErrorBlock
+                            title="在线会话加载失败"
+                            error={query.error instanceof Error ? query.error : new Error("查询失败")}
+                            onRetry={() => void query.refetch()}
+                          />
+                        ) : (
+                          <EmptyState
+                            title="当前没有在线会话"
+                            description={
+                              keyword || clientType
+                                ? "换个关键字或清空筛选再试。"
+                                : "有人登录后这里会出现他的会话，页面每 10 秒自动刷新。"
+                            }
+                          />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : rows.map((row) => {
                   const left = remaining(Number(row.expireMs), now);
                   return (
                     <tr
@@ -828,7 +833,6 @@ export function OnlineUsersPage() {
                 })}
               </tbody>
             </table>
-          )}
         </div>
 
         <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-3 py-2">
