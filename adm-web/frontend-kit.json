@@ -193,7 +193,7 @@
         {
           "file": "src/components/ui/primitives.tsx",
           "owner": "dtw-web",
-          "reason": "保留 seq、Table/SortTh 固定列与 useMeasuredWidth、Panel.fill/fullscreen、SearchInput/Pagination 双回调、Switch.ariaLabel、列宽拖拽和密度偏好等 dtw 表格增强；仅补入 Checkbox.indeterminate 与 ErrorBlock.title 兼容 CrudPage",
+          "reason": "保留 seq、Table/SortTh 固定列与 useMeasuredWidth、Panel.fill/fullscreen、SearchInput/Pagination 双回调、Switch.ariaLabel、列宽拖拽和密度偏好等 dtw 表格增强；补入 Checkbox.indeterminate、ErrorBlock.title，以及 ListState 表格三态注入 tbody 以保留 thead/工具条",
           "review": "dtw 列表迁移到 CrudPage 且 adm 表格具备同等固定列/测量/列宽/满高能力后分块回收；母版 Button/Field/Pagination 等通用修复需人工对照合并"
         },
         {
