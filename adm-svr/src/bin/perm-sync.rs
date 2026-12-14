@@ -59,6 +59,9 @@ struct Args {
     /// 只做数据与代码路由静态校验，不读取配置、不连接数据库/Redis
     #[arg(long)]
     check_only: bool,
+    /// 只处理指定应用；跳过针对其它应用的全局组/权限停用，供受控增量发布使用
+    #[arg(long, conflicts_with = "check_only")]
+    only_app: Option<String>,
     /// 以 JSON 输出差异
     #[arg(long)]
     json: bool,
@@ -1297,6 +1300,7 @@ async fn sync_perms(
     perms: &[PermRow],
     now: i64,
     apply: bool,
+    disable_undeclared: bool,
     diff: &mut Diff,
 ) -> Result<()> {
     let mut group_id_by_name: HashMap<String, i64> = HashMap::new();
@@ -1386,14 +1390,19 @@ async fn sync_perms(
         .iter()
         .map(|perm| (perm.s.clone(), perm.o.clone()))
         .collect();
-    let to_disable: Vec<DbPerm> = state
-        .perms
-        .values()
-        .filter(|perm| {
-            !declared.contains(&(perm.subject.clone(), perm.op_type_code.clone())) && perm.enabled
-        })
-        .cloned()
-        .collect();
+    let to_disable: Vec<DbPerm> = if disable_undeclared {
+        state
+            .perms
+            .values()
+            .filter(|perm| {
+                !declared.contains(&(perm.subject.clone(), perm.op_type_code.clone()))
+                    && perm.enabled
+            })
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
     for perm in to_disable {
         diff.deleted.push(format!(
             "权限点 {}/{} {}",
@@ -1489,6 +1498,7 @@ async fn sync_apps(
                             app.ic.clone().into(),
                             app.so.into(),
                             app.en.into(),
+                            app.k.into(),
                             now.into(),
                         ],
                     )
@@ -2555,6 +2565,7 @@ async fn run_sync(
     group_names: &HashMap<String, String>,
     now: i64,
     apply: bool,
+    only_app: Option<&str>,
 ) -> Result<Diff> {
     let mut diff = Diff::default();
     let mut state = load_state(tx).await?;
@@ -2576,11 +2587,20 @@ async fn run_sync(
         &all_perms,
         now,
         apply,
+        only_app.is_none(),
         &mut diff,
     )
     .await?;
-    // 先重指权限点，再停用历史操作叶子（与 20261206090000 迁移的顺序一致）
-    disable_undeclared_groups(tx, &state, &all_groups, now, apply, &mut diff).await?;
+    // 全量模式先重指权限点，再停用历史操作叶子；单应用增量模式不得把
+    // 其它未提供数据目录的应用当成“已删除”，因此跳过这两个全局清理。
+    if only_app.is_none() {
+        disable_undeclared_groups(tx, &state, &all_groups, now, apply, &mut diff).await?;
+    } else {
+        diff.notes.push(format!(
+            "单应用范围 {}：跳过全局组/权限停用",
+            only_app.unwrap_or_default()
+        ));
+    }
     for dataset in datasets {
         sync_apps(tx, &mut state, &dataset.apps, now, apply, &mut diff).await?;
         sync_menus(
@@ -2613,6 +2633,11 @@ async fn main() -> Result<()> {
     }
 
     let datasets = load_dirs(&args.data_dirs)?;
+    if let Some(only_app) = args.only_app.as_deref() {
+        if datasets.len() != 1 || datasets[0].apps.len() != 1 || datasets[0].apps[0].c != only_app {
+            bail!("--only-app 必须且只能匹配一个数据目录中的单个应用；期望 {only_app}");
+        }
+    }
     let mut diff = Diff::default();
 
     let errors = validate(&datasets);
@@ -2630,13 +2655,19 @@ async fn main() -> Result<()> {
         println!(
             "静态校验通过：{} 个应用数据目录，{} 条路由声明",
             datasets.len(),
-            datasets.iter().map(|dataset| dataset.routes.len()).sum::<usize>()
+            datasets
+                .iter()
+                .map(|dataset| dataset.routes.len())
+                .sum::<usize>()
         );
         return Ok(());
     }
 
     // 初始化配置 / ID / 数据库 / Redis
-    let config_path = args.config.as_deref().expect("非 check-only 模式必须提供 --config");
+    let config_path = args
+        .config
+        .as_deref()
+        .expect("非 check-only 模式必须提供 --config");
     let settings = config::Config::builder()
         .add_source(File::from(PathBuf::from(config_path)))
         .build()
@@ -2666,7 +2697,15 @@ async fn main() -> Result<()> {
     // dry-run 差异
     let dry = {
         let tx = db.begin().await?;
-        let result = run_sync(&tx, &datasets, &group_names, now, false).await;
+        let result = run_sync(
+            &tx,
+            &datasets,
+            &group_names,
+            now,
+            false,
+            args.only_app.as_deref(),
+        )
+        .await;
         tx.rollback().await.ok();
         result?
     };
@@ -2688,7 +2727,15 @@ async fn main() -> Result<()> {
 
     if args.apply {
         let tx = db.begin().await?;
-        let applied = run_sync(&tx, &datasets, &group_names, now, true).await?;
+        let applied = run_sync(
+            &tx,
+            &datasets,
+            &group_names,
+            now,
+            true,
+            args.only_app.as_deref(),
+        )
+        .await?;
         tx.commit().await?;
         println!(
             "已写入：新增 {} / 修改 {} / 删除 {}",
