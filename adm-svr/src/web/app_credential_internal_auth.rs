@@ -140,11 +140,7 @@ pub async fn verify_uiam_request(request: Request, next: Next) -> Response {
     verify_for_caller(InternalCaller::Uiam, request, next).await
 }
 
-async fn verify_for_caller(
-    caller: InternalCaller,
-    request: Request,
-    next: Next,
-) -> Response {
+async fn verify_for_caller(caller: InternalCaller, request: Request, next: Next) -> Response {
     match verify_service_request_inner(caller, request, next).await {
         Ok(response) => response,
         Err(response) => response,
@@ -265,7 +261,10 @@ mod tests {
         }
 
         let app = Router::new()
-            .route("/internal/app-credential/resolve", post(|| async { StatusCode::NO_CONTENT }))
+            .route(
+                "/internal/app-credential/resolve",
+                post(|| async { StatusCode::NO_CONTENT }),
+            )
             .layer(from_fn(verify_gatex_request));
         let body = br#"{"appCode":"demo","userId":1001}"#;
         let now = SystemTime::now()
@@ -276,7 +275,13 @@ mod tests {
         let mut nonces = Vec::new();
 
         async fn send(app: Router, timestamp: i64, nonce: &str, sign_secret: &str) -> StatusCode {
-            let canonical = canonical_message(timestamp, nonce, "POST", "/internal/app-credential/resolve", BODY);
+            let canonical = canonical_message(
+                timestamp,
+                nonce,
+                "POST",
+                "/internal/app-credential/resolve",
+                BODY,
+            );
             let signature = sign(sign_secret, &canonical).unwrap();
             let request = Request::builder()
                 .method("POST")
@@ -383,12 +388,25 @@ mod tests {
         let app = gatex_routes.merge(uiam_routes);
 
         let body = b"{}";
-        let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
         // 两个方向都必须在读取请求体/消耗 nonce 前被拒绝：uiam key 不能读凭证，
         // gatex key 也不能调用发布前绑定校验端点。
         for (label, path, signing_key, nonce) in [
-            ("uiam_to_resolve", resolve_path, "uiam-test-key", "role-nonce-uiam"),
-            ("gatex_to_validate", validate_path, "gatex-test-key", "role-nonce-gatex"),
+            (
+                "uiam_to_resolve",
+                resolve_path,
+                "uiam-test-key",
+                "role-nonce-uiam",
+            ),
+            (
+                "gatex_to_validate",
+                validate_path,
+                "gatex-test-key",
+                "role-nonce-gatex",
+            ),
         ] {
             let canonical = canonical_message(ts, nonce, "POST", path, body);
             let signature = sign(signing_key, &canonical).unwrap();

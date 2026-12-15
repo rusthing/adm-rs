@@ -18,6 +18,10 @@ import { appAccessApi } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 import { sm3 } from "@/lib/sm3";
 import type { AdmAppVo } from "@/lib/types";
+import {
+  sharedBaselineFromStatus,
+  type SharedCredentialBaseline,
+} from "@/lib/appAccessWriteContract";
 
 /**
  * 适配器编码必须与 adm-svr `ADAPTERS` 及数据库 CHECK 约束保持一致。
@@ -107,11 +111,12 @@ export function AppAccessDrawer({
   const [savingShared, setSavingShared] = useState(false);
   const [clearing, setClearing] = useState(false);
   const initializedAppRef = useRef<string | null>(null);
-  const sharedBaselineRef = useRef({ id: "0", version: "0" });
+  const sharedBaselineRef = useRef<SharedCredentialBaseline | null>(null);
 
   useEffect(() => {
     if (open) {
       initializedAppRef.current = null;
+      sharedBaselineRef.current = null;
       setError(null);
     }
   }, [open, appId]);
@@ -120,10 +125,7 @@ export function AppAccessDrawer({
     if (!status || status.appId !== appId) return;
     // 后台 refetch（包括冲突后的刷新）只推进乐观锁基线，不能清空管理员
     // 尚未提交的新秘密或审核口令，也不能覆盖正在编辑的用户名。
-    sharedBaselineRef.current = {
-      id: status.sharedCredentialId ?? "0",
-      version: status.sharedCredentialVersion ?? "0",
-    };
+    sharedBaselineRef.current = sharedBaselineFromStatus(status);
     if (!open || initializedAppRef.current === appId) return;
     initializedAppRef.current = appId;
     setAdapter(status.adapter ?? "none");
@@ -177,8 +179,16 @@ export function AppAccessDrawer({
     }
   };
 
+  const requireSharedBaseline = () => {
+    if (sharedBaselineRef.current) return sharedBaselineRef.current;
+    setError("当前 adm 版本未返回写入基线，请刷新页面并确认所有后端副本已升级后再操作；本次未写入。");
+    return null;
+  };
+
   const saveShared = async () => {
     if (!appId) return;
+    const baseline = requireSharedBaseline();
+    if (!baseline) return;
     if (!status?.sharedConfigured && !secret) {
       setError("首次保存共享凭证时必须输入密码或 token");
       return;
@@ -193,8 +203,8 @@ export function AppAccessDrawer({
       await appAccessApi.saveShared(appId, {
         username: username.trim() || null,
         secret: secret || undefined,
-        expectedCredentialId: sharedBaselineRef.current.id,
-        expectedCredentialVersion: sharedBaselineRef.current.version,
+        expectedCredentialId: baseline.id,
+        expectedCredentialVersion: baseline.version,
         auditPswd: sm3(auditPassword.trim()),
       });
       setSecret("");
@@ -211,6 +221,8 @@ export function AppAccessDrawer({
 
   const clearShared = async () => {
     if (!appId) return;
+    const baseline = requireSharedBaseline();
+    if (!baseline) return;
     if (!auditPassword.trim()) {
       setError("清除共享凭证前请输入审核口令");
       return;
@@ -220,8 +232,8 @@ export function AppAccessDrawer({
     try {
       await appAccessApi.saveShared(appId, {
         username: null,
-        expectedCredentialId: sharedBaselineRef.current.id,
-        expectedCredentialVersion: sharedBaselineRef.current.version,
+        expectedCredentialId: baseline.id,
+        expectedCredentialVersion: baseline.version,
         clearSecret: true,
         auditPswd: sm3(auditPassword.trim()),
       });

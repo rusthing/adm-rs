@@ -590,6 +590,17 @@ fn perm_urns() -> Vec<PermUrn> {
             urn: urn.to_string(),
         });
     }
+    let baseline_v2 = read_migration("20261216120000_add-app-access-baseline-v2-urns.sql");
+    let shared_v2_urn = "PUT:/adm/app/{id}/access/shared-v2";
+    assert!(
+        baseline_v2.contains(&format!("'{shared_v2_urn}'"))
+            && baseline_v2.contains("where not exists"),
+        "基线 v2 迁移必须幂等补充共享凭证 URN"
+    );
+    urns.push(PermUrn {
+        perm_id: 60,
+        urn: shared_v2_urn.to_string(),
+    });
     urns
 }
 
@@ -696,7 +707,9 @@ fn every_route_has_exact_permission_point() {
     let login_only: BTreeSet<Route> = [
         ("GET", "/adm/my/app-access"),
         ("PUT", "/adm/my/app-access/{app_id}"),
+        ("PUT", "/adm/my/app-access/{app_id}/credential"),
         ("DELETE", "/adm/my/app-access/{app_id}"),
+        ("DELETE", "/adm/my/app-access/{app_id}/credential"),
     ]
     .into_iter()
     .map(|(method, path)| (method.to_string(), path.to_string()))
@@ -709,7 +722,11 @@ fn every_route_has_exact_permission_point() {
         );
     }
 
-    assert_eq!(urns.len(), 685, "URN 数量应为 685（含应用访问认证）");
+    assert_eq!(
+        urns.len(),
+        686,
+        "URN 数量应为 686（含应用访问认证与 shared-v2）"
+    );
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
     let urn_routes: BTreeSet<Route> = urns

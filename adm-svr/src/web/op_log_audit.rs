@@ -66,7 +66,7 @@ fn resolve_action(urn: &str, perm_op: &str, subject: &str) -> (String, String) {
     if path.ends_with("/access/config") {
         return ("modify".to_string(), "修改应用访问认证策略".to_string());
     }
-    if path.ends_with("/access/shared") {
+    if path.ends_with("/access/shared") || path.ends_with("/access/shared-v2") {
         return ("modify".to_string(), "更新应用共享凭证".to_string());
     }
     (

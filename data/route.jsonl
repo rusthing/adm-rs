@@ -74,6 +74,7 @@
 {"m":"DELETE","p":"/adm/user/sync/{id}","a":"authz","g":"001002003"}
 {"m":"DELETE","p":"/adm/user/{id}","a":"authz","g":"001002003"}
 {"m":"DELETE","p":"/adm/my/app-access/{app_id}","a":"authn"}
+{"m":"DELETE","p":"/adm/my/app-access/{app_id}/credential","a":"authn"}
 {"m":"GET","p":"/adm/app","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/count","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/directory","a":"authz","g":"001005002"}
@@ -707,4 +708,6 @@
 {"m":"PUT","p":"/adm/user/init-password-rule","a":"authz","g":"001002003"}
 {"m":"PUT","p":"/adm/app/{id}/access/config","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/app/{id}/access/shared","a":"authz","g":"001005002","o":"modify"}
+{"m":"PUT","p":"/adm/app/{id}/access/shared-v2","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}","a":"authn"}
+{"m":"PUT","p":"/adm/my/app-access/{app_id}/credential","a":"authn"}

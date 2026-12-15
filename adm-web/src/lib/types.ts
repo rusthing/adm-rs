@@ -264,7 +264,7 @@ export interface AdmAppAuthStatusVo {
   personalLastTestMs?: string;
   /** 全局策略代次，用于网关缓存失效；不是凭证行乐观锁。 */
   credentialVersion: string;
-  /** 滚动发布期间旧 adm 可能暂不返回；写入端按 "0" 基线安全冲突处理。 */
+  /** 新 adm 必返；旧 adm 缺失时写入端必须阻止写入，不能补成 "0"。 */
   sharedCredentialId?: string;
   sharedCredentialVersion?: string;
   personalCredentialId?: string;

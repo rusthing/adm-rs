@@ -1,6 +1,7 @@
 import { API_BASE, request, toQueryString } from "@/lib/http";
 import { crudApi, type CrudApi } from "@/lib/crud-api";
 import { authHeaders } from "@/lib/auth-core";
+import { sharedCredentialWritePath } from "@/lib/appAccessWriteContract";
 import type {
   AdmAppVo,
   AdmAppAuthStatusVo,
@@ -211,7 +212,7 @@ export const appAccessApi = {
       body,
     }),
   saveShared: (appId: string, body: AdmSharedCredentialInput) =>
-    request<void>(`/adm/app/${encodeURIComponent(appId)}/access/shared`, {
+    request<void>(sharedCredentialWritePath(appId), {
       method: "PUT",
       body,
     }),

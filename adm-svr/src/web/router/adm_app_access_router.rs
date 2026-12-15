@@ -25,6 +25,10 @@ const SPECS: &[RouteSpec] = &[
         template: "/adm/app/{id}/access/shared",
     },
     RouteSpec {
+        method: "PUT",
+        template: "/adm/app/{id}/access/shared-v2",
+    },
+    RouteSpec {
         method: "GET",
         template: "/adm/my/app-access",
     },
@@ -33,8 +37,16 @@ const SPECS: &[RouteSpec] = &[
         template: "/adm/my/app-access/{app_id}",
     },
     RouteSpec {
+        method: "PUT",
+        template: "/adm/my/app-access/{app_id}/credential",
+    },
+    RouteSpec {
         method: "DELETE",
         template: "/adm/my/app-access/{app_id}",
+    },
+    RouteSpec {
+        method: "DELETE",
+        template: "/adm/my/app-access/{app_id}/credential",
     },
 ];
 
@@ -48,8 +60,14 @@ fn build_app_access_router() -> Router {
         .route("/adm/app/{id}/access", get(admin_status))
         .route("/adm/app/{id}/access/config", put(save_config))
         .route("/adm/app/{id}/access/shared", put(save_shared))
+        .route("/adm/app/{id}/access/shared-v2", put(save_shared_v2))
         .route("/adm/my/app-access", get(my_status))
         .route("/adm/my/app-access/{app_id}", put(save_my))
+        .route("/adm/my/app-access/{app_id}/credential", put(save_my_v2))
+        .route(
+            "/adm/my/app-access/{app_id}/credential",
+            delete(delete_my_v2),
+        )
         .route("/adm/my/app-access/{app_id}", delete(delete_my))
         .layer(from_fn(crate::web::auth::require_auth));
 

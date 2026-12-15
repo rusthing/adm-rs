@@ -663,7 +663,33 @@ impl AdmAppAccessSvc {
         dto: AdmSharedCredentialSaveDto,
         operator_id: u64,
     ) -> Result<(), SvcError> {
-        require_management_urn("PUT:/adm/app/{id}/access/shared").await?;
+        Self::save_shared_with_urn(app_id, dto, operator_id, "PUT:/adm/app/{id}/access/shared")
+            .await
+    }
+
+    /// 新前端专用路径。旧 adm 没有该路由，混部/回滚时会失败关闭，
+    /// 不会把新页面的基线字段发给忽略它们的旧写入端点。
+    pub async fn save_shared_v2(
+        app_id: u64,
+        dto: AdmSharedCredentialSaveDto,
+        operator_id: u64,
+    ) -> Result<(), SvcError> {
+        Self::save_shared_with_urn(
+            app_id,
+            dto,
+            operator_id,
+            "PUT:/adm/app/{id}/access/shared-v2",
+        )
+        .await
+    }
+
+    async fn save_shared_with_urn(
+        app_id: u64,
+        dto: AdmSharedCredentialSaveDto,
+        operator_id: u64,
+        management_urn: &str,
+    ) -> Result<(), SvcError> {
+        require_management_urn(management_urn).await?;
         validator::Validate::validate(&dto)?;
         // 高危共享凭证操作必须由服务端重新验密；不能只信任前端先调用过
         // /adm/auth/verify-audit-password，否则直接 PUT 可绕过二次确认。

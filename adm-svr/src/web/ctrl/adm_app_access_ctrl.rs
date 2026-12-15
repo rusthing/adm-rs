@@ -196,6 +196,28 @@ pub async fn save_shared(
     Ok(ok("共享凭证已保存", ()))
 }
 
+#[utoipa::path(put, path = "/adm/app/{id}/access/shared-v2", params(("id" = u64, Path)), request_body = AdmSharedCredentialSaveDto, responses((status = OK)))]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn save_shared_v2(
+    headers: HeaderMap,
+    Path(app_id): Path<u64>,
+    Json(dto): Json<AdmSharedCredentialSaveDto>,
+) -> Result<Json<Ro<()>>, AppAccessError> {
+    let operator_id = operator(&headers)?;
+    if let Err(error) = AdmAppAccessSvc::save_shared_v2(app_id, dto, operator_id).await {
+        if let robotech::svc::SvcError::Runtime(detail) = &error
+            && let Some(rejected) = detail.downcast_ref::<crate::svc::AuditPasswordRejected>()
+        {
+            return Ok(Json(
+                Ro::warn(rejected.message.clone()).code(Some(rejected.code.clone())),
+            ));
+        }
+        return Err(credential_error(error));
+    }
+    Ok(ok("共享凭证已保存", ()))
+}
+
 #[utoipa::path(get, path = "/adm/my/app-access", params(("appCode" = Option<String>, Query), ("legacy" = Option<bool>, Query)), responses((status = OK, description = "appCode 查询返回 AdmAppAuthStatusVo；legacy=1 返回 AdmLegacyPersonalCredentialVo 数组")))]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
@@ -238,10 +260,46 @@ pub async fn save_my(
     Ok(ok("个人凭证已保存", ()))
 }
 
+#[utoipa::path(put, path = "/adm/my/app-access/{app_id}/credential", params(("app_id" = u64, Path)), request_body = AdmPersonalCredentialSaveDto, responses((status = OK)))]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn save_my_v2(
+    headers: HeaderMap,
+    Path(app_id): Path<u64>,
+    Json(dto): Json<AdmPersonalCredentialSaveDto>,
+) -> Result<Json<Ro<()>>, AppAccessError> {
+    let user_id = operator(&headers)?;
+    AdmAppAccessSvc::save_personal(app_id, user_id, dto)
+        .await
+        .map_err(credential_error)?;
+    Ok(ok("个人凭证已保存", ()))
+}
+
 #[utoipa::path(delete, path = "/adm/my/app-access/{app_id}", params(("app_id" = u64, Path), ("expectedCredentialId" = Option<String>, Query), ("expectedCredentialVersion" = Option<String>, Query)), responses((status = OK)))]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn delete_my(
+    headers: HeaderMap,
+    Path(app_id): Path<u64>,
+    Query(query): Query<PersonalDeleteQuery>,
+) -> Result<Json<Ro<()>>, AppAccessError> {
+    let user_id = operator(&headers)?;
+    AdmAppAccessSvc::delete_personal(
+        app_id,
+        user_id,
+        query.expected_credential_id,
+        query.expected_credential_version,
+    )
+    .await
+    .map_err(credential_error)?;
+    Ok(ok("个人凭证已删除", ()))
+}
+
+#[utoipa::path(delete, path = "/adm/my/app-access/{app_id}/credential", params(("app_id" = u64, Path), ("expectedCredentialId" = Option<String>, Query), ("expectedCredentialVersion" = Option<String>, Query)), responses((status = OK)))]
+/// 新版本化删除路径，语义与 `delete_my` 相同；旧 adm 不注册此路径。
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn delete_my_v2(
     headers: HeaderMap,
     Path(app_id): Path<u64>,
     Query(query): Query<PersonalDeleteQuery>,
