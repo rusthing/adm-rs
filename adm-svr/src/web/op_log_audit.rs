@@ -63,6 +63,12 @@ fn resolve_action(urn: &str, perm_op: &str, subject: &str) -> (String, String) {
     if path.ends_with("/reorder") {
         return ("modify".to_string(), format!("{subject}排序"));
     }
+    if path.ends_with("/access/config") {
+        return ("modify".to_string(), "修改应用访问认证策略".to_string());
+    }
+    if path.ends_with("/access/shared") {
+        return ("modify".to_string(), "更新应用共享凭证".to_string());
+    }
     (
         perm_op.to_string(),
         format!("{}{subject}", operation_name(perm_op)),
@@ -71,6 +77,22 @@ fn resolve_action(urn: &str, perm_op: &str, subject: &str) -> (String, String) {
 
 /// 生成 `adm_op_log` 的标题与 URN；权限表尚未装配或 URN 未登记时返回 None。
 pub fn audit_metadata(urn: &str) -> Option<(String, String, String)> {
+    // 个人凭证接口只要求登录、不挂管理权限 URN；仍需记录“谁在何时改了自己的凭证”。
+    // 这里只写固定标题和 URN，不读取请求体，因此密码/token 不会进入审计。
+    if urn.starts_with("PUT:/adm/my/app-access/") {
+        return Some((
+            "modify".to_string(),
+            "更新我的应用凭证".to_string(),
+            truncate_chars(urn, MAX_URN_CHARS),
+        ));
+    }
+    if urn.starts_with("DELETE:/adm/my/app-access/") {
+        return Some((
+            "delete".to_string(),
+            "删除我的应用凭证".to_string(),
+            truncate_chars(urn, MAX_URN_CHARS),
+        ));
+    }
     let registry = perm_registry()?;
     let perm_id = registry.by_urn(urn)?;
     let perm = registry.by_id(perm_id)?;

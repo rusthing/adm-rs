@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
@@ -49,6 +49,10 @@ function errorText(error: unknown): string {
     if (error.code === "ADM00009") return "当前账号不可用，无法完成审核";
   }
   return error instanceof Error ? error.message : "请求失败，请稍后重试";
+}
+
+function isCredentialConflict(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("凭证已被其他操作修改");
 }
 
 function statusBadge(status?: string) {
@@ -102,9 +106,26 @@ export function AppAccessDrawer({
   const [savingConfig, setSavingConfig] = useState(false);
   const [savingShared, setSavingShared] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const initializedAppRef = useRef<string | null>(null);
+  const sharedBaselineRef = useRef({ id: "0", version: "0" });
 
   useEffect(() => {
-    if (!open || !status) return;
+    if (open) {
+      initializedAppRef.current = null;
+      setError(null);
+    }
+  }, [open, appId]);
+
+  useEffect(() => {
+    if (!status || status.appId !== appId) return;
+    // 后台 refetch（包括冲突后的刷新）只推进乐观锁基线，不能清空管理员
+    // 尚未提交的新秘密或审核口令，也不能覆盖正在编辑的用户名。
+    sharedBaselineRef.current = {
+      id: status.sharedCredentialId ?? "0",
+      version: status.sharedCredentialVersion ?? "0",
+    };
+    if (!open || initializedAppRef.current === appId) return;
+    initializedAppRef.current = appId;
     setAdapter(status.adapter ?? "none");
     setOpenMode(status.openMode ?? "iframe");
     setPersonalEnabled(Boolean(status.personalEnabled));
@@ -114,8 +135,7 @@ export function AppAccessDrawer({
     setUsername(status.sharedUsername ?? "");
     setSecret("");
     setAuditPassword("");
-    setError(null);
-  }, [open, status]);
+  }, [open, status, appId]);
 
   const reload = async () => {
     await query.refetch();
@@ -173,6 +193,8 @@ export function AppAccessDrawer({
       await appAccessApi.saveShared(appId, {
         username: username.trim() || null,
         secret: secret || undefined,
+        expectedCredentialId: sharedBaselineRef.current.id,
+        expectedCredentialVersion: sharedBaselineRef.current.version,
         auditPswd: sm3(auditPassword.trim()),
       });
       setSecret("");
@@ -180,6 +202,7 @@ export function AppAccessDrawer({
       toast.success("共享凭证已保存", "秘密不会回显；留空再次保存表示保留原凭证");
       await reload();
     } catch (cause) {
+      if (isCredentialConflict(cause)) await query.refetch();
       setError(errorText(cause));
     } finally {
       setSavingShared(false);
@@ -197,14 +220,18 @@ export function AppAccessDrawer({
     try {
       await appAccessApi.saveShared(appId, {
         username: null,
+        expectedCredentialId: sharedBaselineRef.current.id,
+        expectedCredentialVersion: sharedBaselineRef.current.version,
         clearSecret: true,
         auditPswd: sm3(auditPassword.trim()),
       });
+      setUsername("");
       setSecret("");
       setAuditPassword("");
       toast.success("共享凭证已清除", "上游密文已覆盖，网关将不再选用该凭证");
       await reload();
     } catch (cause) {
+      if (isCredentialConflict(cause)) await query.refetch();
       setError(errorText(cause));
     } finally {
       setClearing(false);

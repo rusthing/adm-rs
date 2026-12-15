@@ -73,6 +73,7 @@
 {"m":"DELETE","p":"/adm/user","a":"authz","g":"001002003"}
 {"m":"DELETE","p":"/adm/user/sync/{id}","a":"authz","g":"001002003"}
 {"m":"DELETE","p":"/adm/user/{id}","a":"authz","g":"001002003"}
+{"m":"DELETE","p":"/adm/my/app-access/{app_id}","a":"authn"}
 {"m":"GET","p":"/adm/app","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/count","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/directory","a":"authz","g":"001005002"}
@@ -91,6 +92,7 @@
 {"m":"GET","p":"/adm/app/search/page-ex","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/search/{id}","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/{id}","a":"authz","g":"001005002"}
+{"m":"GET","p":"/adm/app/{id}/access","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/auth/me","a":"authn"}
 {"m":"GET","p":"/adm/auth/public-key","a":"public"}
 {"m":"GET","p":"/adm/dashboard/config","a":"authz","g":"001005003"}
@@ -553,6 +555,7 @@
 {"m":"GET","p":"/adm/user/search/{id}","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/{id}","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/widget-data/{endpoint}","a":"authz","g":"001005013"}
+{"m":"GET","p":"/adm/my/app-access","a":"authn"}
 {"m":"POST","p":"/adm/app","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/reorder","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/save","a":"authz","g":"001005002"}
@@ -702,3 +705,6 @@
 {"m":"PUT","p":"/adm/role-user","a":"authz","g":"001003006"}
 {"m":"PUT","p":"/adm/user","a":"authz","g":"001002003"}
 {"m":"PUT","p":"/adm/user/init-password-rule","a":"authz","g":"001002003"}
+{"m":"PUT","p":"/adm/app/{id}/access/config","a":"authz","g":"001005002","o":"modify"}
+{"m":"PUT","p":"/adm/app/{id}/access/shared","a":"authz","g":"001005002","o":"modify"}
+{"m":"PUT","p":"/adm/my/app-access/{app_id}","a":"authn"}

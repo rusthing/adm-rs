@@ -3,6 +3,7 @@
 //! 秘密字段只存在于写入请求；读取统一走状态 VO，禁止把密文或明文回传。
 //! `secret` 为空表示保留已存秘密，`clear_secret=true` 才会显式清除。
 
+use robotech::api::U64;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use validator::Validate;
@@ -35,6 +36,11 @@ pub struct AdmSharedCredentialSaveDto {
     /// @len 0..=4096
     #[validate(length(max = 4096))]
     pub secret: Option<String>,
+    /// 页面读取到的凭证行 ID；未创建时为 "0"。与行版本一起防止删除后重建的 ABA。
+    /// 服务端要求必填；Option 仅用于把缺字段转换为“请刷新”的业务冲突。
+    pub expected_credential_id: Option<U64>,
+    /// 页面读取到的当前共享凭证行版本（不是全局策略版本）。
+    pub expected_credential_version: Option<U64>,
     /// 显式清除秘密并禁用共享凭证
     #[serde(default)]
     pub clear_secret: bool,
@@ -64,6 +70,10 @@ pub struct AdmPersonalCredentialSaveDto {
     /// @len 0..=4096
     #[validate(length(max = 4096))]
     pub secret: Option<String>,
+    /// 页面读取到的本人凭证行 ID；未创建时为 "0"。服务端要求必填。
+    pub expected_credential_id: Option<U64>,
+    /// 页面读取到的本人凭证行版本（不是全局策略版本）。服务端要求必填。
+    pub expected_credential_version: Option<U64>,
 }
 
 impl std::fmt::Debug for AdmPersonalCredentialSaveDto {

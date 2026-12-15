@@ -262,7 +262,13 @@ export interface AdmAppAuthStatusVo {
   personalLastTestStatus?: string;
   personalLastTestMessage?: string;
   personalLastTestMs?: string;
+  /** 全局策略代次，用于网关缓存失效；不是凭证行乐观锁。 */
   credentialVersion: string;
+  /** 滚动发布期间旧 adm 可能暂不返回；写入端按 "0" 基线安全冲突处理。 */
+  sharedCredentialId?: string;
+  sharedCredentialVersion?: string;
+  personalCredentialId?: string;
+  personalCredentialVersion?: string;
 }
 
 export interface AdmAppAuthConfigInput {
@@ -278,6 +284,9 @@ export interface AdmSharedCredentialInput {
   username: string | null;
   /** 留空表示保留原秘密；清除必须显式传 clearSecret。 */
   secret?: string;
+  /** 页面读取到的凭证行 ID/版本，用于拒绝旧页面覆盖并发修改。 */
+  expectedCredentialId: string;
+  expectedCredentialVersion: string;
   clearSecret?: boolean;
   /** 审核口令 SM3 摘要；服务端在保存/清除前独立校验。 */
   auditPswd: string;

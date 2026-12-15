@@ -372,36 +372,47 @@ mod tests {
         unsafe { std::env::set_var("APP_CREDENTIAL_GATEX_KEY", "gatex-test-key") };
         unsafe { std::env::set_var("APP_CREDENTIAL_UIAM_KEY", "uiam-test-key") };
 
-        let app = Router::new()
-            .route("/internal/app-credential/resolve", post(|| async { StatusCode::NO_CONTENT }))
-            .route("/internal/app-credential/validate-bindings", post(|| async { StatusCode::NO_CONTENT }))
+        let resolve_path = "/internal/app-credential/resolve";
+        let validate_path = "/internal/app-credential/validate-bindings";
+        let gatex_routes = Router::new()
+            .route(resolve_path, post(|| async { StatusCode::NO_CONTENT }))
             .layer(from_fn(verify_gatex_request));
+        let uiam_routes = Router::new()
+            .route(validate_path, post(|| async { StatusCode::NO_CONTENT }))
+            .layer(from_fn(verify_uiam_request));
+        let app = gatex_routes.merge(uiam_routes);
+
         let body = b"{}";
         let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
-        let path = "/internal/app-credential/resolve";
-        let canonical = canonical_message(ts, "role-nonce-1", "POST", path, body);
-        let uiam_sig = sign("uiam-test-key", &canonical).unwrap();
-        let request = Request::builder()
-            .method("POST")
-            .uri(path)
-            .header("x-credential-timestamp", ts.to_string())
-            .header("x-credential-nonce", "role-nonce-1")
-            .header("x-credential-signature", uiam_sig)
-            .body(Body::from(body.as_slice()))
-            .unwrap();
-        let status = app.oneshot(request).await.unwrap().status();
-        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        // 两个方向都必须在读取请求体/消耗 nonce 前被拒绝：uiam key 不能读凭证，
+        // gatex key 也不能调用发布前绑定校验端点。
+        for (label, path, signing_key, nonce) in [
+            ("uiam_to_resolve", resolve_path, "uiam-test-key", "role-nonce-uiam"),
+            ("gatex_to_validate", validate_path, "gatex-test-key", "role-nonce-gatex"),
+        ] {
+            let canonical = canonical_message(ts, nonce, "POST", path, body);
+            let signature = sign(signing_key, &canonical).unwrap();
+            let request = Request::builder()
+                .method("POST")
+                .uri(path)
+                .header("x-credential-timestamp", ts.to_string())
+                .header("x-credential-nonce", nonce)
+                .header("x-credential-signature", signature)
+                .body(Body::from(body.as_slice()))
+                .unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{label}");
+        }
 
-        for (key, previous, name) in [
-            ("APP_CREDENTIAL_GATEX_KEY", old_gatex, "gatex"),
-            ("APP_CREDENTIAL_UIAM_KEY", old_uiam, "uiam"),
-            ("APP_CREDENTIAL_SERVICE_KEY", old_shared, "shared"),
+        for (key, previous) in [
+            ("APP_CREDENTIAL_GATEX_KEY", old_gatex),
+            ("APP_CREDENTIAL_UIAM_KEY", old_uiam),
+            ("APP_CREDENTIAL_SERVICE_KEY", old_shared),
         ] {
             match previous {
                 Some(value) => unsafe { std::env::set_var(key, value) },
                 None => unsafe { std::env::remove_var(key) },
             }
-            let _ = name;
         }
     }
 

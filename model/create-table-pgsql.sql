@@ -3165,6 +3165,298 @@ create unique index adm_widget_type_PK on adm_widget_type (
 id
 );
 
+/*==============================================================*/
+/* Table: adm_app_auth                                   */
+/*==============================================================*/
+create table adm_app_auth (
+   id                     INT8                not null,
+   app_id                 INT8                not null,
+   adapter                VARCHAR(32)         not null default 'none',
+   open_mode              VARCHAR(16)         not null default 'iframe',
+   personal_enabled       BOOL                not null default false,
+   shared_enabled         BOOL                not null default false,
+   allow_shared_fallback  BOOL                not null default false,
+   config_json            TEXT                null,
+   credential_version     INT8                not null default 0,
+   last_test_status       VARCHAR(16)         null,
+   last_test_message      VARCHAR(200)        null,
+   last_test_ms           INT8                null,
+   creater_id             INT8                not null default 0,
+   create_ms              INT8                not null default 0,
+   updater_id             INT8                not null default 0,
+   update_ms              INT8                not null default 0,
+   constraint pk_adm_app_auth primary key (id),
+   constraint ak_app_id_adm_app_auth unique (app_id),
+   constraint ck_adm_app_auth_adapter check (adapter in (
+        'none', 'static-header', 'basic', 'bearer', 'consul-token',
+        'node-red', 'dbx-session', 'adminer-form', 'powerjob-app',
+        'magic-token', 'redis-insight'
+    )),
+   constraint ck_adm_app_auth_open_mode check (open_mode in ('iframe', 'external'))
+);
+
+comment on table adm_app_auth is
+'桌面应用访问认证策略
+每应用至多一条；只存非敏感策略和适配器参数，不存密码、token 或 Cookie。
+personal_enabled/shared_enabled 决定可用凭证来源；allow_shared_fallback 决定个人凭证失效后是否允许静默回退共享。';
+
+comment on column adm_app_auth.id is
+'主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值';
+
+comment on column adm_app_auth.app_id is
+'应用 ID
+每应用至多一条认证策略；关联 adm_app.id，删除和更新均采用 Restrict';
+
+comment on column adm_app_auth.adapter is
+'认证适配器类型：none/static-header/basic/bearer/consul-token/node-red/dbx-session/adminer-form/powerjob-app/magic-token/redis-insight';
+
+comment on column adm_app_auth.open_mode is
+'桌面打开方式：iframe-窗口内嵌；external-新标签页。Adminer 等禁止被嵌入的应用使用 external。';
+
+comment on column adm_app_auth.personal_enabled is
+'是否允许使用当前用户的个人应用凭证';
+
+comment on column adm_app_auth.shared_enabled is
+'是否允许使用应用级共享服务凭证';
+
+comment on column adm_app_auth.allow_shared_fallback is
+'个人凭证失效后是否允许静默回退到共享凭证';
+
+comment on column adm_app_auth.config_json is
+'适配器的非敏感 JSON 参数，如 header 名、Adminer driver/server/db、应用基路径；禁止写入秘密。';
+
+comment on column adm_app_auth.credential_version is
+'共享与个人凭证的全局变更代次摘要/递增版本；用于网关会话缓存失效，不代表秘密本身。';
+
+comment on column adm_app_auth.last_test_status is
+'最近连通性测试状态
+如 success/failed；为空表示尚未测试';
+
+comment on column adm_app_auth.last_test_message is
+'最近连通性测试的面向用户结果或错误摘要，不写入秘密';
+
+comment on column adm_app_auth.last_test_ms is
+'最近一次连通性测试耗时，单位毫秒
+@unit ms';
+
+comment on column adm_app_auth.creater_id is
+'创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_app_auth.create_ms is
+'创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms';
+
+comment on column adm_app_auth.updater_id is
+'最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_app_auth.update_ms is
+'最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms';
+
+create unique index adm_app_auth_PK on adm_app_auth (
+id
+);
+
+/*==============================================================*/
+/* Table: adm_app_shared_credential                      */
+/*==============================================================*/
+create table adm_app_shared_credential (
+   id                     INT8                not null,
+   app_id                 INT8                not null,
+   username               VARCHAR(200)        null,
+   secret_ciphertext      TEXT                not null,
+   secret_nonce           VARCHAR(64)         not null,
+   key_version            INT4                not null default 1,
+   credential_version     INT8                not null default 1,
+   enabled                BOOL                not null default true,
+   last_test_status       VARCHAR(16)         null,
+   last_test_message      VARCHAR(200)        null,
+   last_test_ms           INT8                null,
+   creater_id             INT8                not null default 0,
+   create_ms              INT8                not null default 0,
+   updater_id             INT8                not null default 0,
+   update_ms              INT8                not null default 0,
+   constraint pk_adm_app_shared_credential primary key (id),
+   constraint ak_app_id_adm_app_shared_credential unique (app_id)
+);
+
+comment on table adm_app_shared_credential is
+'应用共享服务凭证
+每应用至多一套；username 可脱敏回显，secret_ciphertext/nonce 只供服务端解密，管理接口和目录永不返回。
+所有能看到该应用的用户均可按应用策略使用，平台审计记录实际操作者，第三方上游只能看到共享主体。';
+
+comment on column adm_app_shared_credential.id is
+'主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值';
+
+comment on column adm_app_shared_credential.app_id is
+'应用 ID
+关联 adm_app.id；删除和更新均采用 Restrict';
+
+comment on column adm_app_shared_credential.username is
+'第三方上游用户名或账号标识
+可脱敏回显；不作为秘密保存';
+
+comment on column adm_app_shared_credential.secret_ciphertext is
+'秘密的认证加密密文
+仅保存 AES-GCM 等算法加密后的内容与 nonce；管理接口和目录永不返回';
+
+comment on column adm_app_shared_credential.secret_nonce is
+'秘密加密使用的 nonce/IV
+与密文、key_version 一起用于解密，不是秘密本身';
+
+comment on column adm_app_shared_credential.key_version is
+'主密钥版本号
+部署侧据此选择解密密钥，主密钥不入库';
+
+comment on column adm_app_shared_credential.credential_version is
+'凭证变更代次
+用于网关会话缓存失效；不代表秘密本身';
+
+comment on column adm_app_shared_credential.enabled is
+'是否启用
+false 时该凭证不参与上游认证，历史记录保留';
+
+comment on column adm_app_shared_credential.last_test_status is
+'最近连通性测试状态
+如 success/failed；为空表示尚未测试';
+
+comment on column adm_app_shared_credential.last_test_message is
+'最近连通性测试的面向用户结果或错误摘要，不写入秘密';
+
+comment on column adm_app_shared_credential.last_test_ms is
+'最近一次连通性测试耗时，单位毫秒
+@unit ms';
+
+comment on column adm_app_shared_credential.creater_id is
+'创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_app_shared_credential.create_ms is
+'创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms';
+
+comment on column adm_app_shared_credential.updater_id is
+'最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_app_shared_credential.update_ms is
+'最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms';
+
+create unique index adm_app_shared_credential_PK on adm_app_shared_credential (
+id
+);
+
+/*==============================================================*/
+/* Table: adm_user_app_credential                        */
+/*==============================================================*/
+create table adm_user_app_credential (
+   id                     INT8                not null,
+   app_id                 INT8                not null,
+   user_id                INT8                not null,
+   username               VARCHAR(200)        null,
+   secret_ciphertext      TEXT                not null,
+   secret_nonce           VARCHAR(64)         not null,
+   key_version            INT4                not null default 1,
+   credential_version     INT8                not null default 1,
+   enabled                BOOL                not null default true,
+   last_test_status       VARCHAR(16)         null,
+   last_test_message      VARCHAR(200)        null,
+   last_test_ms           INT8                null,
+   creater_id             INT8                not null default 0,
+   create_ms              INT8                not null default 0,
+   updater_id             INT8                not null default 0,
+   update_ms              INT8                not null default 0,
+   constraint pk_adm_user_app_credential primary key (id),
+   constraint ak_app_id_and_user_id_adm_user_app_credential unique (app_id, user_id)
+);
+
+comment on table adm_user_app_credential is
+'用户个人应用凭证
+每个用户、每个应用至多一套，只能由本人管理；内部解析需再次校验应用可见性。
+会话缓存必须按 user_id + app_id + credential_version 隔离，禁止跨用户复用。';
+
+comment on column adm_user_app_credential.id is
+'主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值';
+
+comment on column adm_user_app_credential.app_id is
+'应用 ID
+关联 adm_app.id；删除和更新均采用 Restrict';
+
+comment on column adm_user_app_credential.user_id is
+'用户 ID
+关联 adm_user.id；仅本人可管理自己的个人凭证，删除采用 Restrict';
+
+comment on column adm_user_app_credential.username is
+'第三方上游用户名或账号标识
+可脱敏回显；不作为秘密保存';
+
+comment on column adm_user_app_credential.secret_ciphertext is
+'秘密的认证加密密文
+仅保存 AES-GCM 等算法加密后的内容与 nonce；管理接口和目录永不返回';
+
+comment on column adm_user_app_credential.secret_nonce is
+'秘密加密使用的 nonce/IV
+与密文、key_version 一起用于解密，不是秘密本身';
+
+comment on column adm_user_app_credential.key_version is
+'主密钥版本号
+部署侧据此选择解密密钥，主密钥不入库';
+
+comment on column adm_user_app_credential.credential_version is
+'凭证变更代次
+用于网关会话缓存失效；不代表秘密本身';
+
+comment on column adm_user_app_credential.enabled is
+'是否启用
+false 时该凭证不参与上游认证，历史记录保留';
+
+comment on column adm_user_app_credential.last_test_status is
+'最近连通性测试状态
+如 success/failed；为空表示尚未测试';
+
+comment on column adm_user_app_credential.last_test_message is
+'最近连通性测试的面向用户结果或错误摘要，不写入秘密';
+
+comment on column adm_user_app_credential.last_test_ms is
+'最近一次连通性测试耗时，单位毫秒
+@unit ms';
+
+comment on column adm_user_app_credential.creater_id is
+'创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_user_app_credential.create_ms is
+'创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms';
+
+comment on column adm_user_app_credential.updater_id is
+'最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_user_app_credential.update_ms is
+'最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms';
+
+create unique index adm_user_app_credential_PK on adm_user_app_credential (
+id
+);
+
+create index idx_user_id_adm_user_app_credential on adm_user_app_credential (
+user_id
+);
+
 alter table adm_dashboard
    add constraint fk_role_id__from__adm_role foreign key (role_id)
       references adm_role (id)
@@ -3348,4 +3640,24 @@ alter table adm_user
 alter table adm_menu
    add constraint fk_ref_menu_id__from__adm_menu foreign key (ref_menu_id)
       references adm_menu (id)
+      on delete restrict on update restrict;
+
+alter table adm_app_auth
+   add constraint fk_app_id__from__adm_app_auth foreign key (app_id)
+      references adm_app (id)
+      on delete restrict on update restrict;
+
+alter table adm_app_shared_credential
+   add constraint fk_app_id__from__adm_app_shared_credential foreign key (app_id)
+      references adm_app (id)
+      on delete restrict on update restrict;
+
+alter table adm_user_app_credential
+   add constraint fk_app_id__from__adm_user_app_credential foreign key (app_id)
+      references adm_app (id)
+      on delete restrict on update restrict;
+
+alter table adm_user_app_credential
+   add constraint fk_user_id__from__adm_user_app_credential foreign key (user_id)
+      references adm_user (id)
       on delete restrict on update restrict;

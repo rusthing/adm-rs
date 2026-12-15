@@ -10772,6 +10772,75 @@ LABL 0 新宋体,8,N</a:FontList>
 <a:GradientEndColor>16777215</a:GradientEndColor>
 <c:Object><o:Table Ref="o9300"/></c:Object>
 </o:TableSymbol>
+<o:TableSymbol Id="o9440">
+<a:CreationDate>1797134400</a:CreationDate>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:IconMode>-1</a:IconMode>
+<a:Rect>((-12000,39000), (-7500,48480))</a:Rect>
+<a:LineColor>11881048</a:LineColor>
+<a:FillColor>16759472</a:FillColor>
+<a:ShadowColor>12632256</a:ShadowColor>
+<a:FontList>STRN 0 新宋体,8,N
+DISPNAME 0 新宋体,8,N
+OWNRDISPNAME 0 新宋体,8,N
+Columns 0 新宋体,8,N
+TablePkColumns 0 新宋体,8,U
+TableFkColumns 0 新宋体,8,N
+Keys 0 新宋体,8,N
+Indexes 0 新宋体,8,N
+Triggers 0 新宋体,8,N
+LABL 0 新宋体,8,N</a:FontList>
+<a:BrushStyle>6</a:BrushStyle>
+<a:GradientFillMode>65</a:GradientFillMode>
+<a:GradientEndColor>16777215</a:GradientEndColor>
+<c:Object><o:Table Ref="o9400"/></c:Object>
+</o:TableSymbol>
+<o:TableSymbol Id="o9540">
+<a:CreationDate>1797134400</a:CreationDate>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:IconMode>-1</a:IconMode>
+<a:Rect>((-6800,39000), (-2300,48050))</a:Rect>
+<a:LineColor>11881048</a:LineColor>
+<a:FillColor>16759472</a:FillColor>
+<a:ShadowColor>12632256</a:ShadowColor>
+<a:FontList>STRN 0 新宋体,8,N
+DISPNAME 0 新宋体,8,N
+OWNRDISPNAME 0 新宋体,8,N
+Columns 0 新宋体,8,N
+TablePkColumns 0 新宋体,8,U
+TableFkColumns 0 新宋体,8,N
+Keys 0 新宋体,8,N
+Indexes 0 新宋体,8,N
+Triggers 0 新宋体,8,N
+LABL 0 新宋体,8,N</a:FontList>
+<a:BrushStyle>6</a:BrushStyle>
+<a:GradientFillMode>65</a:GradientFillMode>
+<a:GradientEndColor>16777215</a:GradientEndColor>
+<c:Object><o:Table Ref="o9500"/></c:Object>
+</o:TableSymbol>
+<o:TableSymbol Id="o9640">
+<a:CreationDate>1797134400</a:CreationDate>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:IconMode>-1</a:IconMode>
+<a:Rect>((-1600,39000), (2900,48480))</a:Rect>
+<a:LineColor>11881048</a:LineColor>
+<a:FillColor>16759472</a:FillColor>
+<a:ShadowColor>12632256</a:ShadowColor>
+<a:FontList>STRN 0 新宋体,8,N
+DISPNAME 0 新宋体,8,N
+OWNRDISPNAME 0 新宋体,8,N
+Columns 0 新宋体,8,N
+TablePkColumns 0 新宋体,8,U
+TableFkColumns 0 新宋体,8,N
+Keys 0 新宋体,8,N
+Indexes 0 新宋体,8,N
+Triggers 0 新宋体,8,N
+LABL 0 新宋体,8,N</a:FontList>
+<a:BrushStyle>6</a:BrushStyle>
+<a:GradientFillMode>65</a:GradientFillMode>
+<a:GradientEndColor>16777215</a:GradientEndColor>
+<c:Object><o:Table Ref="o9600"/></c:Object>
+</o:TableSymbol>
 </c:Symbols>
 </o:PhysicalDiagram>
 </c:PhysicalDiagrams>
@@ -23383,6 +23452,1131 @@ IPv4 与 IPv6 都存，45 是 IPv6 带内嵌 IPv4 时的最长文本长度（如
 </c:Indexes>
 <c:PrimaryKey><o:Key Ref="o9312"/></c:PrimaryKey>
 </o:Table>
+<o:Table Id="o9400">
+<a:ObjectID>A37F7C4C-2EF1-5F88-9E94-FE43B8A50BB0</a:ObjectID>
+<a:Name>应用访问认证策略</a:Name>
+<a:Code>adm_app_auth</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>桌面应用访问认证策略
+每应用至多一条；只存非敏感策略和适配器参数，不存密码、token 或 Cookie。
+personal_enabled/shared_enabled 决定可用凭证来源；allow_shared_fallback 决定个人凭证失效后是否允许静默回退共享。</a:Comment>
+
+<a:GlobalObjectID/>
+<a:TotalSavingCurrency/>
+<c:Columns>
+<o:Column Id="o9401">
+<a:ObjectID>4A7DDC48-8610-551C-8C2D-4C1065F2D071</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9402">
+<a:ObjectID>EBB2EFF5-967E-5D8C-9510-5DFB9C89A7E9</a:ObjectID>
+<a:Name>应用ID</a:Name>
+<a:Code>app_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>应用 ID
+每应用至多一条认证策略；关联 adm_app.id，删除和更新均采用 Restrict</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9403">
+<a:ObjectID>D9C63429-BF0A-527A-912C-30EF287B0179</a:ObjectID>
+<a:Name>认证适配器</a:Name>
+<a:Code>adapter</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>认证适配器类型：none/static-header/basic/bearer/consul-token/node-red/dbx-session/adminer-form/powerjob-app/magic-token/redis-insight</a:Comment>
+
+<a:DefaultValue>'none'</a:DefaultValue>
+<a:DataType>VARCHAR(32)</a:DataType>
+<a:Length>32</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9404">
+<a:ObjectID>38687BB3-BB07-577B-8EE0-D3C6794D121F</a:ObjectID>
+<a:Name>打开方式</a:Name>
+<a:Code>open_mode</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>桌面打开方式：iframe-窗口内嵌；external-新标签页。Adminer 等禁止被嵌入的应用使用 external。</a:Comment>
+
+<a:DefaultValue>'iframe'</a:DefaultValue>
+<a:DataType>VARCHAR(16)</a:DataType>
+<a:Length>16</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9405">
+<a:ObjectID>F4B30808-BC95-5C26-A472-47ED06AA06AB</a:ObjectID>
+<a:Name>允许个人凭证</a:Name>
+<a:Code>personal_enabled</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否允许使用当前用户的个人应用凭证</a:Comment>
+
+<a:DefaultValue>false</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9406">
+<a:ObjectID>BFD06EC9-5A1A-5AC7-BFBB-D3ED3F246D01</a:ObjectID>
+<a:Name>允许共享凭证</a:Name>
+<a:Code>shared_enabled</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否允许使用应用级共享服务凭证</a:Comment>
+
+<a:DefaultValue>false</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9407">
+<a:ObjectID>78F42E74-A9C2-5716-AC38-8D7307B43E20</a:ObjectID>
+<a:Name>允许共享回退</a:Name>
+<a:Code>allow_shared_fallback</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>个人凭证失效后是否允许静默回退到共享凭证</a:Comment>
+
+<a:DefaultValue>false</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9408">
+<a:ObjectID>7E04A9B9-95D8-5144-AACB-51E701ADE2E4</a:ObjectID>
+<a:Name>适配器参数</a:Name>
+<a:Code>config_json</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>适配器的非敏感 JSON 参数，如 header 名、Adminer driver/server/db、应用基路径；禁止写入秘密。</a:Comment>
+
+<a:DataType>TEXT</a:DataType>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9409">
+<a:ObjectID>D7CE936C-0A4C-5D76-966B-AEC240C63460</a:ObjectID>
+<a:Name>凭证版本</a:Name>
+<a:Code>credential_version</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>共享与个人凭证的全局变更代次摘要/递增版本；用于网关会话缓存失效，不代表秘密本身。</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9410">
+<a:ObjectID>1032EFAA-CDAF-5A82-91AE-4B37648419E3</a:ObjectID>
+<a:Name>最近测试状态</a:Name>
+<a:Code>last_test_status</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试状态
+如 success/failed；为空表示尚未测试</a:Comment>
+
+<a:DataType>VARCHAR(16)</a:DataType>
+<a:Length>16</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9411">
+<a:ObjectID>5C019635-D60D-53AD-9FA0-104C6D02D42E</a:ObjectID>
+<a:Name>最近测试信息</a:Name>
+<a:Code>last_test_message</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试的面向用户结果或错误摘要，不写入秘密</a:Comment>
+
+<a:DataType>VARCHAR(200)</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9412">
+<a:ObjectID>C492E265-D84D-5239-A98B-B423F3012BF9</a:ObjectID>
+<a:Name>最近测试耗时</a:Name>
+<a:Code>last_test_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近一次连通性测试耗时，单位毫秒
+@unit ms</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9413">
+<a:ObjectID>998AD4A4-1DC3-58E7-9345-456110D5BBE2</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9414">
+<a:ObjectID>D84C695D-AD55-5D34-B4F2-23C817019D22</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9415">
+<a:ObjectID>93C35FE7-943D-5576-8D19-5CC742C37716</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9416">
+<a:ObjectID>FC130E50-450B-517A-9411-284392F35519</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+</c:Columns>
+<c:Keys>
+<o:Key Id="o9420">
+<a:ObjectID>3358AF60-E335-56AA-B3B7-E6D9356EE7E8</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>pk_adm_app_auth</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns><o:Column Ref="o9401"/></c:Key.Columns>
+</o:Key>
+<o:Key Id="o9421">
+<a:ObjectID>6BB50868-DD2A-5C50-A590-12517DB578EF</a:ObjectID>
+<a:Name>应用唯一</a:Name>
+<a:Code>ak_app_id_adm_app_auth</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o9402"/>
+</c:Key.Columns>
+</o:Key>
+</c:Keys>
+<c:Indexes>
+<o:Index Id="o9422">
+<a:ObjectID>B35A9BC9-AF66-5F47-BA7C-2794392F0F58</a:ObjectID>
+<a:Name>adm_app_auth_PK</a:Name>
+<a:Code>adm_app_auth_PK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9420"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9422c1">
+<a:ObjectID>A75A2324-DFB1-5731-94E4-C5C2CF5D108D</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9401"/></c:Column>
+<c:Elements><o:Column Ref="o9401"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o9423">
+<a:ObjectID>60E418C4-3EF1-5514-BC2A-0C69586D33F7</a:ObjectID>
+<a:Name>adm_app_auth_AK</a:Name>
+<a:Code>adm_app_auth_AK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9421"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9423c1">
+<a:ObjectID>C10DDA9B-9EE9-57D8-9B29-CBF692388572</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9402"/></c:Column>
+<c:Elements><o:Column Ref="o9402"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+</c:Indexes>
+<c:PrimaryKey><o:Key Ref="o9420"/></c:PrimaryKey>
+</o:Table>
+<o:Table Id="o9500">
+<a:ObjectID>7CF35BA0-0396-50F1-8768-37E41CAEAAFE</a:ObjectID>
+<a:Name>应用共享凭证</a:Name>
+<a:Code>adm_app_shared_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>应用共享服务凭证
+每应用至多一套；username 可脱敏回显，secret_ciphertext/nonce 只供服务端解密，管理接口和目录永不返回。
+所有能看到该应用的用户均可按应用策略使用，平台审计记录实际操作者，第三方上游只能看到共享主体。</a:Comment>
+
+<a:GlobalObjectID/>
+<a:TotalSavingCurrency/>
+<c:Columns>
+<o:Column Id="o9501">
+<a:ObjectID>BCD8BCA6-1E4C-51AF-B5BA-88EF3D164195</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9502">
+<a:ObjectID>2F693134-E4E3-5202-83DB-F977647F1199</a:ObjectID>
+<a:Name>应用ID</a:Name>
+<a:Code>app_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>应用 ID
+关联 adm_app.id；删除和更新均采用 Restrict</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9503">
+<a:ObjectID>1BFD6FCA-48FC-5644-AB2D-82B0E841B8ED</a:ObjectID>
+<a:Name>用户名</a:Name>
+<a:Code>username</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>第三方上游用户名或账号标识
+可脱敏回显；不作为秘密保存</a:Comment>
+
+<a:DataType>VARCHAR(200)</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9504">
+<a:ObjectID>756FA60D-01E6-5598-9BD2-1250A4774885</a:ObjectID>
+<a:Name>秘密密文</a:Name>
+<a:Code>secret_ciphertext</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>秘密的认证加密密文
+仅保存 AES-GCM 等算法加密后的内容与 nonce；管理接口和目录永不返回</a:Comment>
+
+<a:DataType>TEXT</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9505">
+<a:ObjectID>0B56B877-637A-53F1-A8E2-4CC47A0F1A52</a:ObjectID>
+<a:Name>秘密Nonce</a:Name>
+<a:Code>secret_nonce</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>秘密加密使用的 nonce/IV
+与密文、key_version 一起用于解密，不是秘密本身</a:Comment>
+
+<a:DataType>VARCHAR(64)</a:DataType>
+<a:Length>64</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9506">
+<a:ObjectID>9327C72C-50D2-5E35-BE02-EBDB88A19018</a:ObjectID>
+<a:Name>密钥版本</a:Name>
+<a:Code>key_version</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主密钥版本号
+部署侧据此选择解密密钥，主密钥不入库</a:Comment>
+
+<a:DefaultValue>1</a:DefaultValue>
+<a:DataType>INT4</a:DataType>
+<a:Length>4</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9507">
+<a:ObjectID>9DFF91B5-7696-5827-8CDF-C547CD1F3329</a:ObjectID>
+<a:Name>凭证版本</a:Name>
+<a:Code>credential_version</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>凭证变更代次
+用于网关会话缓存失效；不代表秘密本身</a:Comment>
+
+<a:DefaultValue>1</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9508">
+<a:ObjectID>AF52D636-BDA3-5127-8865-C5E9A42DFF5D</a:ObjectID>
+<a:Name>启用</a:Name>
+<a:Code>enabled</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否启用
+false 时该凭证不参与上游认证，历史记录保留</a:Comment>
+
+<a:DefaultValue>true</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9509">
+<a:ObjectID>9648792B-9C37-548C-A028-1B805B99D5C4</a:ObjectID>
+<a:Name>最近测试状态</a:Name>
+<a:Code>last_test_status</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试状态
+如 success/failed；为空表示尚未测试</a:Comment>
+
+<a:DataType>VARCHAR(16)</a:DataType>
+<a:Length>16</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9510">
+<a:ObjectID>8D54EB45-A6AF-5404-9863-4B232CFB84A1</a:ObjectID>
+<a:Name>最近测试信息</a:Name>
+<a:Code>last_test_message</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试的面向用户结果或错误摘要，不写入秘密</a:Comment>
+
+<a:DataType>VARCHAR(200)</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9511">
+<a:ObjectID>FCDE42C4-5B94-50AC-A11F-1F09EDCF90E5</a:ObjectID>
+<a:Name>最近测试耗时</a:Name>
+<a:Code>last_test_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近一次连通性测试耗时，单位毫秒
+@unit ms</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9512">
+<a:ObjectID>3028893F-0671-5B0D-8E04-FF1D9057E94E</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9513">
+<a:ObjectID>033B570E-2CB9-53E2-AAB8-1F466B6A3E98</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9514">
+<a:ObjectID>7D4168FD-01C3-50C0-9431-A1E95D13BE9F</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9515">
+<a:ObjectID>492B215E-E0DA-5CC0-BC13-46507A0A6EA2</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+</c:Columns>
+<c:Keys>
+<o:Key Id="o9520">
+<a:ObjectID>3FA96F96-14BD-588C-BEB1-A8986AD50B2C</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>pk_adm_app_shared_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns><o:Column Ref="o9501"/></c:Key.Columns>
+</o:Key>
+<o:Key Id="o9521">
+<a:ObjectID>2E01DB66-6E0B-5230-B77D-C7FA01C398BE</a:ObjectID>
+<a:Name>应用唯一</a:Name>
+<a:Code>ak_app_id_adm_app_shared_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o9502"/>
+</c:Key.Columns>
+</o:Key>
+</c:Keys>
+<c:Indexes>
+<o:Index Id="o9522">
+<a:ObjectID>3AF003C4-5722-5D2C-9255-839F1B4F7BDD</a:ObjectID>
+<a:Name>adm_app_shared_credential_PK</a:Name>
+<a:Code>adm_app_shared_credential_PK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9520"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9522c1">
+<a:ObjectID>B71F09FB-9326-5B72-9E3B-FA64C024B77A</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9501"/></c:Column>
+<c:Elements><o:Column Ref="o9501"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o9523">
+<a:ObjectID>13E93D1E-3725-5D62-84B4-AE7877CE25E8</a:ObjectID>
+<a:Name>adm_app_shared_credential_AK</a:Name>
+<a:Code>adm_app_shared_credential_AK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9521"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9523c1">
+<a:ObjectID>A0167A08-EABD-5FFD-A052-563A0676AC10</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9502"/></c:Column>
+<c:Elements><o:Column Ref="o9502"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+</c:Indexes>
+<c:PrimaryKey><o:Key Ref="o9520"/></c:PrimaryKey>
+</o:Table>
+<o:Table Id="o9600">
+<a:ObjectID>EAF0A99E-5025-5E5B-BFA5-0B108C0D528E</a:ObjectID>
+<a:Name>用户个人应用凭证</a:Name>
+<a:Code>adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>用户个人应用凭证
+每个用户、每个应用至多一套，只能由本人管理；内部解析需再次校验应用可见性。
+会话缓存必须按 user_id + app_id + credential_version 隔离，禁止跨用户复用。</a:Comment>
+
+<a:GlobalObjectID/>
+<a:TotalSavingCurrency/>
+<c:Columns>
+<o:Column Id="o9601">
+<a:ObjectID>8FE22196-F400-5508-883E-B027C13261DA</a:ObjectID>
+<a:Name>ID</a:Name>
+<a:Code>id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9602">
+<a:ObjectID>16AD9911-7A5F-5751-A609-0FB7826B9D81</a:ObjectID>
+<a:Name>应用ID</a:Name>
+<a:Code>app_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>应用 ID
+关联 adm_app.id；删除和更新均采用 Restrict</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9603">
+<a:ObjectID>3A97E3E7-6D0C-5099-BAE5-2BD13DA35A46</a:ObjectID>
+<a:Name>用户ID</a:Name>
+<a:Code>user_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>用户 ID
+关联 adm_user.id；仅本人可管理自己的个人凭证，删除采用 Restrict</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9604">
+<a:ObjectID>5F733CDC-A01B-5A2F-A2AC-B8C30BD3C528</a:ObjectID>
+<a:Name>用户名</a:Name>
+<a:Code>username</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>第三方上游用户名或账号标识
+可脱敏回显；不作为秘密保存</a:Comment>
+
+<a:DataType>VARCHAR(200)</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9605">
+<a:ObjectID>87E832E9-24E8-5696-BF3F-178AB65798EC</a:ObjectID>
+<a:Name>秘密密文</a:Name>
+<a:Code>secret_ciphertext</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>秘密的认证加密密文
+仅保存 AES-GCM 等算法加密后的内容与 nonce；管理接口和目录永不返回</a:Comment>
+
+<a:DataType>TEXT</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9606">
+<a:ObjectID>B65DD84A-5152-5AA4-B604-0728B121A78E</a:ObjectID>
+<a:Name>秘密Nonce</a:Name>
+<a:Code>secret_nonce</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>秘密加密使用的 nonce/IV
+与密文、key_version 一起用于解密，不是秘密本身</a:Comment>
+
+<a:DataType>VARCHAR(64)</a:DataType>
+<a:Length>64</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9607">
+<a:ObjectID>A8FB548B-C13D-532A-B3CC-93146421282D</a:ObjectID>
+<a:Name>密钥版本</a:Name>
+<a:Code>key_version</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>主密钥版本号
+部署侧据此选择解密密钥，主密钥不入库</a:Comment>
+
+<a:DefaultValue>1</a:DefaultValue>
+<a:DataType>INT4</a:DataType>
+<a:Length>4</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9608">
+<a:ObjectID>7708DD60-40C4-512A-8379-143FCC437BD9</a:ObjectID>
+<a:Name>凭证版本</a:Name>
+<a:Code>credential_version</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>凭证变更代次
+用于网关会话缓存失效；不代表秘密本身</a:Comment>
+
+<a:DefaultValue>1</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9609">
+<a:ObjectID>4B4B7910-FB3A-5E87-9F7B-DCA4034FE9AD</a:ObjectID>
+<a:Name>启用</a:Name>
+<a:Code>enabled</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>是否启用
+false 时该凭证不参与上游认证，历史记录保留</a:Comment>
+
+<a:DefaultValue>true</a:DefaultValue>
+<a:DataType>BOOL</a:DataType>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9610">
+<a:ObjectID>8B9D9432-F819-5C64-9015-812F7EF49D17</a:ObjectID>
+<a:Name>最近测试状态</a:Name>
+<a:Code>last_test_status</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试状态
+如 success/failed；为空表示尚未测试</a:Comment>
+
+<a:DataType>VARCHAR(16)</a:DataType>
+<a:Length>16</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9611">
+<a:ObjectID>F6FCCE3B-1439-53B3-87FE-DA541A838F67</a:ObjectID>
+<a:Name>最近测试信息</a:Name>
+<a:Code>last_test_message</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近连通性测试的面向用户结果或错误摘要，不写入秘密</a:Comment>
+
+<a:DataType>VARCHAR(200)</a:DataType>
+<a:Length>200</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9612">
+<a:ObjectID>9AF3FD30-DA0D-5888-B017-34B87CCFE4C0</a:ObjectID>
+<a:Name>最近测试耗时</a:Name>
+<a:Code>last_test_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最近一次连通性测试耗时，单位毫秒
+@unit ms</a:Comment>
+
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9613">
+<a:ObjectID>8D0C9ACF-8180-5706-B5AE-B22D03C50A7B</a:ObjectID>
+<a:Name>创建者ID</a:Name>
+<a:Code>creater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9614">
+<a:ObjectID>941E286B-08F6-51B7-8EED-9C1A5F5E4D4A</a:ObjectID>
+<a:Name>创建时间戳</a:Name>
+<a:Code>create_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9615">
+<a:ObjectID>7B7282FD-9702-5D61-810A-25FE926E17AA</a:ObjectID>
+<a:Name>更新者ID</a:Name>
+<a:Code>updater_id</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9616">
+<a:ObjectID>5F3E5D69-C8E0-58D7-AB80-D6B99609AE99</a:ObjectID>
+<a:Name>更新时间戳</a:Name>
+<a:Code>update_ms</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms</a:Comment>
+
+<a:DefaultValue>0</a:DefaultValue>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+</c:Columns>
+<c:Keys>
+<o:Key Id="o9620">
+<a:ObjectID>C538EF78-D3E1-5E00-AC20-8D3C38722099</a:ObjectID>
+<a:Name>Identifier_1</a:Name>
+<a:Code>pk_adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns><o:Column Ref="o9601"/></c:Key.Columns>
+</o:Key>
+<o:Key Id="o9621">
+<a:ObjectID>D3C358E6-C37E-5F0E-A646-65B99ADAF900</a:ObjectID>
+<a:Name>用户与应用唯一</a:Name>
+<a:Code>ak_app_id_and_user_id_adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o9602"/>
+<o:Column Ref="o9603"/>
+</c:Key.Columns>
+</o:Key>
+</c:Keys>
+<c:Indexes>
+<o:Index Id="o9622">
+<a:ObjectID>B3ED31B6-FE1A-5DDC-A9AA-D4DA2557F0DB</a:ObjectID>
+<a:Name>adm_user_app_credential_PK</a:Name>
+<a:Code>adm_user_app_credential_PK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9620"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9622c1">
+<a:ObjectID>16FC26DC-EE56-5E3A-BBD4-905264F544F7</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9601"/></c:Column>
+<c:Elements><o:Column Ref="o9601"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o9623">
+<a:ObjectID>CBA8672E-D70B-52F5-A9DD-43C2B65B7FA7</a:ObjectID>
+<a:Name>adm_user_app_credential_AK</a:Name>
+<a:Code>adm_user_app_credential_AK</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject><o:Key Ref="o9621"/></c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o9623c1">
+<a:ObjectID>150E4F95-C82D-5415-8B61-B325973290C0</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9602"/></c:Column>
+<c:Elements><o:Column Ref="o9602"/></c:Elements>
+</o:IndexColumn>
+<o:IndexColumn Id="o9623c2">
+<a:ObjectID>4D9BCE71-1A63-53C6-BF26-95C120C72DD3</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9603"/></c:Column>
+<c:Elements><o:Column Ref="o9603"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o9624">
+<a:ObjectID>F1FB744E-737B-515D-B787-731D6AEE5E52</a:ObjectID>
+<a:Name>idx_user_id_adm_user_app_credential</a:Name>
+<a:Code>idx_user_id_adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:IndexColumns>
+<o:IndexColumn Id="o9624c1">
+<a:ObjectID>7385C1EB-55D0-5A6B-9A0B-013DADEE8033</a:ObjectID>
+<a:Name>IndexColumn_1</a:Name>
+<a:Code>IndexColumn_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Column><o:Column Ref="o9603"/></c:Column>
+<c:Elements><o:Column Ref="o9603"/></c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+</c:Indexes>
+<c:PrimaryKey><o:Key Ref="o9620"/></c:PrimaryKey>
+</o:Table>
 </c:Tables>
 <c:References>
 <o:Reference Id="o142">
@@ -24939,6 +26133,134 @@ DAT 1795169830</a:History>
 <a:GlobalObjectID/>
 <c:Object1><o:Column Ref="o236"/></c:Object1>
 <c:Object2><o:Column Ref="o9302"/></c:Object2>
+</o:ReferenceJoin></c:Joins>
+</o:Reference>
+<o:Reference Id="o9430">
+<a:ObjectID>55A53AA9-3F1C-5AB6-8788-BF65E2BE653C</a:ObjectID>
+<a:Name>fk_app_id__from__adm_app_auth</a:Name>
+<a:Code>fk_app_id__from__adm_app_auth</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable><o:Table Ref="o94"/></c:ParentTable>
+<c:ChildTable><o:Table Ref="o9400"/></c:ChildTable>
+<c:ParentKey><o:Key Ref="o484"/></c:ParentKey>
+<c:Joins><o:ReferenceJoin Id="o9431">
+<a:ObjectID>9855FF3D-4D47-5DDF-9E79-81AEB69A04A7</a:ObjectID>
+<a:Name>ReferenceJoin_1</a:Name>
+<a:Code>ReferenceJoin_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Object1><o:Column Ref="o474"/></c:Object1>
+<c:Object2><o:Column Ref="o9402"/></c:Object2>
+</o:ReferenceJoin></c:Joins>
+</o:Reference>
+<o:Reference Id="o9530">
+<a:ObjectID>39611447-7C53-57C6-A56F-5BDAFBCD9B2B</a:ObjectID>
+<a:Name>fk_app_id__from__adm_app_shared_credential</a:Name>
+<a:Code>fk_app_id__from__adm_app_shared_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable><o:Table Ref="o94"/></c:ParentTable>
+<c:ChildTable><o:Table Ref="o9500"/></c:ChildTable>
+<c:ParentKey><o:Key Ref="o484"/></c:ParentKey>
+<c:Joins><o:ReferenceJoin Id="o9531">
+<a:ObjectID>348F86EF-2732-5649-8544-FA1A0F205AF1</a:ObjectID>
+<a:Name>ReferenceJoin_1</a:Name>
+<a:Code>ReferenceJoin_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Object1><o:Column Ref="o474"/></c:Object1>
+<c:Object2><o:Column Ref="o9502"/></c:Object2>
+</o:ReferenceJoin></c:Joins>
+</o:Reference>
+<o:Reference Id="o9630">
+<a:ObjectID>4DBB30E9-0016-5AB5-A6DA-01FD8614797E</a:ObjectID>
+<a:Name>fk_app_id__from__adm_user_app_credential</a:Name>
+<a:Code>fk_app_id__from__adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable><o:Table Ref="o94"/></c:ParentTable>
+<c:ChildTable><o:Table Ref="o9600"/></c:ChildTable>
+<c:ParentKey><o:Key Ref="o484"/></c:ParentKey>
+<c:Joins><o:ReferenceJoin Id="o9631">
+<a:ObjectID>7B51DBB1-4788-55A0-B815-29DC99F0CA0E</a:ObjectID>
+<a:Name>ReferenceJoin_1</a:Name>
+<a:Code>ReferenceJoin_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Object1><o:Column Ref="o474"/></c:Object1>
+<c:Object2><o:Column Ref="o9602"/></c:Object2>
+</o:ReferenceJoin></c:Joins>
+</o:Reference>
+<o:Reference Id="o9632">
+<a:ObjectID>F1A2380A-82DB-5909-AB82-35D54F428962</a:ObjectID>
+<a:Name>fk_user_id__from__adm_user_app_credential</a:Name>
+<a:Code>fk_user_id__from__adm_user_app_credential</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable><o:Table Ref="o37"/></c:ParentTable>
+<c:ChildTable><o:Table Ref="o9600"/></c:ChildTable>
+<c:ParentKey><o:Key Ref="o265"/></c:ParentKey>
+<c:Joins><o:ReferenceJoin Id="o9633">
+<a:ObjectID>B0DB1DC6-95CD-5559-91F1-30F7D5889355</a:ObjectID>
+<a:Name>ReferenceJoin_1</a:Name>
+<a:Code>ReferenceJoin_1</a:Code>
+<a:CreationDate>1797134400</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797134400</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment></a:Comment>
+
+<a:GlobalObjectID/>
+<c:Object1><o:Column Ref="o236"/></c:Object1>
+<c:Object2><o:Column Ref="o9603"/></c:Object2>
 </o:ReferenceJoin></c:Joins>
 </o:Reference>
 </c:References>

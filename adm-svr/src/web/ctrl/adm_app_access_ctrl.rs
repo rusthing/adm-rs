@@ -14,7 +14,8 @@ use axum::debug_handler;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use robotech::api::Ro;
+use robotech::api::{Ro, U64};
+use robotech::svc::SvcError;
 use robotech::web::CtrlError;
 use serde::Deserialize;
 
@@ -95,7 +96,26 @@ fn credential_error(error: robotech::svc::SvcError) -> AppAccessError {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppCodeQuery {
-    pub app_code: String,
+    pub app_code: Option<String>,
+    /// `legacy=1`/`true` 时返回本人全部遗留凭证的最小清理基线。
+    pub legacy: Option<String>,
+}
+
+impl AppCodeQuery {
+    fn wants_legacy(&self) -> bool {
+        self.legacy
+            .as_deref()
+            .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalDeleteQuery {
+    /// 凭证行 ID 乐观锁；缺失时按过期页面冲突处理。
+    pub expected_credential_id: Option<U64>,
+    /// 凭证行版本乐观锁，不是全局策略版本；缺失时按过期页面冲突处理。
+    pub expected_credential_version: Option<U64>,
 }
 
 #[debug_handler]
@@ -176,20 +196,31 @@ pub async fn save_shared(
     Ok(ok("共享凭证已保存", ()))
 }
 
-#[utoipa::path(get, path = "/adm/my/app-access", params(("appCode" = String, Query)), responses((status = OK, body = Ro<AdmAppAuthStatusVo>)))]
+#[utoipa::path(get, path = "/adm/my/app-access", params(("appCode" = Option<String>, Query), ("legacy" = Option<bool>, Query)), responses((status = OK, description = "appCode 查询返回 AdmAppAuthStatusVo；legacy=1 返回 AdmLegacyPersonalCredentialVo 数组")))]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn my_status(
     headers: HeaderMap,
     Query(query): Query<AppCodeQuery>,
-) -> Result<Json<Ro<AdmAppAuthStatusVo>>, AppAccessError> {
+) -> Result<Response, AppAccessError> {
     let user_id = operator(&headers)?;
-    Ok(ok(
-        "查询成功",
-        AdmAppAccessSvc::status_by_code(&query.app_code, user_id as i64)
+    if query.wants_legacy() {
+        let rows = AdmAppAccessSvc::legacy_personal_credentials(user_id as i64)
             .await
-            .map_err(credential_error)?,
-    ))
+            .map_err(credential_error)?;
+        return Ok(ok("查询成功", rows).into_response());
+    }
+    let app_code = query.app_code.as_deref().unwrap_or("").trim();
+    if app_code.is_empty() {
+        return Err(AppAccessError::Ctrl(CtrlError::Svc(SvcError::Validation(
+            validator::ValidationError::new("app_code_required")
+                .with_message("缺少 appCode".into()),
+        ))));
+    }
+    let status = AdmAppAccessSvc::status_by_code(app_code, user_id as i64)
+        .await
+        .map_err(credential_error)?;
+    Ok(ok("查询成功", status).into_response())
 }
 
 #[utoipa::path(put, path = "/adm/my/app-access/{app_id}", params(("app_id" = u64, Path)), request_body = AdmPersonalCredentialSaveDto, responses((status = OK)))]
@@ -207,23 +238,43 @@ pub async fn save_my(
     Ok(ok("个人凭证已保存", ()))
 }
 
-#[utoipa::path(delete, path = "/adm/my/app-access/{app_id}", params(("app_id" = u64, Path)), responses((status = OK)))]
+#[utoipa::path(delete, path = "/adm/my/app-access/{app_id}", params(("app_id" = u64, Path), ("expectedCredentialId" = Option<String>, Query), ("expectedCredentialVersion" = Option<String>, Query)), responses((status = OK)))]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn delete_my(
     headers: HeaderMap,
     Path(app_id): Path<u64>,
+    Query(query): Query<PersonalDeleteQuery>,
 ) -> Result<Json<Ro<()>>, AppAccessError> {
     let user_id = operator(&headers)?;
-    AdmAppAccessSvc::delete_personal(app_id, user_id)
-        .await
-        .map_err(credential_error)?;
+    AdmAppAccessSvc::delete_personal(
+        app_id,
+        user_id,
+        query.expected_credential_id,
+        query.expected_credential_version,
+    )
+    .await
+    .map_err(credential_error)?;
     Ok(ok("个人凭证已删除", ()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn my_status_query_distinguishes_legacy_cleanup_from_app_status() {
+        let legacy: AppCodeQuery = serde_json::from_str(r#"{"legacy":"1"}"#).unwrap();
+        assert!(legacy.wants_legacy());
+        let legacy_true: AppCodeQuery = serde_json::from_str(r#"{"legacy":"true"}"#).unwrap();
+        assert!(legacy_true.wants_legacy());
+        let status: AppCodeQuery = serde_json::from_str(r#"{"appCode":"dbx"}"#).unwrap();
+        assert!(!status.wants_legacy());
+        assert_eq!(status.app_code.as_deref(), Some("dbx"));
+        let legacy_false: AppCodeQuery =
+            serde_json::from_str(r#"{"appCode":"dbx","legacy":"0"}"#).unwrap();
+        assert!(!legacy_false.wants_legacy());
+    }
 
     #[tokio::test]
     async fn management_forbidden_maps_to_403_and_project_code() {

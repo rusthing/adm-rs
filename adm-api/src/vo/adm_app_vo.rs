@@ -76,6 +76,8 @@ pub struct AdmAppVo {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmAppDirectoryVo {
+    /// 应用主键（字符串雪花 ID），仅供当前用户凭证自助接口使用
+    pub app_id: U64,
     /// 应用编码（跨服务稳定标识，渲染器按它匹配）
     pub code: String,
     /// 名称
@@ -101,4 +103,14 @@ pub struct AdmAppDirectoryVo {
     pub sort_order: i32,
     /// 一句话简介
     pub remark: Option<String>,
+    /// 桌面认证策略；未配置时按 none/iframe 处理。不含凭证与测试错误详情。
+    pub auth_adapter: Option<String>,
+    pub open_mode: Option<String>,
+    pub personal_enabled: Option<bool>,
+    /// 当前登录用户是否已有启用的个人凭证；无请求用户上下文时为 null。
+    pub personal_configured: Option<bool>,
+    pub shared_enabled: Option<bool>,
+    /// 是否存在启用的共享凭证；不含用户名、测试详情或秘密。
+    pub shared_configured: Option<bool>,
+    pub allow_shared_fallback: Option<bool>,
 }

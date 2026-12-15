@@ -25,7 +25,30 @@ pub struct AdmAppAuthStatusVo {
     pub personal_last_test_status: Option<String>,
     pub personal_last_test_message: Option<String>,
     pub personal_last_test_ms: Option<U64>,
+    /// 全局策略代次，仅用于网关缓存失效；不是个人写入的乐观锁。
     pub credential_version: U64,
+    /// 当前共享凭证行 ID；未创建时为 0。仅管理端返回。
+    pub shared_credential_id: U64,
+    /// 当前共享凭证行版本；未创建时为 0。仅管理端返回。
+    pub shared_credential_version: U64,
+    /// 当前登录用户的个人凭证行 ID；未创建时为 0。
+    pub personal_credential_id: U64,
+    /// 当前登录用户的个人凭证行版本；未创建时为 0。
+    pub personal_credential_version: U64,
+}
+
+/// 本人遗留凭证的最小清理信息。用于应用停用、授权撤销或目录不可见时
+/// 重新取得删除乐观锁基线；不包含共享策略、共享用户名或任何秘密。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmLegacyPersonalCredentialVo {
+    pub app_id: U64,
+    pub app_code: String,
+    pub app_name: String,
+    pub personal_credential_id: U64,
+    pub personal_credential_version: U64,
+    /// 记录是否启用；禁用行不再用于解析，但仍可能需要用户彻底删除。
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
