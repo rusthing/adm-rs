@@ -9,11 +9,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateExceptionMetadata } from "./page-perm-exceptions.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const master = resolve(here, "..");
 const workspace = resolve(master, "../..");
 const kit = JSON.parse(readFileSync(resolve(master, "frontend-kit.json"), "utf8"));
+const exceptionLedger = JSON.parse(readFileSync(resolve(here, "page-perm-exceptions.json"), "utf8"));
 const strictPerms = process.argv.includes("--strict-perms");
 const jsonOutput = process.argv.includes("--format=json");
 const only = process.argv.find((arg) => arg.startsWith("--app="))?.slice(6);
@@ -135,6 +137,7 @@ for (const [app, config] of Object.entries(kit.apps)) {
       else warnings.push(message);
     }
   }
+  problems.push(...validateExceptionMetadata(app, exceptions, exceptionLedger));
 
   if (existsSync(routePath)) {
     const routes = readLines(routePath);
