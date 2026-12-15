@@ -264,6 +264,8 @@
     "alarm": {"root": "alarm/alarm-web", "profile": "full", "scope": "alarm-federated", "remote": "alarm-web", "expose": "./alarm-app", "port": 5176},
     "dbz": {"root": "dbz/dbz-web", "profile": "full", "scope": "dbz-federated", "remote": "dbz-web", "expose": "./dbz-app", "port": 5174},
     "dcc": {"root": "dcc/dcc-web", "profile": "full", "scope": "dcc-federated", "remote": "dcc-web", "expose": "./dcc-app", "port": 5177},
+    "pong": {"root": "pong/pong-web", "profile": "full", "scope": "pong-federated", "remote": "pong-web", "expose": "./pong-app", "port": 5189},
+    "smw": {"root": "smw/smw-web", "profile": "contracts", "scope": "smw-federated", "remote": "smw-web", "expose": "./smw-app", "port": 5188},
     "ieh": {
       "root": "ieh/ieh-web",
       "profile": "full",

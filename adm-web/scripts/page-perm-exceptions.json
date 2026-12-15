@@ -7,6 +7,22 @@
         "review": "工作台 widget 权限契约变更或新增单一聚合 GET URN 时复核；若形成稳定 URN，改为 PAGE_PERMS 并删除本例外。"
       }
     },
+    "pong": {
+      "notify": {
+        "owner": "pong-frontend+msg-backend",
+        "review": "通知页依赖的 pong 与 msg 跨服务 GET URN、网关策略和角色授权完成对账后，登记主查询 URN 或重新批准跨服务例外；真实通知链路验收时复核。"
+      }
+    },
+    "smw": {
+      "ops": {
+        "owner": "smw-frontend+backend",
+        "review": "作业列表与巡检分别保留 GET:/smw/job/page、GET:/smw/inspection/page 区域门控；真实允许/拒绝测试确认任一授权不会触发另一资源请求后，可改为多 URN 页面规则并删除本例外。"
+      },
+      "authz": {
+        "owner": "smw-frontend+backend",
+        "review": "应用域授权与子流程授权分别使用 GET:/smw/authz/app/page、GET:/smw/authz/subprocess/page；完成两角色允许/拒绝与页签零请求验证后，可改为多 URN 页面规则并删除本例外。"
+      }
+    },
     "jobx": {
       "overview": {
         "owner": "jobx-frontend+backend",
