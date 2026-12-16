@@ -27,17 +27,23 @@ function normalizeReturnPath(raw: string): NormalizedReturnPath | null {
   const suffixAt = safe.search(/[?#]/);
   const rawPathname = suffixAt >= 0 ? safe.slice(0, suffixAt) : safe;
   const suffix = suffixAt >= 0 ? safe.slice(suffixAt) : '';
-  if (rawPathname.includes('//')) return null;
+  if (rawPathname.includes('//') || rawPathname.includes(';')) return null;
 
   for (const segment of rawPathname.split('/')) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      return null;
+    let decoded = segment;
+    // 网关/服务端可能再次解码（如 %252e），递归到稳定形式再判断。
+    for (let round = 0; round < 8; round += 1) {
+      let next: string;
+      try {
+        next = decodeURIComponent(decoded);
+      } catch {
+        return null;
+      }
+      if (next === decoded) break;
+      decoded = next;
     }
-    // 编码斜杠/反斜杠在不同服务端可能二次解码，保守拒绝；点段一律不做“善意规范化”。
-    if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return null;
+    // 编码斜杠/反斜杠、matrix 参数与点段均保守拒绝，不做“善意规范化”。
+    if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') || decoded.includes(';')) return null;
     if (/[\u0000-\u001f\u007f]/.test(decoded)) return null;
   }
 
