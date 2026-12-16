@@ -14,6 +14,12 @@ describe("resolveLoginReturn", () => {
       crossApp: true,
     });
     expect(resolveLoginReturn("/smw-web")).toEqual({ path: "/smw-web", crossApp: true });
+    expect(resolveLoginReturn("/smw-web?app_code=demo")).toEqual({
+      path: "/smw-web?app_code=demo", crossApp: true,
+    });
+    expect(resolveLoginReturn("/adm-rs-web?from=login")).toEqual({
+      path: "/?from=login", crossApp: false,
+    });
   });
 
   it("拒绝开放重定向、未登记应用、login 自跳转和畸形路径", () => {
@@ -25,6 +31,13 @@ describe("resolveLoginReturn", () => {
       "/login?returnUrl=%2Fsmw-web",
       "/\\evil.example/smw-web",
       "/smw-web/\njavascript:alert(1)",
+      "/smw-web/../pong-web/targets",
+      "/smw-web/%2e%2e/pong-web/targets",
+      "/smw-web/instances/./targets",
+      "/smw-web//instances",
+      "/smw-web/%2F..%2Fpong-web/targets",
+      "/adm-rs-web/../pong-web/targets",
+      "/adm-rs-web/login?returnUrl=%2Fsmw-web",
       "smw-web/instances",
     ]) {
       expect(resolveLoginReturn(raw), raw).toEqual({ path: "/", crossApp: false });

@@ -89,7 +89,10 @@ function AuthzErrorPage({ message, onRetry }: { message?: string | null; onRetry
 }
 
 function LoginRoute() {
-  const { session } = useAuth();
+  const { session, authzFresh, authzError } = useAuth();
+  // 本地 session 可能是上一次残留，不能在 /me 完成前就把带着 returnUrl 的登录页
+  // 弹回首页。401 会由统一失效事件清掉 session；其他错误仍进入后台错误页。
+  if (session && !authzFresh && !authzError) return <AuthzPendingPage />;
   return session ? <Navigate to="/" replace /> : <LoginPage />;
 }
 
