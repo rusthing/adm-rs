@@ -8,7 +8,7 @@ use crate::dto::{
     AdmPersonalCredentialSaveDto, AdmSharedCredentialSaveDto,
 };
 use crate::svc::AdmAppAccessSvc;
-use crate::vo::{AdmAppAuthStatusVo, AdmAppBindingVo, AdmResolvedCredentialVo};
+use crate::vo::{AdmAppAuthStatusVo, AdmAppBindingVo, AdmMyAppAccessData, AdmResolvedCredentialVo};
 use axum::Json;
 use axum::debug_handler;
 use axum::extract::{Path, Query};
@@ -218,7 +218,15 @@ pub async fn save_shared_v2(
     Ok(ok("共享凭证已保存", ()))
 }
 
-#[utoipa::path(get, path = "/adm/my/app-access", params(("appCode" = Option<String>, Query), ("legacy" = Option<bool>, Query)), responses((status = OK, description = "appCode 查询返回 AdmAppAuthStatusVo；legacy=1 返回 AdmLegacyPersonalCredentialVo 数组")))]
+#[utoipa::path(
+    get,
+    path = "/adm/my/app-access",
+    params(
+        ("appCode" = Option<String>, Query, description = "应用编码；普通状态查询必填"),
+        ("legacy" = Option<String>, Query, description = "legacy=1 或 true 时忽略 appCode，返回本人全部遗留凭证的最小清理基线")
+    ),
+    responses((status = OK, body = Ro<AdmMyAppAccessData>))
+)]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
 pub async fn my_status(
@@ -230,7 +238,7 @@ pub async fn my_status(
         let rows = AdmAppAccessSvc::legacy_personal_credentials(user_id as i64)
             .await
             .map_err(credential_error)?;
-        return Ok(ok("查询成功", rows).into_response());
+        return Ok(ok("查询成功", AdmMyAppAccessData::Legacy(rows)).into_response());
     }
     let app_code = query.app_code.as_deref().unwrap_or("").trim();
     if app_code.is_empty() {
@@ -242,7 +250,7 @@ pub async fn my_status(
     let status = AdmAppAccessSvc::status_by_code(app_code, user_id as i64)
         .await
         .map_err(credential_error)?;
-    Ok(ok("查询成功", status).into_response())
+    Ok(ok("查询成功", AdmMyAppAccessData::Status(status)).into_response())
 }
 
 #[utoipa::path(put, path = "/adm/my/app-access/{app_id}", params(("app_id" = u64, Path)), request_body = AdmPersonalCredentialSaveDto, responses((status = OK)))]
@@ -332,6 +340,43 @@ mod tests {
         let legacy_false: AppCodeQuery =
             serde_json::from_str(r#"{"appCode":"dbx","legacy":"0"}"#).unwrap();
         assert!(!legacy_false.wants_legacy());
+    }
+
+    #[test]
+    fn my_app_access_untagged_data_keeps_runtime_json_shape() {
+        let legacy = AdmMyAppAccessData::Legacy(vec![]);
+        assert_eq!(serde_json::to_value(legacy).unwrap(), serde_json::json!([]));
+
+        let status = AdmAppAuthStatusVo {
+            app_id: U64(21),
+            app_code: "dbx".to_string(),
+            adapter: "dbx-session".to_string(),
+            open_mode: "iframe".to_string(),
+            personal_enabled: true,
+            shared_enabled: true,
+            allow_shared_fallback: false,
+            config_json: Some(r#"{"basePath":"/dbx"}"#.to_string()),
+            shared_configured: true,
+            shared_username: None,
+            shared_last_test_status: None,
+            shared_last_test_message: None,
+            shared_last_test_ms: None,
+            personal_configured: false,
+            personal_username: None,
+            personal_last_test_status: None,
+            personal_last_test_message: None,
+            personal_last_test_ms: None,
+            credential_version: U64(8),
+            shared_credential_id: U64(0),
+            shared_credential_version: U64(0),
+            personal_credential_id: U64(0),
+            personal_credential_version: U64(0),
+        };
+        let encoded = serde_json::to_value(AdmMyAppAccessData::Status(status)).unwrap();
+        assert_eq!(encoded["appCode"], "dbx");
+        assert_eq!(encoded["appId"], "21");
+        assert!(encoded.get("personalCredentialId").is_some());
+        assert!(encoded.get("oneOf").is_none());
     }
 
     #[tokio::test]

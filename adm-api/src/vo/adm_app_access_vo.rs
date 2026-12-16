@@ -37,6 +37,15 @@ pub struct AdmAppAuthStatusVo {
     pub personal_credential_version: U64,
 }
 
+/// `GET /adm/my/app-access` 的两种 `extra`：
+/// 普通查询返回当前应用状态；`legacy=1|true` 返回本人遗留凭证数组。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(untagged)]
+pub enum AdmMyAppAccessData {
+    Status(AdmAppAuthStatusVo),
+    Legacy(Vec<AdmLegacyPersonalCredentialVo>),
+}
+
 /// 本人遗留凭证的最小清理信息。用于应用停用、授权撤销或目录不可见时
 /// 重新取得删除乐观锁基线；不包含共享策略、共享用户名或任何秘密。
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

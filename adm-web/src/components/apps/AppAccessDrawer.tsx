@@ -22,6 +22,7 @@ import {
   sharedBaselineFromStatus,
   type SharedCredentialBaseline,
 } from "@/lib/appAccessWriteContract";
+import { nextSharedBaselineTransition } from "@/lib/sharedCredentialDraft";
 
 /**
  * 适配器编码必须与 adm-svr `ADAPTERS` 及数据库 CHECK 约束保持一致。
@@ -89,11 +90,27 @@ export function AppAccessDrawer({
   const canShared = hasPerm("PUT:/adm/app/{id}/access/shared");
 
   const appId = app?.id ?? "";
+  // 每次打开或切换应用都使用新的 query key，不复用旧缓存恢复可写基线；
+  // 否则关闭重开/切回时，后台 GET 尚未完成就可能发出旧 expectedVersion 的写请求。
+  const querySessionRef = useRef({ open: false, appId: "", epoch: 0 });
+  if (open) {
+    if (!querySessionRef.current.open || querySessionRef.current.appId !== appId) {
+      querySessionRef.current = {
+        open: true,
+        appId,
+        epoch: querySessionRef.current.epoch + 1,
+      };
+    }
+  } else if (querySessionRef.current.open || querySessionRef.current.appId !== appId) {
+    querySessionRef.current = { ...querySessionRef.current, open: false, appId };
+  }
+  const queryEpoch = querySessionRef.current.epoch;
   const query = useQuery({
-    queryKey: ["app-access", appId],
+    queryKey: ["app-access", appId, queryEpoch],
     queryFn: () => appAccessApi.status(appId),
     enabled: open && Boolean(appId),
     staleTime: 0,
+    gcTime: 0,
   });
   const status = query.data;
 
@@ -111,41 +128,100 @@ export function AppAccessDrawer({
   const [savingShared, setSavingShared] = useState(false);
   const [clearing, setClearing] = useState(false);
   const initializedAppRef = useRef<string | null>(null);
+  const usernameDirtyRef = useRef(false);
   const sharedBaselineRef = useRef<SharedCredentialBaseline | null>(null);
+  const appliedBaselineKeyRef = useRef("");
+  const [pendingSharedVersion, setPendingSharedVersion] = useState(false);
 
   useEffect(() => {
     if (open) {
       initializedAppRef.current = null;
+      usernameDirtyRef.current = false;
       sharedBaselineRef.current = null;
+      appliedBaselineKeyRef.current = "";
+      setPendingSharedVersion(false);
       setError(null);
     }
   }, [open, appId]);
 
   useEffect(() => {
-    if (!status || status.appId !== appId) return;
-    // 后台 refetch（包括冲突后的刷新）只推进乐观锁基线，不能清空管理员
-    // 尚未提交的新秘密或审核口令，也不能覆盖正在编辑的用户名。
-    sharedBaselineRef.current = sharedBaselineFromStatus(status);
-    if (!open || initializedAppRef.current === appId) return;
-    initializedAppRef.current = appId;
-    setAdapter(status.adapter ?? "none");
-    setOpenMode(status.openMode ?? "iframe");
-    setPersonalEnabled(Boolean(status.personalEnabled));
-    setSharedEnabled(Boolean(status.sharedEnabled));
-    setFallback(Boolean(status.allowSharedFallback));
-    setConfigJson(status.configJson ?? "");
+    if (!open || !status || status.appId !== appId) return;
+    const nextBaseline = sharedBaselineFromStatus(status);
+    const transition = nextSharedBaselineTransition(
+      {
+        appId,
+        initializedAppId: initializedAppRef.current,
+        usernameDirty: usernameDirtyRef.current,
+        baseline: sharedBaselineRef.current,
+        appliedBaselineKey: appliedBaselineKeyRef.current,
+      },
+      nextBaseline,
+    );
+
+    if (transition.kind === "unchanged") return;
+    appliedBaselineKeyRef.current = transition.baselineKey;
+
+    if (transition.kind === "first-init") {
+      initializedAppRef.current = appId;
+      usernameDirtyRef.current = false;
+      sharedBaselineRef.current = transition.baseline;
+      setPendingSharedVersion(false);
+      setAdapter(status.adapter ?? "none");
+      setOpenMode(status.openMode ?? "iframe");
+      setPersonalEnabled(Boolean(status.personalEnabled));
+      setSharedEnabled(Boolean(status.sharedEnabled));
+      setFallback(Boolean(status.allowSharedFallback));
+      setConfigJson(status.configJson ?? "");
+      setUsername(status.sharedUsername ?? "");
+      setSecret("");
+      setAuditPassword("");
+      return;
+    }
+
+    if (transition.kind === "draft-conflict") {
+      // 他人已推进共享凭证版本。不能静默使用新基线覆盖管理员尚未提交的用户名；
+      // 由管理员明确采用服务端值，或确认保留自己的输入后再推进基线。
+      setPendingSharedVersion(true);
+      return;
+    }
+
+    sharedBaselineRef.current = transition.baseline;
+    setPendingSharedVersion(false);
     setUsername(status.sharedUsername ?? "");
-    setSecret("");
-    setAuditPassword("");
   }, [open, status, appId]);
+
+  const adoptLatestSharedUsername = () => {
+    if (!status || status.appId !== appId) return;
+    setUsername(status.sharedUsername ?? "");
+    usernameDirtyRef.current = false;
+    sharedBaselineRef.current = sharedBaselineFromStatus(status);
+    setPendingSharedVersion(false);
+  };
+
+  const keepDraftAndAcceptBaseline = () => {
+    sharedBaselineRef.current = sharedBaselineFromStatus(status);
+    setPendingSharedVersion(false);
+  };
 
   const reload = async () => {
     await query.refetch();
     onChanged?.();
   };
 
+  const requireCurrentStatus = (): boolean => {
+    if (query.isPending || query.isFetching) {
+      setError("正在重新读取最新访问配置，请完成后再保存；本次未写入。");
+      return false;
+    }
+    if (query.isError || !status || status.appId !== appId) {
+      setError("尚未取得当前应用的最新访问配置，请先重试读取；本次未写入。");
+      return false;
+    }
+    return true;
+  };
+
   const saveConfig = async () => {
-    if (!appId) return;
+    if (!appId || !requireCurrentStatus()) return;
     let normalized: string | null = configJson.trim() || null;
     if (normalized) {
       try {
@@ -180,13 +256,17 @@ export function AppAccessDrawer({
   };
 
   const requireSharedBaseline = () => {
+    if (pendingSharedVersion) {
+      setError("共享凭证已在其他窗口更新。请先采用最新用户名，或明确保留当前输入并使用最新基线；本次未写入。");
+      return null;
+    }
     if (sharedBaselineRef.current) return sharedBaselineRef.current;
     setError("当前 adm 版本未返回写入基线，请刷新页面并确认所有后端副本已升级后再操作；本次未写入。");
     return null;
   };
 
   const saveShared = async () => {
-    if (!appId) return;
+    if (!appId || !requireCurrentStatus()) return;
     const baseline = requireSharedBaseline();
     if (!baseline) return;
     if (!status?.sharedConfigured && !secret) {
@@ -209,6 +289,7 @@ export function AppAccessDrawer({
       });
       setSecret("");
       setAuditPassword("");
+      usernameDirtyRef.current = false;
       toast.success("共享凭证已保存", "秘密不会回显；留空再次保存表示保留原凭证");
       await reload();
     } catch (cause) {
@@ -220,7 +301,7 @@ export function AppAccessDrawer({
   };
 
   const clearShared = async () => {
-    if (!appId) return;
+    if (!appId || !requireCurrentStatus()) return;
     const baseline = requireSharedBaseline();
     if (!baseline) return;
     if (!auditPassword.trim()) {
@@ -240,6 +321,7 @@ export function AppAccessDrawer({
       setUsername("");
       setSecret("");
       setAuditPassword("");
+      usernameDirtyRef.current = false;
       toast.success("共享凭证已清除", "上游密文已覆盖，网关将不再选用该凭证");
       await reload();
     } catch (cause) {
@@ -275,9 +357,21 @@ export function AppAccessDrawer({
       }
     >
       {query.isLoading ? (
-        <Spinner label="读取访问认证配置…" />
+        <div className="space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+              {error}
+            </p>
+          )}
+          <Spinner label="读取访问认证配置…" />
+        </div>
       ) : query.isError ? (
         <div className="space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+              {error}
+            </p>
+          )}
           <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
             {errorText(query.error)}
           </p>
@@ -393,7 +487,10 @@ export function AppAccessDrawer({
                   autoComplete="off"
                   disabled={!canShared || savingShared || clearing}
                   placeholder={adapter === "basic" ? "上游登录账号" : "如需要用户名，否则留空"}
-                  onChange={(event) => setUsername(event.target.value)}
+                  onChange={(event) => {
+                    usernameDirtyRef.current = true;
+                    setUsername(event.target.value);
+                  }}
                 />
               </Field>
               <Field
@@ -412,6 +509,21 @@ export function AppAccessDrawer({
                 />
               </Field>
             </div>
+            {pendingSharedVersion && (
+              <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/[0.06] px-3 py-2.5">
+                <p className="text-[12px] text-warning" role="alert">
+                  共享凭证已在其他窗口更新。当前用户名输入尚未提交，请选择如何继续；选择前不会使用新基线写入。
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={adoptLatestSharedUsername}>
+                    采用最新用户名
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={keepDraftAndAcceptBaseline}>
+                    保留我的输入并使用最新基线
+                  </Button>
+                </div>
+              </div>
+            )}
             {canShared && (
               <div className="space-y-3 rounded-lg border border-line bg-sunken/30 px-3 py-3">
                 <p className="text-[11.5px] leading-relaxed text-muted">
