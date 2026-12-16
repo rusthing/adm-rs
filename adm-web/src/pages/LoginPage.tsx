@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/lib/http";
 import { LoginShell } from "@/login/LoginShell";
+import { commitLoginReturn, resolveLoginReturn } from "@/lib/login-return";
 
 const CODE_TEXT: Record<string, string> = {
   ADM00001: "账号或口令不正确，请重新输入。",
@@ -24,15 +25,7 @@ export function LoginPage() {
   const [params] = useSearchParams();
 
   const rawReturn = params.get("returnUrl") ?? "/";
-  // 只接受站内绝对路径：拒绝 //host、反斜杠变形、控制字符，以及 /login 自跳转。
-  const returnUrl =
-    rawReturn.startsWith("/") &&
-    !rawReturn.startsWith("//") &&
-    !rawReturn.includes("\\") &&
-    !/[\u0000-\u001f]/.test(rawReturn) &&
-    rawReturn.split(/[?#]/)[0] !== "/login"
-      ? rawReturn
-      : "/";
+  const returnTarget = resolveLoginReturn(rawReturn);
 
   async function submit(account: string, password: string) {
     try {
@@ -43,7 +36,8 @@ export function LoginPage() {
       }
       throw reason instanceof Error ? reason : new Error("登录失败");
     }
-    navigate(returnUrl, { replace: true });
+    // 跨应用必须整页返回，让目标应用用刚写入的同源 HttpOnly Cookie 重新加载 /me。
+    commitLoginReturn(returnTarget, navigate, (path) => window.location.assign(path));
   }
 
   return <LoginShell brand="adm" onSubmit={submit} />;
