@@ -2,22 +2,28 @@
 //!
 //! 秘密字段只存在于写入请求；读取统一走状态 VO，禁止把密文或明文回传。
 //! `secret` 为空表示保留已存秘密，`clear_secret=true` 才会显式清除。
+//!
+//! 校验只在 `server` feature 下启用：`validator` 是可选依赖，用
+//! `cfg_attr(feature = "server", derive(validator::Validate))` 与字段级
+//! `cfg_attr(feature = "server", validate(...))` 门控；客户端版本（无 feature）
+//! 与客户端版本复用同一份字段定义。
 
 use robotech::api::U64;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-use validator::Validate;
 
-#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+/// # 应用认证配置保存请求
+#[cfg_attr(feature = "server", derive(validator::Validate))]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmAppAuthConfigSaveDto {
     /// 适配器编码
     /// @len 1..=32
-    #[validate(length(min = 1, max = 32))]
+    #[cfg_attr(feature = "server", validate(length(min = 1, max = 32)))]
     pub adapter: String,
     /// iframe / external
     /// @len 1..=16
-    #[validate(length(min = 1, max = 16))]
+    #[cfg_attr(feature = "server", validate(length(min = 1, max = 16)))]
     pub open_mode: String,
     pub personal_enabled: bool,
     pub shared_enabled: bool,
@@ -26,15 +32,17 @@ pub struct AdmAppAuthConfigSaveDto {
     pub config_json: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Validate, ToSchema)]
+/// # 共享凭证保存请求
+#[cfg_attr(feature = "server", derive(validator::Validate))]
+#[derive(Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmSharedCredentialSaveDto {
     /// @len 0..=200
-    #[validate(length(max = 200))]
+    #[cfg_attr(feature = "server", validate(length(max = 200)))]
     pub username: Option<String>,
     /// 密码/token；留空保留原值
     /// @len 0..=4096
-    #[validate(length(max = 4096))]
+    #[cfg_attr(feature = "server", validate(length(max = 4096)))]
     pub secret: Option<String>,
     /// 页面读取到的凭证行 ID；未创建时为 "0"。与行版本一起防止删除后重建的 ABA。
     /// 服务端要求必填；Option 仅用于把缺字段转换为“请刷新”的业务冲突。
@@ -45,7 +53,7 @@ pub struct AdmSharedCredentialSaveDto {
     #[serde(default)]
     pub clear_secret: bool,
     /// 审核口令的 SM3 摘要；服务端必须再次校验，不能只依赖前端先调验证接口。
-    #[validate(length(min = 64, max = 64))]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub audit_pswd: String,
 }
 
@@ -60,15 +68,17 @@ impl std::fmt::Debug for AdmSharedCredentialSaveDto {
     }
 }
 
-#[derive(Clone, Deserialize, Validate, ToSchema)]
+/// # 个人凭证保存请求
+#[cfg_attr(feature = "server", derive(validator::Validate))]
+#[derive(Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmPersonalCredentialSaveDto {
     /// @len 0..=200
-    #[validate(length(max = 200))]
+    #[cfg_attr(feature = "server", validate(length(max = 200)))]
     pub username: Option<String>,
     /// 密码/token；留空保留原值
     /// @len 0..=4096
-    #[validate(length(max = 4096))]
+    #[cfg_attr(feature = "server", validate(length(max = 4096)))]
     pub secret: Option<String>,
     /// 页面读取到的本人凭证行 ID；未创建时为 "0"。服务端要求必填。
     pub expected_credential_id: Option<U64>,

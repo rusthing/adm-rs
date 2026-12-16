@@ -3,18 +3,17 @@
 //! 登录只有一条写请求，不挂在某张实体表上，所以不走 `#[crud_dto]`——那是给
 //! 「一张表一套 CRUD」用的，这里手写反而更清楚。
 //!
-//! ## 为什么写成两份
+//! ## 校验只在 server feature 下启用
 //!
 //! `validator` 只在 `server` feature 下是依赖，而 `adm-api-client` 用的是无
-//! feature 的版本。`#[cfg_attr(feature = "server", derive(Validate))]` 这种写法
-//! **不成立**：`#[validate(...)]` 是 derive 宏注册的辅助属性，由 `cfg_attr`
-//! 生成的 derive 不会被识别（rustc 的已知限制）。所以照 `#[crud_dto]` 的做法，
-//! 按 feature 各写一份结构体，字段名与含义两边保持一致。
+//! feature 的版本。这里借 `#[cfg_attr(feature = "server", derive(validator::Validate))]`
+//! 与字段级 `#[cfg_attr(feature = "server", validate(...))]` 门控，一处定义同时
+//! 服务两端，避免手写两份结构体后字段漂移。
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// # 登录请求（服务端）
+/// # 登录请求
 ///
 /// ## 口令的传递约定
 ///
@@ -31,8 +30,8 @@ use utoipa::ToSchema;
 ///
 /// 登录是「拿已有的口令来换令牌」，不是「设置新口令」。加大小写/字符种类要求
 /// 只会把历史口令挡在门外，还顺手把口令规则告诉了攻击者。这里只限长度。
-#[cfg(feature = "server")]
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, validator::Validate)]
+#[cfg_attr(feature = "server", derive(validator::Validate))]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmLoginDto {
     /// 账号标识
@@ -40,14 +39,14 @@ pub struct AdmLoginDto {
     /// 可以是登录名、手机号、邮箱或身份证号中的任意一个：四列各有唯一约束，
     /// 命中多个账号时服务端会拒绝，让用户改用登录名。
     #[serde(default)]
-    #[validate(length(min = 1, max = 50))]
+    #[cfg_attr(feature = "server", validate(length(min = 1, max = 50)))]
     pub account: String,
     /// 口令的一次摘要
     ///
     /// 前端 `SM3(明文)` 的十六进制结果，定长 64。传明文会因长度不符被拒，
     /// 这也提醒调用方「别把明文发过来」。
     #[serde(default)]
-    #[validate(length(min = 64, max = 64))]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub login_pswd: String,
     /// 设备标识（雪花 ID 的字符串形式）
     ///
@@ -64,30 +63,7 @@ pub struct AdmLoginDto {
     pub client_type: Option<String>,
 }
 
-/// # 登录请求（客户端）
-///
-/// 字段与含义同服务端版本，只是没有 `validator` 依赖。
-#[cfg(not(feature = "server"))]
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct AdmLoginDto {
-    /// 账号标识（登录名 / 手机号 / 邮箱 / 身份证号之一）
-    #[serde(default)]
-    pub account: String,
-    /// 口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
-    #[serde(default)]
-    pub login_pswd: String,
-    /// 设备标识（雪花 ID 的字符串形式），同服务端版本
-    ///
-    /// 只在登录时使用；为空表示首次登录，由服务端签发并随结果返回。
-    #[serde(default)]
-    pub device_id: Option<String>,
-    /// 客户端类型：`web` / `ios` / `android` / `pc` / `other`
-    #[serde(default)]
-    pub client_type: Option<String>,
-}
-
-/// # 修改口令请求（服务端）
+/// # 修改口令请求
 ///
 /// 个人中心专用。与 `PUT /adm/user` 的区别：
 /// * 只改当前登录人自己的登录口令，不接受 `id` 参数
@@ -95,34 +71,21 @@ pub struct AdmLoginDto {
 /// * 不改审核 / 支付口令
 ///
 /// `old_pswd` 与 `new_pswd` 都是前端算好的一次摘要 `SM3(明文)`。
-#[cfg(feature = "server")]
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, validator::Validate)]
-#[serde(rename_all = "camelCase")]
-pub struct AdmChangePasswordDto {
-    /// 旧口令的一次摘要
-    #[serde(default)]
-    #[validate(length(min = 64, max = 64))]
-    pub old_pswd: String,
-    /// 新口令的一次摘要
-    #[serde(default)]
-    #[validate(length(min = 64, max = 64))]
-    pub new_pswd: String,
-}
-
-/// # 修改口令请求（客户端）
-#[cfg(not(feature = "server"))]
+#[cfg_attr(feature = "server", derive(validator::Validate))]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmChangePasswordDto {
     /// 旧口令的一次摘要
     #[serde(default)]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub old_pswd: String,
     /// 新口令的一次摘要
     #[serde(default)]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub new_pswd: String,
 }
 
-/// # 校验当前用户口令请求（服务端）
+/// # 校验当前用户口令请求
 ///
 /// 高危操作前的二次确认。身份来自请求令牌，**不在请求体里传账号**；
 /// `login_pswd` 与登录 / 修改口令同一套约定，是前端算好的 `SM3(明文)`，
@@ -130,50 +93,26 @@ pub struct AdmChangePasswordDto {
 ///
 /// 这条路径只做口令比对：不累加 `adm_user.fail_count`、不写 `adm_lock_log`、
 /// 不创建 `adm_login_log`、不签发或刷新令牌。
-#[cfg(feature = "server")]
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, validator::Validate)]
-#[serde(rename_all = "camelCase")]
-pub struct AdmVerifyPasswordDto {
-    /// 当前用户口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
-    #[serde(default)]
-    #[validate(length(min = 64, max = 64))]
-    pub login_pswd: String,
-}
-
-/// # 校验当前用户口令请求（客户端）
-///
-/// 字段与含义同服务端版本，只是没有 `validator` 依赖。
-#[cfg(not(feature = "server"))]
+#[cfg_attr(feature = "server", derive(validator::Validate))]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmVerifyPasswordDto {
     /// 当前用户口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
     #[serde(default)]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub login_pswd: String,
 }
 
-/// # 校验当前用户审核口令请求（服务端）
+/// # 校验当前用户审核口令请求
 ///
 /// 与登录口令校验同一条处理规则，但比对的是用户表里的审核口令 `audit_pswd`。
 /// 适用于删除、发布、改权限等需要「审核」语义的高危操作。
-#[cfg(feature = "server")]
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, validator::Validate)]
-#[serde(rename_all = "camelCase")]
-pub struct AdmVerifyAuditPasswordDto {
-    /// 审核口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
-    #[serde(default)]
-    #[validate(length(min = 64, max = 64))]
-    pub audit_pswd: String,
-}
-
-/// # 校验当前用户审核口令请求（客户端）
-///
-/// 字段与含义同服务端版本，只是没有 `validator` 依赖。
-#[cfg(not(feature = "server"))]
+#[cfg_attr(feature = "server", derive(validator::Validate))]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmVerifyAuditPasswordDto {
     /// 审核口令的一次摘要：`SM3(明文)` 的十六进制结果，定长 64
     #[serde(default)]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
     pub audit_pswd: String,
 }
