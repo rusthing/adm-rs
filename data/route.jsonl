@@ -707,6 +707,7 @@
 {"m":"PUT","p":"/adm/role-perm","a":"authz","g":"001003003"}
 {"m":"PUT","p":"/adm/role-user","a":"authz","g":"001003006"}
 {"m":"PUT","p":"/adm/user","a":"authz","g":"001002003"}
+{"m":"PUT","p":"/adm/user/{id}/session-ttl","a":"authz","g":"001002003"}
 {"m":"PUT","p":"/adm/user/init-password-rule","a":"authz","g":"001002003"}
 {"m":"PUT","p":"/adm/app/{id}/access/config","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/app/{id}/access/shared","a":"authz","g":"001005002","o":"modify"}
