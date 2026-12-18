@@ -1533,6 +1533,15 @@ fn tombstone_value(value: &str, id: i64) -> String {
     out
 }
 
+/// 树编码的父级：`002001` → `002`；已经是顶层（3 位）返回 None。
+/// 层级只由前缀长度决定，不做任何业务判断。
+fn parent_tree_of(tree_code: &str) -> Option<String> {
+    if tree_code.len() <= 3 || tree_code.len() % 3 != 0 {
+        return None;
+    }
+    Some(tree_code[..tree_code.len() - 3].to_string())
+}
+
 async fn sync_menus(
     tx: &DatabaseTransaction,
     state: &mut DbState,
@@ -1816,6 +1825,29 @@ async fn sync_menus(
         });
     }
 
+    // 「页面改目录」：同一个 tree_code 从有页面组件（component 非空）变成目录
+    // （component 为空）。原页面行上的角色授权不会自动跟着走，改完树后侧栏只剩
+    // 空目录、叶子页一个都没授权，用户看到的就是「这个应用没有菜单」。
+    // 先记下这些 (app_id, tree_code)，菜单落库后把授权下沉到本次声明的子页。
+    let mut page_to_dir: HashSet<(i64, String)> = HashSet::new();
+    for eff in &effective {
+        if eff.ref_menu_id.is_some() || eff.component.is_some() {
+            continue;
+        }
+        let Some(app_id) = app_id_by_code.get(&eff.row.a).copied() else {
+            continue;
+        };
+        if state
+            .menus
+            .get(&(app_id, eff.row.t.clone()))
+            .is_some_and(|db| db.component.is_some())
+        {
+            page_to_dir.insert((app_id, eff.row.t.clone()));
+        }
+    }
+    // 本次新建的菜单 id：创建分支写入后记下来，授权下沉时要用（dry-run 为空）
+    let mut created_menu_ids: HashMap<(i64, String), i64> = HashMap::new();
+
     for eff in &effective {
         let menu = eff.row;
         let label = format!("{}/{}", menu.a, menu.t);
@@ -1919,8 +1951,81 @@ async fn sync_menus(
                         ],
                     )
                     .await?;
+                    created_menu_ids.insert((app_id, menu.t.clone()), id);
                 }
             }
+        }
+    }
+
+    // ---- 页面改目录：把原页面的角色授权下沉到子页 ----
+    // 只处理本次数据文件里「声明了子页」的目录；子页可能是本次新建（没 id，dry-run
+    // 也按“全缺”计），也可能是库里已有。授权按 (menu_id, role_id) 去重补授，
+    // 父行自己的授权保留不动——目录本身仍要在侧栏可见。
+    if !page_to_dir.is_empty() {
+        let grants: HashMap<i64, Vec<i64>> = {
+            let mut map: HashMap<i64, Vec<i64>> = HashMap::new();
+            for row in query(tx, "select menu_id, role_id from adm_role_menu").await? {
+                map.entry(row.try_get("", "menu_id")?)
+                    .or_default()
+                    .push(row.try_get("", "role_id")?);
+            }
+            map
+        };
+        let mut inherited = 0usize;
+        for (app_id, parent_tree) in page_to_dir.iter() {
+            let Some(parent) = state.menus.get(&(*app_id, parent_tree.clone())) else {
+                continue;
+            };
+            let Some(role_ids) = grants.get(&parent.id) else {
+                continue;
+            };
+            for eff in effective.iter().filter(|eff| eff.ref_menu_id.is_none()) {
+                let Some(child_app) = app_id_by_code.get(&eff.row.a).copied() else {
+                    continue;
+                };
+                if child_app != *app_id {
+                    continue;
+                }
+                // 只认直接子页（tree_code 多一段），孙子层由它自己的父级处理
+                if parent_tree_of(&eff.row.t).as_deref() != Some(parent_tree.as_str()) {
+                    continue;
+                }
+                let child_id = state
+                    .menus
+                    .get(&(child_app, eff.row.t.clone()))
+                    .map(|db| db.id)
+                    .or_else(|| {
+                        created_menu_ids
+                            .get(&(child_app, eff.row.t.clone()))
+                            .copied()
+                    });
+                let already: HashSet<i64> = child_id
+                    .and_then(|id| grants.get(&id))
+                    .map(|roles| roles.iter().copied().collect())
+                    .unwrap_or_default();
+                for role_id in role_ids.iter().filter(|role| !already.contains(role)) {
+                    inherited += 1;
+                    let Some(child_id) = child_id else {
+                        continue;
+                    };
+                    if apply {
+                        let id = next_id()?;
+                        exec(
+                            tx,
+                            "insert into adm_role_menu \
+                             (id, menu_id, role_id, creater_id, create_ms, updater_id, update_ms) \
+                             values ($1,$2,$3,0,$4,0,$4)",
+                            vec![id.into(), child_id.into(), (*role_id).into(), now.into()],
+                        )
+                        .await?;
+                    }
+                }
+            }
+        }
+        if inherited > 0 {
+            diff.created.push(format!(
+                "菜单授权 页面改目录：子页继承父级授权 {inherited} 行"
+            ));
         }
     }
 
