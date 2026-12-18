@@ -510,8 +510,8 @@ export function AppAccessDrawer({
               </Field>
             </div>
             {pendingSharedVersion && (
-              <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/[0.06] px-3 py-2.5">
-                <p className="text-[12px] text-warning" role="alert">
+              <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/[0.06] px-3 py-2.5">
+                <p className="text-[12px] text-warn" role="alert">
                   共享凭证已在其他窗口更新。当前用户名输入尚未提交，请选择如何继续；选择前不会使用新基线写入。
                 </p>
                 <div className="flex flex-wrap gap-2">

@@ -187,7 +187,7 @@ function ImportMenusModal({
     >
       <div className="space-y-3">
         {sourceApps.length === 0 ? (
-          <p className="rounded-lg border border-line bg-raised px-3 py-6 text-center text-[12px] text-muted">
+          <p className="rounded-lg border border-line bg-sunken px-3 py-6 text-center text-[12px] text-muted">
             没有可引入的来源应用。来源必须是启用中、与本应用同端的独立应用。
           </p>
         ) : (
@@ -285,7 +285,7 @@ function ImportMenusModal({
             </p>
 
             {result && (
-              <div className="space-y-2 rounded-lg border border-line bg-raised px-3 py-2.5">
+              <div className="space-y-2 rounded-lg border border-line bg-sunken px-3 py-2.5">
                 <p className="text-[12px] text-ink">
                   新建 <b>{Number(result.imported)}</b> 行，跳过{" "}
                   <b>{Number(result.skipped)}</b> 行。
