@@ -87,6 +87,12 @@ pub struct AdmUserVo {
     /// 与 locked 的区别：locked 是安全策略或人工解锁判定的锁定状态，expire_ms 是到期自动停用
     /// @unit ms
     pub expire_ms: Option<u64>,
+    /// 会话硬上限（毫秒）；为空跟随全局 `token_ttl_ms`
+    /// @unit ms
+    pub session_ttl_ms: Option<u64>,
+    /// 空闲超时（毫秒）；为空跟随全局网关 `session-idle-secs`
+    /// @unit ms
+    pub session_idle_ms: Option<u64>,
     /// 是否锁定
     /// true 表示账号已被锁定，登录会被拒绝；由登录失败次数达到阈值自动置位，管理端只能手工解锁、不能手工锁定
     /// 与 enabled 的关系：enabled=false 时账号整体不可登录，locked 用于展示与登录判定

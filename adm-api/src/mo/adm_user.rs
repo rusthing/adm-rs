@@ -35,6 +35,10 @@ pub struct Model {
     pub pay_pswd: String,
     pub pay_pswd_salt: String,
     pub expire_ms: Option<i64>,
+    /// 该账号会话硬上限（毫秒）；为空跟随全局 `token_ttl_ms`
+    pub session_ttl_ms: Option<i64>,
+    /// 该账号空闲超时（毫秒）；为空跟随全局网关 `session-idle-secs`
+    pub session_idle_ms: Option<i64>,
     pub locked: bool,
     pub fail_count: i16,
     pub lock_until_ms: Option<i64>,

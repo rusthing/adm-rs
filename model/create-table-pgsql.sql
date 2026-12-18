@@ -2739,6 +2739,8 @@ create table adm_user (
    pay_pswd             VARCHAR(64)          not null,
    pay_pswd_salt        CHAR(6)              not null,
    expire_ms            INT8                 null,
+   session_ttl_ms       INT8                 null,
+   session_idle_ms      INT8                 null,
    locked               BOOL                 not null default false,
    fail_count           INT2                 not null default 0,
    lock_until_ms        INT8                 null,
@@ -2904,6 +2906,17 @@ comment on column adm_user.expire_ms is
 '过期时间戳
 账户到期时间；定时任务扫描到已过期时把 enabled 置 false
 与 locked 的区别：locked 是安全策略或人工解锁判定的锁定状态，expire_ms 是到期自动停用
+@unit ms';
+
+comment on column adm_user.session_ttl_ms is
+'会话硬上限（毫秒）
+该账号登录后令牌的绝对有效期；为空跟随全局 token_ttl_ms（默认 12h）
+与 expire_ms 的区别：expire_ms 是账号到期停用，session_ttl_ms 是单条会话的存活上限
+@unit ms';
+
+comment on column adm_user.session_idle_ms is
+'空闲超时（毫秒）
+该账号多久不操作即掉线；为空跟随全局网关 session-idle-secs（默认 30 分钟）
 @unit ms';
 
 comment on column adm_user.locked is

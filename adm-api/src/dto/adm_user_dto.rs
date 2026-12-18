@@ -137,6 +137,15 @@ pub struct AdmUserDto {
     /// 与 locked 的区别：locked 是安全策略或人工解锁判定的锁定状态，expire_ms 是到期自动停用
     /// @unit ms
     pub expire_ms: Option<u64>,
+    /// 会话硬上限（毫秒）
+    /// 该账号登录后令牌的绝对有效期；为空跟随全局 `token_ttl_ms`（默认 12h）
+    /// 与 expire_ms 的区别：expire_ms 是账号到期停用，session_ttl_ms 是单条会话的存活上限
+    /// @unit ms
+    pub session_ttl_ms: Option<u64>,
+    /// 空闲超时（毫秒）
+    /// 该账号多久不操作即掉线；为空跟随全局网关 `session-idle-secs`（默认 30 分钟）
+    /// @unit ms
+    pub session_idle_ms: Option<u64>,
     /// 是否锁定
     /// true 表示账号已被锁定，登录会被拒绝；由登录失败次数达到阈值自动置位，管理端只能手工解锁、不能手工锁定
     /// 与 enabled 的关系：enabled=false 时账号整体不可登录，locked 用于展示与登录判定
@@ -175,4 +184,18 @@ pub struct AdmUserUnlockDto {
     /// 解锁原因
     /// @len 1..=100
     pub unlock_reason: String,
+}
+
+/// # 账号专属会话有效期请求
+///
+/// 两个字段均为 `Option<u64>`：传 `null`（或不传）= 清空该覆盖、回落全局默认；
+/// 传正整数毫秒 = 该账号单独指定。这是专用接口手写反序列化，`null` 显式置空——
+/// 通用 CRUD 的可空数值列会把 `null` 抹平成「未传」，做不到置空。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmUserSessionTtlDto {
+    /// 会话硬上限（毫秒）；null = 跟随全局 `token_ttl_ms`
+    pub session_ttl_ms: Option<u64>,
+    /// 空闲超时（毫秒）；null = 跟随全局网关 `session-idle-secs`
+    pub session_idle_ms: Option<u64>,
 }

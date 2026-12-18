@@ -12722,6 +12722,41 @@ DAT 1793541529</a:History>
 <a:Length>8</a:Length>
 <a:GlobalObjectID/>
 </o:Column>
+<o:Column Id="o9617">
+<a:ObjectID>ee9babcd-460f-4933-ae9b-829cb1e6559d</a:ObjectID>
+<a:Name>会话硬上限</a:Name>
+<a:Code>session_ttl_ms</a:Code>
+<a:CreationDate>1797579597</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797579597</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>会话硬上限（毫秒）
+该账号登录后令牌的绝对有效期；为空跟随全局 token_ttl_ms（默认 12h）
+与 expire_ms 的区别：expire_ms 是账号到期停用，session_ttl_ms 是单条会话的存活上限
+@unit ms</a:Comment>
+<a:History>ORG {ee9babcd-460f-4933-ae9b-829cb1e6559d}
+DAT 1797579597</a:History>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9618">
+<a:ObjectID>7d262607-c4a7-404d-94db-9f58a223a943</a:ObjectID>
+<a:Name>空闲超时</a:Name>
+<a:Code>session_idle_ms</a:Code>
+<a:CreationDate>1797579597</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797579597</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>空闲超时（毫秒）
+该账号多久不操作即掉线；为空跟随全局网关 session-idle-secs（默认 30 分钟）
+@unit ms</a:Comment>
+<a:History>ORG {7d262607-c4a7-404d-94db-9f58a223a943}
+DAT 1797579597</a:History>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
 <o:Column Id="o255">
 <a:ObjectID>FED329AD-A0AF-4016-9D23-023B88D6EC6C</a:ObjectID>
 <a:Name>是否锁定</a:Name>

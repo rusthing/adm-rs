@@ -68,6 +68,10 @@ export interface AdmUserVo extends AuditFields {
   realName?: string;
   realNameVerified: boolean;
   expireMs?: string;
+  /** 会话硬上限（毫秒）；为空跟随全局默认 12h */
+  sessionTtlMs?: string;
+  /** 空闲超时（毫秒）；为空跟随全局默认 30 分钟 */
+  sessionIdleMs?: string;
   locked: boolean;
   failCount: number;
   lockUntilMs?: string;

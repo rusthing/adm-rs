@@ -390,6 +390,7 @@ pub fn op_group_name(op_type: &str) -> Option<&'static str> {
         "unlock" => "解锁",
         "import" => "导入",
         "export" => "导出",
+        "session_ttl" => "会话有效期",
         _ => return None,
     })
 }

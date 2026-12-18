@@ -62,6 +62,7 @@ pub fn operation_name(code: &str) -> &'static str {
         "unlock" => "解锁",
         "import" => "导入",
         "export" => "导出",
+        "session_ttl" => "会话有效期",
         _ => "操作",
     }
 }

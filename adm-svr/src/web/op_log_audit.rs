@@ -60,6 +60,12 @@ fn resolve_action(urn: &str, perm_op: &str, subject: &str) -> (String, String) {
     if path.ends_with("/unlock") {
         return ("unlock".to_string(), format!("解锁{subject}"));
     }
+    if path.ends_with("/session-ttl") {
+        return (
+            "session_ttl".to_string(),
+            format!("配置{subject}会话有效期"),
+        );
+    }
     if path.ends_with("/reorder") {
         return ("modify".to_string(), format!("{subject}排序"));
     }

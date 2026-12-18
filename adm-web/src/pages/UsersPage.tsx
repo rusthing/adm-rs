@@ -51,6 +51,7 @@ import {
 } from "@/lib/queries";
 import { formatMs, shortId } from "@/lib/utils";
 import {
+  Clock,
   Gauge,
   KeyRound,
   LockOpen,
@@ -605,6 +606,113 @@ function UserLimitModal({
   );
 }
 
+/** 账号专属会话有效期：硬上限 + 空闲超时，留空跟随全局默认。 */
+function SessionTtlModal({
+  user,
+  saving,
+  onClose,
+  onSave,
+}: {
+  user: AdmUserVo | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (userId: string, ttlMs: number | null, idleMs: number | null) => void;
+}) {
+  const userId = user?.id ?? null;
+  const [ttlMin, setTtlMin] = useState("");
+  const [idleMin, setIdleMin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    setTtlMin(user?.sessionTtlMs ? String(Math.round(Number(user.sessionTtlMs) / 60000)) : "");
+    setIdleMin(user?.sessionIdleMs ? String(Math.round(Number(user.sessionIdleMs) / 60000)) : "");
+    setError(null);
+  }, [userId, user?.sessionTtlMs, user?.sessionIdleMs]);
+
+  const toMs = (min: string): number | null => {
+    const text = min.trim();
+    return text ? Number(text) * 60000 : null;
+  };
+
+  const submit = (clear: boolean) => {
+    if (!userId) return;
+    if (clear) {
+      onSave(userId, null, null);
+      return;
+    }
+    const ttl = ttlMin.trim();
+    const idle = idleMin.trim();
+    const valid = (v: string) => !v || (Number.isInteger(Number(v)) && Number(v) > 0);
+    if (!valid(ttl) || !valid(idle)) {
+      setError("必须留空，或填大于 0 的整数分钟");
+      return;
+    }
+    setError(null);
+    onSave(userId, toMs(ttl), toMs(idle));
+  };
+
+  const inherited = !user?.sessionTtlMs && !user?.sessionIdleMs;
+
+  return (
+    <Modal
+      open={Boolean(user)}
+      onClose={onClose}
+      title="账号专属会话有效期"
+      description={user ? `${user.name} 的会话硬上限与空闲超时` : undefined}
+      width="max-w-[440px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          {!inherited && (
+            <Button variant="ghost" onClick={() => submit(true)} loading={saving}>
+              恢复全局默认
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => submit(false)} loading={saving}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-muted">会话硬上限（分钟）</span>
+          <Input
+            value={ttlMin}
+            onChange={(event) => setTtlMin(event.target.value.trim())}
+            inputMode="numeric"
+            className="h-9 text-[13px]"
+          />
+          <span className="mt-1 block text-[11px] text-muted">
+            登录后连续操作的最长会话时长；留空跟随全局默认 12 小时，到点必须重新登录。
+          </span>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-muted">空闲超时（分钟）</span>
+          <Input
+            value={idleMin}
+            onChange={(event) => setIdleMin(event.target.value.trim())}
+            inputMode="numeric"
+            className="h-9 text-[13px]"
+          />
+          <span className="mt-1 block text-[11px] text-muted">
+            多久不操作即掉线；留空跟随全局默认 30 分钟，期间有操作会重新计时。
+          </span>
+        </label>
+        {error && <p className="text-[11.5px] text-danger">{error}</p>}
+        <p className="text-[11.5px] text-muted">
+          {inherited
+            ? "当前跟随全局默认；填写后即为该账号单独指定。"
+            : "该账号已有专属配置；点「恢复全局默认」可删除这条配置。"}
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
 /** 从指定领域或组织移除绑定（精确移除，不联动删除账号或人员档案）。 */
 function RemoveBindingModal({
   user,
@@ -972,6 +1080,8 @@ export function UsersPage() {
   const [unlocking, setUnlocking] = useState(false);
   const [limitTarget, setLimitTarget] = useState<AdmUserVo | null>(null);
   const [limitSaving, setLimitSaving] = useState(false);
+  const [sessionTarget, setSessionTarget] = useState<AdmUserVo | null>(null);
+  const [sessionSaving, setSessionSaving] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<AdmUserVo | null>(null);
   const [ruleOpen, setRuleOpen] = useState(false);
   const [generated, setGenerated] = useState<AdmInitPasswordVo | null>(null);
@@ -1487,6 +1597,22 @@ export function UsersPage() {
     }
   };
 
+  const saveSessionTtl = async (userId: string, ttlMs: number | null, idleMs: number | null) => {
+    setSessionSaving(true);
+    try {
+      await userApi.saveSessionTtl(userId, ttlMs, idleMs);
+      toast.success(
+        ttlMs === null && idleMs === null ? "已恢复全局默认有效期" : "已保存该账号会话有效期",
+      );
+      setSessionTarget(null);
+      await queryClient.invalidateQueries({ queryKey: [userApi.prefix] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "保存会话有效期失败");
+    } finally {
+      setSessionSaving(false);
+    }
+  };
+
   /** 新建时口令留空：创建完成后按规则生成一次，把明文交给管理员；填了口令就不覆盖。 */
   const afterCreate = async (values: FormValues, created: AdmUserVo) => {
     if (String(values.loginPswd ?? "").trim()) return;
@@ -1574,6 +1700,12 @@ export function UsersPage() {
                   label: "设置上限",
                   icon: Gauge,
                   onSelect: () => setLimitTarget(row),
+                },
+                {
+                  key: "session-ttl",
+                  label: "会话有效期",
+                  icon: Clock,
+                  onSelect: () => setSessionTarget(row),
                 },
                 {
                   key: "reset-password",
@@ -1668,6 +1800,13 @@ export function UsersPage() {
         saving={limitSaving}
         onClose={() => setLimitTarget(null)}
         onSave={(userId, value) => void saveUserLimit(userId, value)}
+      />
+
+      <SessionTtlModal
+        user={sessionTarget}
+        saving={sessionSaving}
+        onClose={() => setSessionTarget(null)}
+        onSave={(userId, ttl, idle) => void saveSessionTtl(userId, ttl, idle)}
       />
 
       <RemoveBindingModal

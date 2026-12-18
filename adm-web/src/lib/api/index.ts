@@ -178,6 +178,16 @@ export const userApi = {
       method: "POST",
       body: { unlockReason },
     }),
+  /** 保存账号专属会话有效期；传 null 清空对应覆盖、回到全局默认 */
+  saveSessionTtl: (
+    id: string,
+    sessionTtlMs: number | null,
+    sessionIdleMs: number | null,
+  ) =>
+    request(`/adm/user/${encodeURIComponent(id)}/session-ttl`, {
+      method: "PUT",
+      body: { sessionTtlMs, sessionIdleMs },
+    }),
 };
 export const roleApi = crudApi<AdmRoleVo>("/adm/role");
 export const roleGroupApi = crudApi<AdmRoleGroupVo>("/adm/role-group");

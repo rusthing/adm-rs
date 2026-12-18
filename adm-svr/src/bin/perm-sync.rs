@@ -319,6 +319,9 @@ fn op_type_for(method: &str, path: &str) -> &'static str {
     if path.ends_with("/unlock") {
         return "unlock";
     }
+    if path.ends_with("/session-ttl") {
+        return "session_ttl";
+    }
     match method {
         "DELETE" => "del",
         "PUT" => "modify",
@@ -327,7 +330,7 @@ fn op_type_for(method: &str, path: &str) -> &'static str {
     }
 }
 
-const OP_TYPES: [&str; 10] = [
+const OP_TYPES: [&str; 11] = [
     "add",
     "modify",
     "del",
@@ -338,6 +341,7 @@ const OP_TYPES: [&str; 10] = [
     "export",
     "reset_password",
     "unlock",
+    "session_ttl",
 ];
 
 const POLICIES: [&str; 5] = ["public", "authn", "authz", "deny", "api"];

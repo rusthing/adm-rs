@@ -127,7 +127,13 @@ impl AdmTokenUtils {
     /// * `Ok((String, u64))` - 令牌与到期时间戳（毫秒）
     pub fn issue(user: &adm_user::Model, login_log_id: u64) -> Result<(String, u64), SvcError> {
         let now_secs = (now_ms() / 1000) as i64;
-        let ttl_secs = (get_token_ttl_ms() / 1000).max(1) as i64;
+        // 硬上限：账号级 session_ttl_ms 优先，为空/非法回落全局 token_ttl_ms
+        let ttl_ms = user
+            .session_ttl_ms
+            .filter(|v| *v > 0)
+            .map(|v| v as u64)
+            .unwrap_or_else(get_token_ttl_ms);
+        let ttl_secs = (ttl_ms / 1000).max(1) as i64;
 
         let mut claims = Map::new();
         // sub 必须是字符串（JWT 规范 + 旧 UiamUserJwtVo 的 String.valueOf）
@@ -138,6 +144,10 @@ impl AdmTokenUtils {
         claims.insert("iat".into(), Value::from(now_secs));
         claims.insert("nbf".into(), Value::from(now_secs - 60));
         claims.insert("exp".into(), Value::from(now_secs + ttl_secs));
+        // 空闲超时：账号级 session_idle_ms 优先；未配置则不写 claim，网关回落全局 session-idle-secs
+        if let Some(idle_ms) = user.session_idle_ms.filter(|v| *v > 0) {
+            claims.insert("idleMs".into(), Value::from(idle_ms));
+        }
         claims.insert("nonce".into(), Value::String(jwt_es512::new_nonce()));
 
         // 旧版 8 字段投影；字段为空就不写，和旧实现一致。

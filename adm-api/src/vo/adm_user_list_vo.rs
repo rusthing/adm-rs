@@ -76,6 +76,12 @@ pub struct AdmUserListVo {
     /// 账户到期时间；定时任务扫描到已过期时把 enabled 置 false
     #[builder(default, setter(into))]
     pub expire_ms: Option<U64>,
+    /// 会话硬上限（毫秒）；为空跟随全局 `token_ttl_ms`
+    #[builder(default, setter(into))]
+    pub session_ttl_ms: Option<U64>,
+    /// 空闲超时（毫秒）；为空跟随全局网关 `session-idle-secs`
+    #[builder(default, setter(into))]
+    pub session_idle_ms: Option<U64>,
     /// 是否锁定
     /// true 表示账号已被锁定，登录会被拒绝
     pub locked: bool,
@@ -128,6 +134,8 @@ impl From<crate::mo::adm_user::ModelEx> for AdmUserListVo {
             real_name: m.real_name.map(Into::into),
             real_name_verified: m.real_name_verified,
             expire_ms: m.expire_ms.map(Into::into),
+            session_ttl_ms: m.session_ttl_ms.map(Into::into),
+            session_idle_ms: m.session_idle_ms.map(Into::into),
             locked: m.locked,
             fail_count: m.fail_count,
             lock_until_ms: m.lock_until_ms.map(Into::into),

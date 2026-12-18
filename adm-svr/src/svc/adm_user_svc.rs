@@ -417,6 +417,33 @@ impl AdmUserSvc {
         commit_transaction(tx).await?;
         Ok(Ro::success("账号已解锁".to_string()))
     }
+
+    /// # 保存账号专属会话有效期
+    ///
+    /// 硬上限与空闲超时按账号覆盖：传 `None`（或 0）清空对应覆盖、回落全局默认；
+    /// 传正整数毫秒为该账号单独指定。改配置只对下次登录签发的令牌生效，已在线会话
+    /// 仍按旧令牌的 `exp` 走到期。
+    #[allow(clippy::result_large_err)]
+    pub async fn save_session_ttl(
+        user_id: u64,
+        ttl_ms: Option<u64>,
+        idle_ms: Option<u64>,
+        operator_id: u64,
+    ) -> Result<Ro<()>, SvcError> {
+        let db = get_db_conn()?;
+        let user = AdmUserDao::get_by_id::<_, adm_user::Model>(U64(user_id), db.as_ref())
+            .await?
+            .ok_or_else(|| SvcError::NotFound(format!("用户 {user_id} 不存在")))?;
+
+        let mut active: adm_user::ActiveModel = user.into();
+        active.session_ttl_ms = Set(ttl_ms.filter(|v| *v > 0).map(|v| v as i64));
+        active.session_idle_ms = Set(idle_ms.filter(|v| *v > 0).map(|v| v as i64));
+        active.updater_id = Set(operator_id as i64);
+        active.update_ms = ActiveValue::NotSet;
+        AdmUserDao::update(active, db.as_ref()).await?;
+
+        Ok(Ro::success("已保存账号会话有效期".to_string()))
+    }
 }
 
 /// # 初始密码规则不合法
