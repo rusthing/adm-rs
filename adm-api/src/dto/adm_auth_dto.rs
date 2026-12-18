@@ -85,6 +85,27 @@ pub struct AdmChangePasswordDto {
     pub new_pswd: String,
 }
 
+/// # 修改审核 / 支付口令请求
+///
+/// 个人中心自助设置，只动当前登录人自己的那一套：
+/// * `login_pswd` 是**登录口令**的一次摘要，用来确认是本人；不会用它去改登录口令；
+/// * `new_pswd` 是目标口令的一次摘要，传空（不传 / 空串）表示清空：
+///   审核口令清空后高危校验回退登录口令，支付口令清空即「未设置」。
+///
+/// 与 `PUT /adm/user` 的区别：不接受 `id`，不需要管理权限，但必须验证登录口令。
+#[cfg_attr(feature = "server", derive(validator::Validate))]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmChangeAuxPasswordDto {
+    /// 当前登录口令的一次摘要，用于确认操作人是本人
+    #[serde(default)]
+    #[cfg_attr(feature = "server", validate(length(min = 64, max = 64)))]
+    pub login_pswd: String,
+    /// 目标口令的一次摘要；`None` / 空串表示清空
+    #[serde(default)]
+    pub new_pswd: Option<String>,
+}
+
 /// # 校验当前用户口令请求
 ///
 /// 高危操作前的二次确认。身份来自请求令牌，**不在请求体里传账号**；

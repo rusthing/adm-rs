@@ -562,7 +562,9 @@
 {"m":"POST","p":"/adm/app/save","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/sync","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/upsert","a":"authz","g":"001005002"}
+{"m":"POST","p":"/adm/auth/change-audit-password","a":"authn"}
 {"m":"POST","p":"/adm/auth/change-password","a":"authn"}
+{"m":"POST","p":"/adm/auth/change-pay-password","a":"authn"}
 {"m":"POST","p":"/adm/auth/login","a":"public"}
 {"m":"POST","p":"/adm/auth/logout","a":"public"}
 {"m":"POST","p":"/adm/auth/verify-audit-password","a":"authn"}

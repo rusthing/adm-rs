@@ -685,6 +685,8 @@ fn every_route_has_exact_permission_point() {
         ("GET", "/adm/auth/me"),
         ("GET", "/adm/auth/public-key"),
         ("POST", "/adm/auth/change-password"),
+        ("POST", "/adm/auth/change-audit-password"),
+        ("POST", "/adm/auth/change-pay-password"),
         ("POST", "/adm/auth/login"),
         ("POST", "/adm/auth/logout"),
         ("POST", "/adm/auth/verify-audit-password"),

@@ -128,6 +128,15 @@ pub struct AdmVerifyAuditPasswordVo {
 pub struct AdmMeVo {
     /// 当前用户资料（不含三套口令与盐值）
     pub user: AdmUserVo,
+    /// 当前账号是否已设置审核口令
+    ///
+    /// 为空表示没设置：高危操作校验审核口令时，服务端会自动回退校验登录口令。
+    /// 个人中心只拿它决定「已设置 / 未设置」的提示文案。
+    pub audit_pswd_set: bool,
+    /// 当前账号是否已设置支付口令
+    ///
+    /// 支付口令与登录 / 审核口令相互独立，没有回退规则；为空即「未设置」。
+    pub pay_pswd_set: bool,
     /// 当前用户绑定的角色（仅启用的角色）
     pub roles: Vec<AdmRoleVo>,
     /// 当前用户拥有的权限（仅启用的权限，按角色并集去重）

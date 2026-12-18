@@ -201,6 +201,8 @@ npm test           # vitest
 | `POST` | `/adm/auth/logout` | 登出，`jti` 进 Redis 黑名单 |
 | `GET` | `/adm/auth/me` | 当前账号、角色、权限 URN、可见范围、首页配置 |
 | `POST` | `/adm/auth/change-password` | 修改登录口令 |
+| `POST` | `/adm/auth/change-audit-password` | 修改/清空审核口令（先验登录口令） |
+| `POST` | `/adm/auth/change-pay-password` | 修改/清空支付口令（先验登录口令） |
 | `POST` | `/adm/auth/verify-password` | 校验当前口令（敏感操作前二次确认） |
 | `POST` | `/adm/auth/verify-audit-password` | 校验审核口令，未设置时回落登录口令 |
 

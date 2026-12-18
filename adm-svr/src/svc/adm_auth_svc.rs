@@ -38,7 +38,8 @@ use crate::cst::{
 use crate::dao::{AdmLockLogDao, AdmLoginLogDao, AdmOpLogDao, AdmUserDao};
 use crate::svc::AdmOnlineSvc;
 use crate::dto::{
-    AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto, AdmVerifyPasswordDto,
+    AdmChangeAuxPasswordDto, AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto,
+    AdmVerifyPasswordDto,
 };
 use crate::mo::{
     adm_lock_log, adm_login_log, adm_op_log, adm_perm, adm_perm_urn, adm_role, adm_role_perm,
@@ -72,6 +73,18 @@ use wheel_rs::time_utils::now_ms;
 /// 登录失败锁定、到期自动解锁这类「系统自己的动作」写审计列时用它，
 /// 与框架的 `SYS_OPERATOR_USER_ID` 一致。
 const SYSTEM_OPERATOR_ID: i64 = 0;
+
+/// 个人中心可自助修改的附加口令
+///
+/// 登录口令走 `change_password`（改完要吊销会话），这两套只影响高危确认，
+/// 不影响登录，所以共用一条实现、按类型决定写哪两列。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdmAuxPswdKind {
+    /// 审核口令：清空后高危校验回退登录口令
+    Audit,
+    /// 支付口令：清空即「未设置」，没有回退
+    Pay,
+}
 
 /// 口令二次确认失败计数的 Redis 键前缀
 ///
@@ -297,6 +310,11 @@ impl AdmAuthSvc {
                 .code(Some(ADM_CODE_ACCOUNT_DISABLED.to_string())));
         }
 
+        // 三套口令只下发「设没设置」，不出现摘要与盐值。
+        // 审核 / 支付口令列是 NOT NULL，空串表示没设置。
+        let audit_pswd_set = !user.audit_pswd.trim().is_empty();
+        let pay_pswd_set = !user.pay_pswd.trim().is_empty();
+
         // 角色：先按 role_user 拿到角色 ID，再过滤启用的角色
         let role_ids: Vec<i64> = adm_role_user::Entity::find()
             .filter(adm_role_user::Column::UserId.eq(user.id))
@@ -378,6 +396,8 @@ impl AdmAuthSvc {
 
         Ok(Ro::success("获取当前用户信息成功".to_string()).extra(Some(AdmMeVo {
             user: AdmUserVo::from(user),
+            audit_pswd_set,
+            pay_pswd_set,
             roles: roles.into_iter().map(Into::into).collect(),
             perms: perms
                 .into_iter()
@@ -444,6 +464,122 @@ impl AdmAuthSvc {
         AdmTokenUtils::revoke_all(user_id).await?;
 
         Ok(Ro::success("口令修改成功".to_string()))
+    }
+
+    /// # 修改当前用户审核口令
+    ///
+    /// 个人中心自助设置审核口令：先用**登录口令**确认是本人，再写 `audit_pswd`。
+    /// 与登录口令互不影响，也不吊销会话——审核口令不是登录凭证。
+    ///
+    /// `new_pswd` 为空表示清空：清空后高危操作校验审核口令时，服务端回退校验登录口令。
+    ///
+    /// ## 返回值
+    /// * `Ok(Ro<()>)` - 修改成功
+    /// * `Ok(Ro::warn + ADM00001)` - 登录口令不正确
+    /// * `Err(SvcError)` - 用户不存在或数据库故障
+    #[allow(clippy::result_large_err)]
+    pub async fn change_audit_password(
+        user_id: u64,
+        dto: AdmChangeAuxPasswordDto,
+    ) -> Result<Ro<()>, SvcError> {
+        Self::change_aux_password(user_id, dto, AdmAuxPswdKind::Audit).await
+    }
+
+    /// # 修改当前用户支付口令
+    ///
+    /// 与审核口令同一条实现：验证登录口令后写 `pay_pswd`。
+    /// 支付口令没有回退规则，清空即「未设置」。
+    #[allow(clippy::result_large_err)]
+    pub async fn change_pay_password(
+        user_id: u64,
+        dto: AdmChangeAuxPasswordDto,
+    ) -> Result<Ro<()>, SvcError> {
+        Self::change_aux_password(user_id, dto, AdmAuxPswdKind::Pay).await
+    }
+
+    /// # 审核 / 支付口令的公共写路径
+    ///
+    /// 只改目标那一列（及其盐值），另外两套口令保持原样；`updater_id` 记本人。
+    #[allow(clippy::result_large_err)]
+    async fn change_aux_password(
+        user_id: u64,
+        dto: AdmChangeAuxPasswordDto,
+        kind: AdmAuxPswdKind,
+    ) -> Result<Ro<()>, SvcError> {
+        dto.validate()?;
+
+        // 与 verify-password 共用一份失败计数：这条路径同样是在拿登录口令换权限，
+        // 不设频控就等于给被盗令牌留了一个无限次试口令的入口。
+        let fail_limit = get_verify_password_fail_limit();
+        let window_ms = get_verify_password_window_ms();
+        if Self::verify_fail_count(VERIFY_PASSWORD_FAIL_KEY_PREFIX, user_id).await?
+            >= fail_limit as i64
+        {
+            warn!("change-aux-password: user {user_id} rate limited");
+            return Ok(Self::verify_password_rate_limited());
+        }
+
+        let db = get_db_conn()?;
+        let user = AdmUserDao::get_by_id::<_, adm_user::Model>(U64(user_id), db.as_ref())
+            .await?
+            .ok_or_else(|| SvcError::NotFound(format!("用户 {user_id} 不存在")))?;
+
+        // 这里比的是登录口令：审核 / 支付口令可能还没设置，不能拿它们验身份。
+        if !AdmPasswordUtils::verify(
+            &dto.login_pswd,
+            &user.login_pswd_salt,
+            &user.login_pswd,
+        ) {
+            let fail_count =
+                Self::bump_verify_fail_count(VERIFY_PASSWORD_FAIL_KEY_PREFIX, user_id, window_ms)
+                    .await?;
+            if fail_count >= fail_limit as i64 {
+                warn!("change-aux-password: user {user_id} reached fail limit {fail_count}");
+                return Ok(Self::verify_password_rate_limited());
+            }
+            return Ok(Ro::warn("登录口令不正确".to_string())
+                .code(Some(ADM_CODE_LOGIN_FAILED.to_string())));
+        }
+        Self::clear_verify_fail_count(VERIFY_PASSWORD_FAIL_KEY_PREFIX, user_id).await?;
+
+        // 空串按「清空」处理：列是 NOT NULL，用空串占位表示没设置，
+        // 与新建账号时 `seal_pswd_pair` 的约定一致。
+        let new_pswd = dto.new_pswd.as_deref().unwrap_or("").trim();
+        let (sealed, salt) = if new_pswd.is_empty() {
+            (String::new(), String::new())
+        } else {
+            if !AdmPasswordUtils::is_first_hash(new_pswd) {
+                return Ok(Ro::illegal_argument(
+                    "新口令必须是 SM3(明文) 的 64 位十六进制".to_string(),
+                ));
+            }
+            let salt = AdmPasswordUtils::gen_salt();
+            (AdmPasswordUtils::seal(new_pswd, &salt), salt)
+        };
+
+        let mut active: adm_user::ActiveModel = user.clone().into();
+        let cleared = sealed.is_empty();
+        match kind {
+            AdmAuxPswdKind::Audit => {
+                active.audit_pswd = Set(sealed);
+                active.audit_pswd_salt = Set(salt);
+            }
+            AdmAuxPswdKind::Pay => {
+                active.pay_pswd = Set(sealed);
+                active.pay_pswd_salt = Set(salt);
+            }
+        }
+        active.updater_id = Set(user.id);
+        active.update_ms = ActiveValue::NotSet;
+        AdmUserDao::update(active, db.as_ref()).await?;
+
+        let message = match (kind, cleared) {
+            (AdmAuxPswdKind::Audit, false) => "审核口令已更新",
+            (AdmAuxPswdKind::Audit, true) => "审核口令已清空，高危校验将改用登录口令",
+            (AdmAuxPswdKind::Pay, false) => "支付口令已更新",
+            (AdmAuxPswdKind::Pay, true) => "支付口令已清空",
+        };
+        Ok(Ro::success(message.to_string()))
     }
 
     /// # 校验当前用户口令（高危操作二次确认）

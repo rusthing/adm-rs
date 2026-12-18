@@ -17,7 +17,8 @@
 
 use crate::cst::ADM_CODE_TOKEN_INVALID;
 use crate::dto::{
-    AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto, AdmVerifyPasswordDto,
+    AdmChangeAuxPasswordDto, AdmChangePasswordDto, AdmLoginDto, AdmVerifyAuditPasswordDto,
+    AdmVerifyPasswordDto,
 };
 use crate::svc::AdmAuthSvc;
 use crate::vo::{AdmLoginVo, AdmLogoutVo, AdmMeVo, AdmPublicKeyVo, AdmVerifyAuditPasswordVo};
@@ -309,6 +310,69 @@ pub async fn change_password(
 ) -> Result<Json<Ro<()>>, CtrlError> {
     match current_user_id(&headers) {
         Ok(user_id) => Ok(Json(AdmAuthSvc::change_password(user_id, dto).await?)),
+        Err(detail) => Ok(Json(
+            Ro::warn("未登录或令牌已失效".to_string())
+                .code(Some(ADM_CODE_TOKEN_INVALID.to_string()))
+                .detail(Some(detail)),
+        )),
+    }
+}
+
+/// # 修改当前用户审核口令
+///
+/// 个人中心自助接口：用**登录口令**确认是本人，再设置 / 清空审核口令。
+/// 审核口令只用于高危操作的二次确认，改了不影响登录，也不吊销会话。
+///
+/// ## 请求体
+/// * `AdmChangeAuxPasswordDto` - `loginPswd`（登录口令的 `SM3(明文)`）、
+///   `newPswd`（新审核口令的 `SM3(明文)`；为空表示清空）
+///
+/// ## 返回值
+/// * `Ro<()>` - 修改成功
+/// * `ADM00001` - 登录口令不正确
+/// * `ADM00005` - 令牌无效
+#[utoipa::path(
+    post,
+    path = "/adm/auth/change-audit-password",
+    request_body = AdmChangeAuxPasswordDto,
+    params(("Authorization" = String, Header, description = "Bearer <token>")),
+    responses((status = OK, description = "审核口令修改成功"))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn change_audit_password(
+    headers: HeaderMap,
+    Json(dto): Json<AdmChangeAuxPasswordDto>,
+) -> Result<Json<Ro<()>>, CtrlError> {
+    match current_user_id(&headers) {
+        Ok(user_id) => Ok(Json(AdmAuthSvc::change_audit_password(user_id, dto).await?)),
+        Err(detail) => Ok(Json(
+            Ro::warn("未登录或令牌已失效".to_string())
+                .code(Some(ADM_CODE_TOKEN_INVALID.to_string()))
+                .detail(Some(detail)),
+        )),
+    }
+}
+
+/// # 修改当前用户支付口令
+///
+/// 与审核口令同一条实现：验证登录口令后写 `pay_pswd`，为空表示清空
+/// （支付口令没有回退规则，清空即「未设置」）。
+#[utoipa::path(
+    post,
+    path = "/adm/auth/change-pay-password",
+    request_body = AdmChangeAuxPasswordDto,
+    params(("Authorization" = String, Header, description = "Bearer <token>")),
+    responses((status = OK, description = "支付口令修改成功"))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn change_pay_password(
+    headers: HeaderMap,
+    Json(dto): Json<AdmChangeAuxPasswordDto>,
+) -> Result<Json<Ro<()>>, CtrlError> {
+    match current_user_id(&headers) {
+        Ok(user_id) => Ok(Json(AdmAuthSvc::change_pay_password(user_id, dto).await?)),
         Err(detail) => Ok(Json(
             Ro::warn("未登录或令牌已失效".to_string())
                 .code(Some(ADM_CODE_TOKEN_INVALID.to_string()))
