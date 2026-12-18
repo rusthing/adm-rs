@@ -29,7 +29,7 @@ comment on column adm_user.session_idle_ms is
 -- ============================================================================
 -- 权限点：账号专属会话有效期
 --
--- 新操作类型 session_ttl（复用「用户」主体，归用户-修改分组 3030）。
+-- 新操作类型 session_ttl（复用「用户」主体，归用户分组 2006）。
 -- adm_perm 上有 (subject, op_type_code) 唯一约束，无法复用 modify，因此单列一个
 -- 操作类型；同时放宽 adm_perm 的操作类型闭集 check，把 session_ttl 纳入允许集合。
 -- 超管角色（role 1）默认持有该权限。
@@ -37,7 +37,7 @@ comment on column adm_user.session_idle_ms is
 
 -- 操作类型：会话有效期
 insert into adm_op_type (id, code, name, sort_order, remark, creater_id, create_ms, updater_id, update_ms)
-values (16, 'session_ttl', '会话有效期', 54, '按账号覆盖会话硬上限与空闲超时', 0, 1797579597000, 0, 1797579597000)
+values (17, 'session_ttl', '会话有效期', 54, '按账号覆盖会话硬上限与空闲超时', 0, 1797579597000, 0, 1797579597000)
 on conflict (id) do nothing;
 
 -- 放宽操作类型闭集：纳入 session_ttl
@@ -47,12 +47,12 @@ alter table adm_perm add constraint ck_adm_perm_op_type
 
 -- 权限点：用户-会话有效期
 insert into adm_perm (id, group_id, subject, op_type_code, name, sort_order, remark, enabled, creater_id, create_ms, updater_id, update_ms)
-values (650, 3030, '用户', 'session_ttl', '会话有效期', 20, '按账号覆盖会话硬上限与空闲超时', true, 0, 1797579597000, 0, 1797579597000)
+values (650, 2006, '用户', 'session_ttl', '会话有效期', 20, '按账号覆盖会话硬上限与空闲超时', true, 0, 1797579597000, 0, 1797579597000)
 on conflict (id) do nothing;
 
 -- 受控路径：PUT /adm/user/{id}/session-ttl
 insert into adm_perm_urn (id, perm_id, urn, enabled, remark, creater_id, create_ms, updater_id, update_ms)
-values (650, 650, 'PUT:/adm/user/{id}/session-ttl', true, null, 0, 1797579597000, 0, 1797579597000)
+values (651, 650, 'PUT:/adm/user/{id}/session-ttl', true, null, 0, 1797579597000, 0, 1797579597000)
 on conflict (id) do nothing;
 
 -- 超管角色默认持有
