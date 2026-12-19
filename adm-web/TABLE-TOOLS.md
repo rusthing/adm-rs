@@ -31,6 +31,7 @@
   - 固定列宽度：排序列 `min-width` 112 / 150（树形），开关列 `min-width` 104，避免 auto 布局把它们挤窄后，固定列之间露出滚动内容。
   - **操作列正好放下操作**：操作列只声明 `width: 1` 并保持 `whitespace-nowrap`。auto 布局会把「多余宽度」按声明值/内容宽度分摊给各列，写死 160 时只剩一两个图标也要吃掉几百像素，还会把开关列挤出去；声明 1px 后该列收敛到内容的 min-content（图标 + 间距 + 内边距，一般 52–116px），剩余宽度全给业务列，按钮再多也不会溢出（列随内容长，行内不换行）。
   - 右固定列的 `right` 偏移取操作列实测宽度（`useLayoutEffect` + `ResizeObserver`），不能用上面的声明值；偏移量永远跟真实渲染宽度走，开关列不会被压在操作列下面。
+  - 固定布局的表格（`table-fixed` + `<colgroup>`）走另一条路：列宽不会被摊分，但**没有声明宽度的操作列会被剩余空间均分**、声明过宽的又白占一大格。alarm / dcc / pong / ieh 的 `SpecTable` 与 msg 的 `SpecTable` 因此改成「离屏探针」——把表头与最多 12 行真实内容渲染到 `fixed; left:-99999px` 的容器里量一遍，取最宽值作为操作列宽度（`useLayoutEffect`，不带 0 值抖动）；用户拖过的宽度仍然优先。dbz 的表格是 auto 布局，操作列直接按 `width:1 / minWidth:1` + `whitespace-nowrap` 收敛。
   - 选择弹窗 `ManagedPicker` 与列表同一套：`border-separate` + 单元格 `sticky top-0` + 行线画在 `td` 上。
 - **树形展开/收起归入工具条**：「全部展开 / 全部收起」两个图标与刷新/密度/列设置/全屏同尺寸（28×28），排在工具图标左侧；非树形表不渲染。
 - **表头升降序**：点击列标题按「升序 → 降序 → 恢复默认」三态循环，当前排序列显示实心箭头，未激活列 hover 才显示淡箭头。排序状态进 queryKey，翻页保持；`_orderBy` 默认把列 key 转 snake_case，并把页面 `defaultOrderBy` 作为次级键。
@@ -71,8 +72,12 @@
 所有「起止两端」的时间条件都走同一个组件 `src/components/ui/date-range-picker.tsx`，页面/各端不再各自摆两个原生 input。交互按 antd `RangePicker` 的人性化部分对齐：
 
 - **收起态只占一个按钮**：日历图标 + 当前区间（如 `2026-12-01 08:00 ~ 2026-12-19 10:30`），未选时显示「全部时间」；有值时按钮高亮并带清除按钮。筛选行里不再出现「标签 + 两个输入框 + ~」这一长串。
-- **展开后左列快捷区间**：今天 / 昨天 / 近 7 天 / 近 30 天 / 本月 / 上月。鼠标悬停就在右侧预览该区间，点击立即生效并收起，不需要再点「确定」。
-- **右侧仍可手填**：开始 / 结束互相约束（`min` / `max`），结束早于开始时提示「结束时间不能早于开始时间」并禁用「确定」；只填一端是合法用法（对应 `ge` / `le`）。
+- **展开后先给快捷档，再给起止输入**：快捷档分两组横排（每组一行 6 格），档位再多也不靠纵向滚动去翻：
+  - 「相对现在」——半小时 / 1 / 2 / 3 / 6 / 12 小时，起点 = 点击那一刻往前推、终点 = 此刻；只在 `datetime` 精度出现（按天精度里「半小时前」和「今天」没区别，摆出来只是噪音）。
+  - 「按自然日」——今天 / 昨天 / 近 7 天 / 近 30 天 / 本月 / 上月。
+  - 业务自定义档（如轨迹的「前天」）排在第一组最前面，不要另起一套控件。
+  - 鼠标悬停即在输入框里预览该区间，点击立即生效并收起，不需要再点「确定」。
+- **起止可手填，结束旁有「现在」**：开始 / 结束互相约束（`min` / `max`），结束早于开始时提示「结束时间不能早于开始时间」并禁用「确定」；只填一端是合法用法（对应 `ge` / `le`）。「现在」把结束时间一步落到当前时刻（分钟精度，`nowValue()` 与相对档同口径），查最近一段时间不必手输分钟。
 - **关闭方式**：Esc、点击面板外、页面滚动都会收起，焦点回到触发按钮；面板走 Portal（筛选行是横向滚动容器，原地展开会被裁掉），层级 `z-58`，在固定表头之上、Modal 之下。
 
 `date-range` 的 `precision` 按业务字段选，缺省 `date`：
@@ -87,7 +92,8 @@
 
 - `date`：控件 `type="date"`，开始取当天 00:00:00.000，结束按当天 23:59:59.999 下发。
 - `datetime`：控件 `type="datetime-local"`（分钟精度），开始取所选时刻；结束补到该分钟末（`:59.999`）。两端仍按 `bt` / `ge` / `le` 下发毫秒值。
-- 预设的口径：`date` 精度的结束日包含当天；`datetime` 精度的相对区间（今天 / 近 N 天 / 本月）结束到「现在」，昨天 / 上月结束到 23:59，避免把未来时间查进来。
+- 预设的口径：`date` 精度的结束日包含当天；`datetime` 精度的相对区间（小时档 / 今天 / 近 N 天 / 本月）结束到「现在」，昨天 / 上月结束到 23:59，避免把未来时间查进来。
+- 新增档位只改 `lib/date-range.ts` 的 `RANGE_HOUR_PRESETS` / `RANGE_PRESETS` 与 `PRESET_MINUTES`，面板按 `presetGroups(precision)` 自动分组；不要在各端页面里手写档位。
 - 参数名带 `_ms` 的列一律用 `datetime`；用 `date` 会把「查 10:30 之后」放大成整天，日志类查询尤其明显。
 - 纯逻辑（预设、格式化、校验）在 `src/lib/date-range.ts`，改动先补单测；老页面通过 antd 兼容层的 `DatePicker.RangePicker` 也会落到同一个组件，交互保持一致。
 
@@ -97,10 +103,13 @@
 |------|----------|
 | adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh | frontend-kit 受管：`ui/date-range-picker.tsx` + `lib/date-range.ts` 随 `kit sync` 同步，CrudPage 的 `date-range` 直接可用；老页面走各端 `compat.tsx` / `legacy-ui.tsx` 的 `DatePicker.RangePicker` |
 | jobx / syn / pong / dtw 自绘页面 | 直接 import `DateRangePicker`，替换原有「两个 datetime-local + 应用按钮」；页面各自的毫秒 / 字符串语义在 `onChange` 里转换，组件只经手 `YYYY-MM-DD[THH:mm]` |
-| smw（antd，contracts profile） | 不引入自绘组件，只给 antd `RangePicker` 传 `presets`（`src/lib/rangePresets.ts`），预设口径与自绘版一致 |
-| uiam-web（不在 frontend-kit） | 手工移植一份 `src/components/DateRangePicker.tsx`（令牌换成 brand / ink-mute / surface-sunken），逻辑与母版一致；母版改交互语义时要同步这一份 |
+| smw（antd，contracts profile） | 不引入自绘组件，只给 antd `RangePicker` 传 `presets`（`src/lib/rangePresets.ts`），档位与自绘版一致（相对现在的半小时 / 1 / 2 / 3 / 6 / 12 小时 + 自然日六档） |
+| uiam-web（不在 frontend-kit） | 手工移植一份 `src/components/DateRangePicker.tsx`（令牌换成 brand / ink-mute / surface-sunken），`src/lib/date-range.ts` 与母版保持逐字一致（直接 cp）；母版改交互语义时要同步这一份 |
+| dtw 历史轨迹（实时地图浮窗） | 用统一组件（`datetime` 精度、`label="时间窗"`），把选中的区间折算回 `TrackRange.custom` 交给页面统一 `resolveTrackWindow`；轨迹特有的「不超过 30 天」等硬约束在 `onChange` 里拦下并就地提示，不发出必然失败的查询 |
 
 各端自绘表格的操作列同样按上面第 2 节的规则收敛：`th` / `td` 写 `w-px` + `whitespace-nowrap`，宽度由内容决定；`table-fixed` 的表格（如 pong 的 SpecTable）与 antd 的固定列必须显式给宽度，取值以「按钮数 × 单按钮宽 + 间距 + 内边距」估，不随剩余空间摊宽。
+
+复查方式（写死的 150/260px 往往在表头换行的写法里，单行 grep 会漏）：按「表头单元格的文字是操作」逐文件定位，再回看该 `<th>` 是否声明了 `w-[数字px]`；也可以先扫所有 `stickyRight` 且带 `w-[` 的表头，逐个确认它不是操作列。uiam 的三个网关分页（监听器 / 路由 / 负载均衡）在操作列左边还有一个右固定「状态」列，其 `right` 偏移改为实测（`src/lib/use-column-width.ts` 的 `useColumnWidth()` + `ResizeObserver`），不要再写死 120。
 
 ## 7. 列表交互统一规范（八条）
 
