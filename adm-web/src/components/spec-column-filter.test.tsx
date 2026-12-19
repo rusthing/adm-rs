@@ -100,8 +100,9 @@ describe("母版列偏好与行拖拽", () => {
   });
 
   it("行拖拽排序只做手势，落库规则留给调用方", () => {
-    expect(source).toContain("rowDrag?: { onReorder: (from: number, to: number) => void; label?: string }");
+    expect(source).toContain("render: (record: T, index: number) => ReactNode");
     expect(source).toContain("rowDrag.onReorder(from, rowIndex)");
+    expect(source).toContain("rowDrag.render(record, rowIndex)");
     expect(source).toContain("ROW_DRAG_WIDTH");
   });
 });

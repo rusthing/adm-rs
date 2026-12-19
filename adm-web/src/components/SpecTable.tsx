@@ -6,7 +6,7 @@
 import {
   Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode,
 } from "react";
-import { ChevronDown, ChevronRight, Columns3, GripVertical, Maximize2, Minimize2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Columns3, Maximize2, Minimize2, RefreshCw } from "lucide-react";
 import { Button, EmptyState, LoadingBlock } from "@/components/ui/primitives";
 import type { ColumnType, TablePaginationConfig, TableProps } from "./table-types";
 import {
@@ -124,7 +124,13 @@ export interface SpecTableProps<T> extends Omit<TableProps<T>, "columns" | "pagi
    * 行拖拽排序：开启后左侧出现排序列，把行拖到另一行上回调 `onReorder(源下标, 目标下标)`。
    * 排序落库与树形重排规则由调用方决定，母版只负责手势与列样式。
    */
-  rowDrag?: { onReorder: (from: number, to: number) => void; label?: string };
+  rowDrag?: {
+    /** 排序单元格内容由调用方渲染：序号口径、树形展开、上移下移都在业务侧，母版只给列与固定样式。 */
+    render: (record: T, index: number) => ReactNode;
+    /** 不传就只展示排序列（拖拽手势由 render 里的手柄自己实现）。 */
+    onReorder?: (from: number, to: number) => void;
+    label?: string;
+  };
   fill?: boolean;
   onReload?: () => void;
   toolbarLeft?: ReactNode;
@@ -187,6 +193,7 @@ export function SpecTable<T extends object>({
   const [columnMenu, setColumnMenu] = useState(false);
   const [localWidths, setLocalWidths] = useState<Record<string, number>>(() => readJson(`${pageKey}.table.widths`, {}));
   const [localHidden, setLocalHidden] = useState<string[]>(() => readJson(`${pageKey}.table.hidden`, []));
+  const rowDragWidth = ROW_DRAG_WIDTH;
   const density = prefs?.density ?? localDensity;
   const widths = prefs?.widths ?? localWidths;
   const hidden = prefs?.hidden ?? localHidden;
@@ -533,11 +540,11 @@ export function SpecTable<T extends object>({
           <thead className="spec-head">
             <tr>
               {rowDrag && (
-                <th className="spec-th spec-sticky-left text-center" style={{ left: 0, width: ROW_DRAG_WIDTH }}>
+                <th className="spec-th spec-sticky-left text-center" style={{ left: 0, width: rowDragWidth }}>
                   {rowDrag.label ?? "排序"}
                 </th>
               )}
-              {seq && <th className={cn("spec-th text-right", rowSelection?.fixed !== false && "spec-sticky-left")} style={{ left: rowDrag ? ROW_DRAG_WIDTH : 0, width: SEQ_WIDTH }}>序号</th>}
+              {seq && <th className={cn("spec-th text-right", rowSelection?.fixed !== false && "spec-sticky-left")} style={{ left: rowDrag ? rowDragWidth : 0, width: SEQ_WIDTH }}>序号</th>}
               {rowSelection && (
                 <th className="spec-th text-center spec-sticky-left" style={{ left: seq ? SEQ_WIDTH : 0 }}>
                   {rowSelection.type === "checkbox" ? "选择" : ""}
@@ -628,12 +635,17 @@ export function SpecTable<T extends object>({
                 >
                   {rowDrag && (
                     <td
-                      className="spec-td spec-sticky-left text-center text-muted"
-                      style={{ left: 0, width: ROW_DRAG_WIDTH }}
-                      draggable
-                      onDragStart={(event) => { dragRowRef.current = rowIndex; event.dataTransfer.effectAllowed = "move"; }}
+                      className="spec-td spec-sticky-left whitespace-nowrap"
+                      style={{ left: 0, width: rowDragWidth }}
+                      draggable={Boolean(rowDrag.onReorder)}
+                      onDragStart={(event) => {
+                        if (!rowDrag.onReorder) return;
+                        dragRowRef.current = rowIndex;
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
                       onDragOver={(event) => { if (dragRowRef.current !== null) event.preventDefault(); }}
                       onDrop={(event) => {
+                        if (!rowDrag.onReorder) return;
                         event.preventDefault();
                         const from = dragRowRef.current;
                         dragRowRef.current = null;
@@ -642,14 +654,14 @@ export function SpecTable<T extends object>({
                       }}
                       onDragEnd={() => { dragRowRef.current = null; }}
                       onClick={(event) => event.stopPropagation()}
-                      title="拖动调整顺序"
+                      title={rowDrag.onReorder ? "拖动调整顺序" : undefined}
                     >
-                      <GripVertical size={13} className="mx-auto cursor-grab" aria-hidden />
+                      {rowDrag.render(record, rowIndex)}
                     </td>
                   )}
-                  {seq && <td className={cn("spec-td tnum text-right text-muted", "spec-sticky-left")} style={{ left: rowDrag ? ROW_DRAG_WIDTH : 0 }}>{rowIndex + 1}</td>}
+                  {seq && <td className={cn("spec-td tnum text-right text-muted", "spec-sticky-left")} style={{ left: rowDrag ? rowDragWidth : 0 }}>{rowIndex + 1}</td>}
                   {rowSelection && (
-                    <td className="spec-td text-center spec-sticky-left" style={{ left: (rowDrag ? ROW_DRAG_WIDTH : 0) + (seq ? SEQ_WIDTH : 0) }} onClick={(event) => event.stopPropagation()}>
+                    <td className="spec-td text-center spec-sticky-left" style={{ left: (rowDrag ? rowDragWidth : 0) + (seq ? SEQ_WIDTH : 0) }} onClick={(event) => event.stopPropagation()}>
                       <input
                         type={rowSelection.type === "checkbox" ? "checkbox" : "radio"}
                         aria-label="选择当前行"
@@ -659,7 +671,7 @@ export function SpecTable<T extends object>({
                     </td>
                   )}
                   {expandable && (
-                    <td className="spec-td spec-sticky-left" style={{ left: (rowDrag ? ROW_DRAG_WIDTH : 0) + (seq ? SEQ_WIDTH : 0) + (rowSelection ? SELECT_WIDTH : 0) }}>
+                    <td className="spec-td spec-sticky-left" style={{ left: (rowDrag ? rowDragWidth : 0) + (seq ? SEQ_WIDTH : 0) + (rowSelection ? SELECT_WIDTH : 0) }}>
                       {hasChildren ? (
                         <button type="button" aria-label={expandable.expandedRowKeys?.includes(id) ? "收起子级" : "展开子级"} onClick={(event) => { event.stopPropagation(); toggleExpand(record); }}>
                           {expandable.expandedRowKeys?.includes(id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
