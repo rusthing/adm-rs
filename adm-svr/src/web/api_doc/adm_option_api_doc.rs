@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 选项（字典）接口文档
 ///
-/// Swagger 地址：`/adm/option/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `option`）
 #[api_doc(
     add,
     modify,

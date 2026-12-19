@@ -4,6 +4,16 @@ pub mod svc;
 pub mod utils;
 pub mod web;
 
+/// # 服务键
+///
+/// 路由的路径前缀，也是契约文档的 `service`、网关按前缀路由的维度。
+/// **不是** `svc_code`（`adm-svr`）——那是权限体系沿用的登记归属，`data/meta.jsonl`
+/// 里那一份，两者故意不同名。
+pub const SERVICE: &str = "adm";
+
+#[cfg(test)]
+mod contract_gate;
+
 /// # 带鉴权的 CRUD 路由
 ///
 /// `robotech` 的 `#[router(crud)]` 不支持挂 `.layer(...)`，而 adm 的业务接口

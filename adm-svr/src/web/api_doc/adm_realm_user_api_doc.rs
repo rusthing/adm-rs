@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 领域用户接口文档
 ///
-/// Swagger 地址：`/adm/realm-user/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `realm-user`）
 #[api_doc(
     add,
     modify,

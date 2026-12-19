@@ -208,6 +208,7 @@
 {"m":"GET","p":"/adm/op-type/search/page-ex","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/search/{id}","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/{id}","a":"authz","g":"001005011"}
+{"m":"GET","p":"/adm/openapi.json","a":"authn"}
 {"m":"GET","p":"/adm/option","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/count","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/ex","a":"authz","g":"001005012"}
@@ -537,6 +538,7 @@
 {"m":"GET","p":"/adm/role/{id}","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/route-registry/authn-whitelist","a":"authn"}
 {"m":"GET","p":"/adm/route-registry/inspect","a":"authn"}
+{"m":"GET","p":"/adm/route-registry/rows","a":"authn"}
 {"m":"GET","p":"/adm/user","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/count","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/ex","a":"authz","g":"001002003"}

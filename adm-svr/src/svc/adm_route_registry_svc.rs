@@ -138,6 +138,41 @@ pub struct RouteInspectResult {
     pub urn_manual_disabled: Option<bool>,
 }
 
+/// # 路由登记行（只读投影）
+///
+/// 与 [`RouteSnapshotItem`] 的区别：快照是给网关判权用的、只留 URN 与策略；
+/// 这里是给「接口目录」对账用的，带上服务、模板与落库状态，让调用方能自己
+/// 算「代码里有、登记里没有」这类差集，不必再到 adm 里逐个 inspect。
+///
+/// 不放 `perm_id`：目录只关心「这条路由是否被权限体系接管」，那个信息由
+/// `state` + `access_policy` 表达；`perm_id` 是 adm 内部主键，跨服务传递
+/// 只会诱使别人 join 自己的库。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteRegistryRowVo {
+    pub svc_code: String,
+    pub method: String,
+    /// 归一化形状，如 `/adm/user/{}`；`METHOD` + 它即 URN
+    pub route_shape: String,
+    /// 原始模板，如 `/adm/user/{id}`；展示与拼 URL 用这个
+    pub path_template: String,
+    /// `inherit` / `public` / `authn` / `authz` / `deny` / `api`
+    pub access_policy: String,
+    /// 落库状态，如 `ok` / `stale` / `unreported`
+    pub state: String,
+    pub first_seen_ms: i64,
+    pub last_seen_ms: i64,
+}
+
+/// 登记表查询入参
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteRegistryRowsQuery {
+    /// 只取某个服务的路由；缺省取全部
+    #[serde(default)]
+    pub svc_code: Option<String>,
+}
+
 /// 白名单查询入参
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -414,6 +449,49 @@ impl AdmRouteRegistrySvc {
             urn_enabled: urn_row.as_ref().map(|urn_row| urn_row.enabled),
             urn_manual_disabled: urn_row.as_ref().map(|urn_row| urn_row.manual_disabled),
         })
+    }
+
+    /// # 导出登记表（只读）
+    ///
+    /// 供「接口目录」跨服务对账：调用方拿这份行集与各服务 `/_meta/contract`
+    /// 里的 `operationId` 求差集，就能分出「代码有、登记无」（权限欠账）与
+    /// 「登记有、代码无」（stale）。
+    ///
+    /// 这里**不做**任何派生判断：启用与否、策略继承都在网关与 `inspect` 里算，
+    /// 同一件事只算一次，否则目录里会出现第三套「有效策略」定义。
+    #[allow(clippy::result_large_err)]
+    pub async fn rows(query: RouteRegistryRowsQuery) -> Result<Vec<RouteRegistryRowVo>, SvcError> {
+        let db = get_db_conn()?;
+        let mut find = adm_route_registry::Entity::find();
+        if let Some(svc_code) = query
+            .svc_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            find = find.filter(adm_route_registry::Column::SvcCode.eq(svc_code));
+        }
+        let rows = find
+            .all(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        let mut views: Vec<RouteRegistryRowVo> = rows
+            .into_iter()
+            .map(|row| RouteRegistryRowVo {
+                svc_code: row.svc_code,
+                method: row.method,
+                route_shape: row.route_shape,
+                path_template: row.path_template,
+                access_policy: row.access_policy,
+                state: row.state,
+                first_seen_ms: row.first_seen_ms,
+                last_seen_ms: row.last_seen_ms,
+            })
+            .collect();
+        views.sort_by(|a, b| {
+            (&a.svc_code, &a.route_shape, &a.method).cmp(&(&b.svc_code, &b.route_shape, &b.method))
+        });
+        Ok(views)
     }
 
     /// # 查询免授权白名单

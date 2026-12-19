@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 菜单权限接口文档
 ///
-/// Swagger 地址：`/adm/menu-perm/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `menu-perm`）
 #[api_doc(
     add,
     modify,

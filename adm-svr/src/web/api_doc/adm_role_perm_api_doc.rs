@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 角色权限接口文档
 ///
-/// Swagger 地址：`/adm/role-perm/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `role-perm`）
 #[api_doc(
     add,
     modify,

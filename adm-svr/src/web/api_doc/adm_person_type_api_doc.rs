@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 人员类型接口文档
 ///
-/// Swagger 地址：`/adm/person-type/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `person-type`）
 #[api_doc(
     add,
     modify,

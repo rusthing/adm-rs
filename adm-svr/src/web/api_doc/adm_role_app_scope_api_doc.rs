@@ -2,7 +2,7 @@ use robotech::macros::api_doc;
 
 /// # 角色应用范围接口文档
 ///
-/// Swagger 地址：`/adm/role-app-scope/openapi.json`
+/// 契约地址：`/adm/openapi.json`（模块 `role-app-scope`）
 #[api_doc(
     add,
     modify,

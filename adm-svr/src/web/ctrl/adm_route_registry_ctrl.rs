@@ -8,7 +8,7 @@
 
 use crate::svc::{
     AdmRouteRegistrySvc, AuthnWhitelistQuery, AuthnWhitelistToggle, AuthnWhitelistView,
-    RouteInspectQuery, RouteInspectResult,
+    RouteInspectQuery, RouteInspectResult, RouteRegistryRowVo, RouteRegistryRowsQuery,
 };
 use axum::{Json, extract::Query};
 use robotech::api::Ro;
@@ -22,6 +22,20 @@ pub async fn inspect(
     Ok(Json(
         Ro::success("查询路由注册状态成功".to_string())
             .extra(Some(AdmRouteRegistrySvc::inspect(query).await?)),
+    ))
+}
+
+/// # 导出路由登记表
+///
+/// 内网管理面用，不服务浏览器：接口目录按 `svcCode` 拉一次，与各服务契约
+/// 的 `operationId` 对账。逐条查询走 [`inspect`]。
+#[allow(clippy::result_large_err)]
+pub async fn rows(
+    Query(query): Query<RouteRegistryRowsQuery>,
+) -> Result<Json<Ro<Vec<RouteRegistryRowVo>>>, CtrlError> {
+    Ok(Json(
+        Ro::success("导出路由登记表成功".to_string())
+            .extra(Some(AdmRouteRegistrySvc::rows(query).await?)),
     ))
 }
 
