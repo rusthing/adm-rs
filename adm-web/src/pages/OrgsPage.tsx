@@ -415,6 +415,9 @@ export function OrgsPage() {
     {
       key: "orgTypeId",
       label: "类型",
+      filter: {
+        options: (allOrgTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+      },
       className: "whitespace-nowrap",
       render: (row) =>
         row.orgTypeId ? (
@@ -432,7 +435,7 @@ export function OrgsPage() {
       truncateClassName: "max-w-[180px]",
     },
     { key: "remark", label: "备注", truncate: true },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const realmPickerColumns: PickerColumn<AdmRealmVo>[] = [
@@ -591,19 +594,6 @@ export function OrgsPage() {
           : undefined
       }
       searchPlaceholder="搜索组织名 / 全名 / 编码 / 备注"
-      filters={[
-        {
-          type: "entity",
-          name: "org_type_id",
-          label: "类型",
-          options: (allOrgTypesQuery.data ?? []).map((type) => ({
-            value: type.id,
-            label: type.name,
-            disabled: !type.enabled,
-          })),
-        },
-        { type: "boolean", name: "enabled", label: "启用" },
-      ]}
       createLabel="新建组织"
       toolbarExtra={
         <Button variant="secondary" onClick={() => setAddOpen(true)}>

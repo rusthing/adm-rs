@@ -81,6 +81,13 @@ export function PersonsPage() {
     {
       key: "personType",
       label: "人员类型",
+      type: "number",
+      filter: {
+        options: (personTypesQuery.data ?? []).map((type) => ({
+          value: String(type.value),
+          label: type.name,
+        })),
+      },
       className: "whitespace-nowrap",
       render: (row) =>
         row.personType === undefined ? (
@@ -122,7 +129,7 @@ export function PersonsPage() {
         ),
     },
     { key: "remark", label: "备注", truncate: true },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -242,16 +249,6 @@ export function PersonsPage() {
           label: "编码类型",
           options: (codeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
         },
-        {
-          type: "entity",
-          name: "person_type",
-          label: "人员类型",
-          options: (personTypesQuery.data ?? []).map((type) => ({
-            value: String(type.value),
-            label: type.name,
-          })),
-        },
-        { type: "boolean", name: "enabled", label: "启用" },
         { type: "date-range", name: "create_ms", label: "创建时间", precision: "datetime" },
       ]}
       createLabel="新建人员"

@@ -12,7 +12,7 @@ const columns: CrudColumn<AdmRealmVo>[] = [
   { key: "name", label: "领域", filter: true, render: (row) => <span className="font-medium text-ink">{row.name}</span> },
   { key: "code", label: "编码", filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
   { key: "remark", label: "备注", truncate: true },
-  { key: "enabled", label: "启用", toggle: {} },
+  { key: "enabled", label: "启用", filter: true, toggle: {} },
 ];
 
 const fields: CrudField[] = [
@@ -45,7 +45,6 @@ export function RealmsPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索领域名 / 编码"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
       emptyDescription="种子只带一个「平台」领域（platform）。用户与组织要按数据域隔离时，再在这里补建领域。"
       toForm={toForm}
       toPayload={toPayload}

@@ -100,7 +100,7 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
       },
     },
     { key: "remark", label: "备注", truncate: true },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -143,7 +143,6 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
       defaultOrderBy="tree_code:asc"
       sortable={{ kind: "tree", treeCode: (row) => row.treeCode }}
       searchPlaceholder="搜索分组名 / 备注"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
       createLabel="新建分组"
       emptyDescription="还没有分组。先建根分组，再用行内「添加子级」逐级补齐。"
       rowActions={(row, { openCreate, canCreate }) =>

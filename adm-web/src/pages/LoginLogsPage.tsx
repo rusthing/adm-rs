@@ -281,7 +281,7 @@ function LoginFailLogsTable({
   personById: Map<string, AdmLoginUserDirectory["persons"][number]>;
 }) {
   const columns: CrudColumn<AdmLoginFailLogVo>[] = [
-    { key: "loginMs", label: "尝试时间", type: "datetime", className: "whitespace-nowrap" },
+    { key: "loginMs", label: "尝试时间", type: "datetime", filter: true, className: "whitespace-nowrap" },
     {
       key: "loginAccount",
       label: "登录账号",
@@ -317,6 +317,7 @@ function LoginFailLogsTable({
     {
       key: "failReason",
       label: "失败原因",
+      filter: { options: FAIL_REASON_OPTIONS },
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger">
@@ -348,11 +349,7 @@ function LoginFailLogsTable({
       canCreate={false}
       canEdit={false}
       canDelete={false}
-      filters={[
-        { type: "keyword", placeholder: "搜索账号 / IP / 详情" },
-        { type: "select", name: "fail_reason", label: "失败原因", options: FAIL_REASON_OPTIONS },
-        { type: "date-range", name: "login_ms", label: "尝试时间", precision: "datetime" },
-      ]}
+      filters={[{ type: "keyword", placeholder: "搜索账号 / IP / 详情" }]}
       emptyDescription="还没有失败登录记录。"
       toForm={() => ({})}
       toPayload={() => ({})}
@@ -423,7 +420,7 @@ export function LoginLogsPage() {
   );
 
   const columns: CrudColumn<AdmLoginLogVo>[] = [
-    { key: "loginMs", label: "登录时间", type: "datetime" },
+    { key: "loginMs", label: "登录时间", type: "datetime", filter: true },
     {
       key: "userId",
       label: "用户",
@@ -560,10 +557,7 @@ export function LoginLogsPage() {
               />
             </div>
           }
-          filters={[
-            { type: "keyword", placeholder: "搜索登录 IP" },
-            { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" },
-          ]}
+          filters={[{ type: "keyword", placeholder: "搜索登录 IP" }]}
           canCreate={false}
           canEdit={false}
           canDelete={false}

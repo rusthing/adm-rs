@@ -80,6 +80,13 @@ export function AppsPage() {
     {
       key: "clientType",
       label: "端类型",
+      type: "number",
+      filter: {
+        options: CLIENT_TYPE_OPTIONS.map((item) => ({
+          value: item.value,
+          label: item.label.split(" · ")[1] ?? item.label,
+        })),
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         const type = CLIENT_TYPE[row.clientType] ?? { label: `类型 ${row.clientType}`, tone: "info" as const };
@@ -89,6 +96,13 @@ export function AppsPage() {
     {
       key: "kind",
       label: "类型",
+      type: "number",
+      filter: {
+        options: APP_KIND_OPTIONS.map((item) => ({
+          value: item.value,
+          label: item.label.split(" · ")[1] ?? item.label,
+        })),
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         const kind = APP_KIND[row.kind] ?? { label: `类型 ${row.kind}`, tone: "info" as const };
@@ -107,7 +121,7 @@ export function AppsPage() {
           <span className="text-ink-soft/60">前端内置</span>
         ),
     },
-    { key: "enabled", label: "启用", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -236,11 +250,6 @@ export function AppsPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索应用名 / 编码"
-      filters={[
-        { type: "select", name: "client_type", label: "端类型", options: CLIENT_TYPE_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
-        { type: "select", name: "kind", label: "类型", options: APP_KIND_OPTIONS.map((item) => ({ value: item.value, label: item.label.split(" · ")[1] ?? item.label })) },
-        { type: "boolean", name: "enabled", label: "启用" },
-      ]}
       emptyDescription="种子带平台管理、各控制台与内置面板；老 admin-web 以「外部应用」登记。新建应用后，再到「菜单管理」给它建菜单树（外部应用不需要菜单）。"
       toForm={toForm}
       toPayload={toPayload}

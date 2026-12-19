@@ -1,9 +1,8 @@
 /**
  * 列筛选（表头漏斗）的类型、参数拼装与文案。
  *
- * 与 `filters.ts` 的分工：
- * - `filters` 是页面在筛选行声明的业务条件（关键字、状态、时间范围……），跨列组合、长期存在；
- * - 列筛选是用户在表头按需开的一列一个条件，页面只声明「这一列可以筛」。
+ * 与 `filters.ts` 的分工已经收敛：能对应到数据库列的筛选条件一律做成列筛选，
+ * 筛选行只留「跨列关键字」这类没有单独列的条件。
  *
  * 两者最后落到同一套 Bean Searcher 参数（`字段-op` / `字段-0…`），由 `search/page` 承载。
  * 后端解析不出数据库列的字段会被静默忽略，所以计算列（URN、权限数、登录时长）不要声明 `filter`。
@@ -19,7 +18,7 @@ import type { CrudDateRange, CrudFilterOption } from "./filters";
  * 列筛选的声明。
  *
  * - 布尔简写 `filter: true`：字段名按 `sortKey` → key→snake_case 推断，控件与运算符按列类型推断；
- * - 对象形式：覆盖字段名、静态/异步枚举选项、时间精度与文本匹配方式。
+ * - 对象形式：覆盖字段名、静态/异步枚举选项、时间精度、文本匹配方式与空值口径。
  *
  * 同一字段不要在 `filters` 与列筛选里重复声明：参数同名，后合并的列筛选会覆盖筛选行的值。
  */
@@ -38,10 +37,23 @@ export interface CrudColumnFilter {
   exact?: boolean;
   /** 输入框占位文案，缺省「输入关键词」。 */
   placeholder?: string;
+  /**
+   * 「为空 / 不为空」的 SQL 口径，缺省按列类型推断：
+   * - `blank` → `ey` / `ny`，即 `IS NULL OR = ''`，只对字符列安全；
+   * - `null` → `nl` / `nn`，即 `IS NULL`，数值 / 布尔 / 时间列必须走这个口径，
+   *   否则 Postgres 会拿 `''` 和整数/时间比较而报错（22007 / 22P02）。
+   */
+  emptyOp?: "blank" | "null";
 }
 
-/** 一列筛选取值：文本/枚举/布尔是字符串，数值与时间是 `{ start, end }` 两端。 */
-export type ColumnFilterValue = string | CrudDateRange;
+/** 一列筛选取值。每种取值自带 `kind`，与解析出的列种类对不上时整列跳过。 */
+export type ColumnFilterValue =
+  | { kind: "text"; text: string }
+  | { kind: "number"; range: CrudDateRange }
+  | { kind: "date"; range: CrudDateRange }
+  | { kind: "enum"; values: string[] }
+  | { kind: "boolean"; value: string }
+  | { kind: "empty"; mode: "blank" | "filled" };
 
 /** 按列 key 索引的列筛选状态。 */
 export type ColumnFilterValues = Record<string, ColumnFilterValue>;
@@ -55,6 +67,7 @@ export interface ResolvedColumnFilter {
   precision: "date" | "datetime";
   ignoreCase: boolean;
   exact: boolean;
+  emptyOp: "blank" | "null";
   options?: CrudFilterOption[];
   loadOptions?: () => Promise<CrudFilterOption[]>;
   placeholder?: string;
@@ -84,23 +97,38 @@ export function resolveColumnFilter(column: ColumnFilterableColumn): ResolvedCol
         : type === "datetime" || type === "date"
           ? "date"
           : "text";
+  const numericLike = type === "number" || type === "datetime" || type === "date" || type === "boolean";
   return {
     kind,
     field: def.field ?? column.sortKey ?? toSnakeCase(column.key),
     precision: def.precision ?? (type === "datetime" ? "datetime" : "date"),
     ignoreCase: def.ignoreCase ?? true,
     exact: def.exact ?? type === "id",
+    emptyOp: def.emptyOp ?? (numericLike ? "null" : "blank"),
     options: def.options,
     loadOptions: def.loadOptions,
     placeholder: def.placeholder,
   };
 }
 
-/** 单个取值是否生效；空白字符串与两端皆空的区间都不算。 */
-export function isColumnFilterActive(value: ColumnFilterValue | undefined): value is ColumnFilterValue {
+/** 单个取值是否生效；空白文本、空数组、两端皆空的区间都不算。 */
+export function isColumnFilterActive(
+  value: ColumnFilterValue | undefined,
+): value is ColumnFilterValue {
   if (value === undefined) return false;
-  if (typeof value === "string") return value.trim() !== "";
-  return Boolean(value.start || value.end);
+  switch (value.kind) {
+    case "text":
+      return value.text.trim() !== "";
+    case "number":
+    case "date":
+      return Boolean(value.range.start || value.range.end);
+    case "enum":
+      return value.values.length > 0;
+    case "boolean":
+      return value.value !== "";
+    case "empty":
+      return true;
+  }
 }
 
 /** 是否有任意列处于筛选状态；与筛选行共用「重置」与手动排序禁用逻辑。 */
@@ -134,12 +162,20 @@ function numberOrUndefined(raw: string | undefined): number | undefined {
   return Number.isFinite(value) ? value : undefined;
 }
 
+/** 「为空 / 不为空」对应的运算符：el 口径看解析结果，不在这里判断列类型。 */
+function emptyOperator(emptyOp: "blank" | "null", mode: "blank" | "filled"): string {
+  if (emptyOp === "null") return mode === "blank" ? "nl" : "nn";
+  return mode === "blank" ? "ey" : "ny";
+}
+
 /**
  * 把列筛选序列化成 `search/page` 的参数。
  *
  * - 文本：默认 `ct` + `ic=true`，`exact` 时直接等值；
  * - 数值 / 时间：两端都有 → `bt`，只有一端降级为 `ge` / `le`（与筛选行的时间范围同口径）；
- * - 布尔 / 枚举：等值。
+ * - 枚举：一个值直接等值，多个值走 `il` + `字段-0…N`（同字段多值即 IN，语义为「或」）；
+ * - 布尔：等值；
+ * - 为空 / 不为空：`ey`/`ny`（字符列）或 `nl`/`nn`（数值、时间、布尔列），不带值。
  *
  * 非法输入（数值列里写了非数字、时间范围只有非法值）整列跳过，不把必然失败的查询发出去。
  */
@@ -153,55 +189,69 @@ export function buildColumnFilterParams(
     if (!resolved) continue;
     const value = values[column.key];
     if (!isColumnFilterActive(value)) continue;
+    // 列种类变了（页面改了 type / options）时旧状态不再适用，直接丢弃
+    if (value.kind !== "empty" && value.kind !== resolved.kind) continue;
+    const field = resolved.field;
 
-    switch (resolved.kind) {
-      case "enum":
-      case "boolean": {
-        if (typeof value === "string") params[resolved.field] = value;
+    switch (value.kind) {
+      case "empty": {
+        params[`${field}-op`] = emptyOperator(resolved.emptyOp, value.mode);
         break;
       }
       case "text": {
-        if (typeof value !== "string") break;
         if (resolved.exact) {
-          params[resolved.field] = value;
+          params[field] = value.text;
           break;
         }
-        params[`${resolved.field}-op`] = "ct";
-        if (resolved.ignoreCase) params[`${resolved.field}-ic`] = "true";
-        params[`${resolved.field}-0`] = value;
+        params[`${field}-op`] = "ct";
+        if (resolved.ignoreCase) params[`${field}-ic`] = "true";
+        params[`${field}-0`] = value.text;
+        break;
+      }
+      case "enum": {
+        if (value.values.length === 1) {
+          params[field] = value.values[0];
+          break;
+        }
+        params[`${field}-op`] = "il";
+        value.values.forEach((item, index) => {
+          params[`${field}-${index}`] = item;
+        });
+        break;
+      }
+      case "boolean": {
+        params[field] = value.value;
         break;
       }
       case "number": {
-        if (typeof value === "string") break;
-        const start = numberOrUndefined(value.start);
-        const end = numberOrUndefined(value.end);
+        const start = numberOrUndefined(value.range.start);
+        const end = numberOrUndefined(value.range.end);
         if (start !== undefined && end !== undefined) {
-          params[`${resolved.field}-op`] = "bt";
-          params[`${resolved.field}-0`] = start;
-          params[`${resolved.field}-1`] = end;
+          params[`${field}-op`] = "bt";
+          params[`${field}-0`] = start;
+          params[`${field}-1`] = end;
         } else if (start !== undefined) {
-          params[`${resolved.field}-op`] = "ge";
-          params[`${resolved.field}-0`] = start;
+          params[`${field}-op`] = "ge";
+          params[`${field}-0`] = start;
         } else if (end !== undefined) {
-          params[`${resolved.field}-op`] = "le";
-          params[`${resolved.field}-0`] = end;
+          params[`${field}-op`] = "le";
+          params[`${field}-0`] = end;
         }
         break;
       }
       case "date": {
-        if (typeof value === "string") break;
-        const start = rangeValueToMs(value.start, resolved.precision, "start");
-        const end = rangeValueToMs(value.end, resolved.precision, "end");
+        const start = rangeValueToMs(value.range.start, resolved.precision, "start");
+        const end = rangeValueToMs(value.range.end, resolved.precision, "end");
         if (start !== undefined && end !== undefined) {
-          params[`${resolved.field}-op`] = "bt";
-          params[`${resolved.field}-0`] = start;
-          params[`${resolved.field}-1`] = end;
+          params[`${field}-op`] = "bt";
+          params[`${field}-0`] = start;
+          params[`${field}-1`] = end;
         } else if (start !== undefined) {
-          params[`${resolved.field}-op`] = "ge";
-          params[`${resolved.field}-0`] = start;
+          params[`${field}-op`] = "ge";
+          params[`${field}-0`] = start;
         } else if (end !== undefined) {
-          params[`${resolved.field}-op`] = "le";
-          params[`${resolved.field}-0`] = end;
+          params[`${field}-op`] = "le";
+          params[`${field}-0`] = end;
         }
         break;
       }
@@ -210,36 +260,44 @@ export function buildColumnFilterParams(
   return params;
 }
 
-/** 条件标签里的一句话说明，例如「状态等于「启用」」「创建时间2026-12-01 ~ 2026-12-02」。 */
+/** 枚举值转成可读文案：有选项时用选项名，没有时退回原值。 */
+function enumLabels(resolved: ResolvedColumnFilter, values: string[]): string[] {
+  return values.map((value) => resolved.options?.find((item) => item.value === value)?.label ?? value);
+}
+
+/** 条件标签里的一句话说明，例如「包含「abc」」「属于「启用、停用」」「为空」。 */
 export function describeColumnFilter(
   column: ColumnFilterableColumn,
   value: ColumnFilterValue | undefined,
 ): string | null {
   const resolved = resolveColumnFilter(column);
   if (!resolved || !isColumnFilterActive(value)) return null;
+  if (value.kind !== "empty" && value.kind !== resolved.kind) return null;
 
-  if (resolved.kind === "enum") {
-    const text = typeof value === "string" ? value : "";
-    const option = resolved.options?.find((item) => item.value === text);
-    return `等于「${option?.label ?? text}」`;
+  switch (value.kind) {
+    case "empty":
+      return value.mode === "blank" ? "为空" : "不为空";
+    case "text":
+      return `${resolved.exact ? "等于" : "包含"}「${value.text}」`;
+    case "enum": {
+      const labels = enumLabels(resolved, value.values);
+      if (labels.length === 1) return `等于「${labels[0]}」`;
+      const head = labels.slice(0, 3).join("、");
+      return labels.length > 3 ? `属于「${head}」等 ${labels.length} 项` : `属于「${head}」`;
+    }
+    case "boolean":
+      return `等于「${value.value === "true" ? "是" : "否"}」`;
+    case "number": {
+      const start = value.range.start?.trim();
+      const end = value.range.end?.trim();
+      if (start && end) return ` ${start} ~ ${end}`;
+      if (start) return ` ≥ ${start}`;
+      if (end) return ` ≤ ${end}`;
+      return null;
+    }
+    case "date": {
+      const text = formatRangeText(value.range, resolved.precision);
+      return text ? ` ${text}` : null;
+    }
   }
-  if (resolved.kind === "boolean") {
-    return `等于「${value === "true" ? "是" : "否"}」`;
-  }
-  if (resolved.kind === "text") {
-    if (typeof value !== "string") return null;
-    return `${resolved.exact ? "等于" : "包含"}「${value}」`;
-  }
-  if (resolved.kind === "number") {
-    if (typeof value === "string") return null;
-    const start = value.start?.trim();
-    const end = value.end?.trim();
-    if (start && end) return ` ${start} ~ ${end}`;
-    if (start) return ` ≥ ${start}`;
-    if (end) return ` ≤ ${end}`;
-    return null;
-  }
-  if (typeof value === "string") return null;
-  const text = formatRangeText(value, resolved.precision);
-  return text ? ` ${text}` : null;
 }

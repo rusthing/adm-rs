@@ -440,6 +440,7 @@ export function MenusPage() {
     {
       key: "linkType",
       label: "类型",
+      type: "number",
       filter: {
         options: Object.entries(LINK_TYPE).map(([value, meta]) => ({ value, label: meta.label })),
       },
@@ -468,10 +469,11 @@ export function MenusPage() {
     {
       key: "visible",
       label: "显示",
+      filter: true,
       className: "whitespace-nowrap",
       toggle: { labels: { on: "显示", off: "隐藏" } },
     },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -620,10 +622,6 @@ export function MenusPage() {
               }
             : undefined
         }
-        filters={[
-          { type: "boolean", name: "visible", label: "显示" },
-          { type: "boolean", name: "enabled", label: "启用" },
-        ]}
         createLabel="新建菜单"
         emptyDescription="该应用下还没有菜单行；先建根菜单，再用行内「添加子级」逐级补齐。"
         rowActions={(row, { openCreate, canCreate }) => (

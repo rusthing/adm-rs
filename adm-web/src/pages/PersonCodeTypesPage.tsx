@@ -17,7 +17,7 @@ const columns: CrudColumn<AdmPersonCodeTypeVo>[] = [
     render: (row) => <span className="font-medium text-ink">{row.name}</span>,
   },
   { key: "remark", label: "备注", truncate: true },
-  { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+  { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
 ];
 
 const fields: CrudField[] = [
@@ -51,7 +51,6 @@ export function PersonCodeTypesPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索类型名 / 备注"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
       createLabel="新建编码类型"
       emptyDescription="还没有编码类型。先建「工号」这类类型，人员建档时才能填编号。"
       toForm={toForm}

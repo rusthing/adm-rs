@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ListFilter, X } from "lucide-react";
+import { Check, ListFilter, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { overlayPortalTarget } from "@/components/ui/overlay";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { OptionButtons } from "@/components/ui/OptionButtons";
-import { Button, Input, Select } from "@/components/ui/primitives";
+import { Button, Input } from "@/components/ui/primitives";
 import type { DateRangeValue } from "@/lib/date-range";
 import { isColumnFilterActive, resolveColumnFilter } from "./column-filter";
-import type { ColumnFilterableColumn, ColumnFilterValue, ResolvedColumnFilter } from "./column-filter";
+import type {
+  ColumnFilterableColumn,
+  ColumnFilterValue,
+  ResolvedColumnFilter,
+} from "./column-filter";
 
 /**
  * 表头列筛选的入口与面板。
@@ -18,8 +22,9 @@ import type { ColumnFilterableColumn, ColumnFilterValue, ResolvedColumnFilter } 
  * - 漏斗图标常显但低对比，与未激活的排序箭头一致；有值时变强调色并带一个小圆点；
  * - 点开走 Portal（表头在横向滚动容器里，原地展开会被裁掉），层级 `z-58`：
  *   在固定表头之上、Modal 之下；Esc / 面板外 / 页面滚动都会收起；
+ * - 顶部三档「按值 / 为空 / 不为空」：空值是一等条件，不是输入框里的一种特例；
  * - 文本与数值停顿 350ms 自动生效，其余控件改完即生效，不放「确定」按钮；
- * - 一列只有一个条件，清除即回到「不限」。
+ * - 一列只有一个条件（枚举多选仍是一个条件），清除即回到「不限」。
  */
 
 type PanelPosition = Pick<CSSProperties, "left" | "top" | "bottom">;
@@ -54,10 +59,10 @@ function TextBody({
   resolved: ResolvedColumnFilter;
   label: string;
   value: ColumnFilterValue | undefined;
-  onChange: (value: ColumnFilterValue) => void;
+  onChange: (value: ColumnFilterValue | undefined) => void;
 }) {
-  const [text, setText] = useState(typeof value === "string" ? value : "");
-  useDebouncedCommit(text, (next) => onChange(next));
+  const [text, setText] = useState(value?.kind === "text" ? value.text : "");
+  useDebouncedCommit(text, (next) => onChange({ kind: "text", text: next }));
 
   return (
     <div className="space-y-2">
@@ -66,14 +71,16 @@ function TextBody({
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") onChange(text);
+          if (event.key === "Enter") onChange({ kind: "text", text });
         }}
-        onBlur={() => onChange(text)}
+        onBlur={() => onChange({ kind: "text", text })}
         placeholder={resolved.placeholder ?? (resolved.exact ? "输入完整值" : "输入关键词")}
         aria-label={`按「${label}」筛选`}
         className="h-8 text-[12.5px]"
       />
-      <PanelHint>{resolved.exact ? "完全一致才命中。" : "包含即命中，忽略大小写。"}停顿 350ms 自动生效。</PanelHint>
+      <PanelHint>
+        {resolved.exact ? "完全一致才命中。" : "包含即命中，忽略大小写。"}停顿 350ms 自动生效。
+      </PanelHint>
     </div>
   );
 }
@@ -85,11 +92,11 @@ function NumberBody({
 }: {
   label: string;
   value: ColumnFilterValue | undefined;
-  onChange: (value: ColumnFilterValue) => void;
+  onChange: (value: ColumnFilterValue | undefined) => void;
 }) {
-  const range = typeof value === "object" && value !== null ? value : {};
+  const range = value?.kind === "number" ? value.range : {};
   const [draft, setDraft] = useState({ start: range.start ?? "", end: range.end ?? "" });
-  useDebouncedCommit(draft, (next) => onChange(next));
+  useDebouncedCommit(draft, (next) => onChange({ kind: "number", range: next }));
 
   return (
     <div className="space-y-2">
@@ -128,14 +135,14 @@ function DateBody({
   resolved: ResolvedColumnFilter;
   label: string;
   value: ColumnFilterValue | undefined;
-  onChange: (value: ColumnFilterValue) => void;
+  onChange: (value: ColumnFilterValue | undefined) => void;
 }) {
-  const range: DateRangeValue = typeof value === "object" && value !== null ? value : {};
+  const range: DateRangeValue = value?.kind === "date" ? value.range : {};
   return (
     <div className="space-y-2">
       <DateRangePicker
         value={range}
-        onChange={(next) => onChange(next)}
+        onChange={(next) => onChange({ kind: "date", range: next })}
         precision={resolved.precision}
         label={label}
         className="w-full"
@@ -152,9 +159,9 @@ function BooleanBody({
 }: {
   label: string;
   value: ColumnFilterValue | undefined;
-  onChange: (value: ColumnFilterValue) => void;
+  onChange: (value: ColumnFilterValue | undefined) => void;
 }) {
-  const current = typeof value === "string" ? value : "";
+  const current = value?.kind === "boolean" ? value.value : "";
   return (
     <div className="space-y-2">
       <OptionButtons
@@ -165,12 +172,15 @@ function BooleanBody({
           { value: "false", label: "否" },
         ]}
         value={current}
-        onChange={(next) => onChange(next)}
+        onChange={(next) => onChange(next ? { kind: "boolean", value: next } : undefined)}
       />
       <PanelHint>选「全部」等于清除该列条件。</PanelHint>
     </div>
   );
 }
+
+/** 超过这个数量就给枚举列表加一个搜索框：用户、组织这类选项一眼扫不完。 */
+const ENUM_SEARCH_THRESHOLD = 12;
 
 function EnumBody({
   resolved,
@@ -181,46 +191,120 @@ function EnumBody({
   resolved: ResolvedColumnFilter;
   label: string;
   value: ColumnFilterValue | undefined;
-  onChange: (value: ColumnFilterValue) => void;
+  onChange: (value: ColumnFilterValue | undefined) => void;
 }) {
-  const [loaded, setLoaded] = useState<{ options: { value: string; label: string }[]; error?: string; loading: boolean }>(
-    { options: resolved.options ?? [], loading: false },
-  );
+  // 静态选项直接从声明里取：页面每次渲染都会重建 columns，放进 state 依赖会造成 setState 自激。
+  const staticOptions = resolved.options;
+  const [asyncState, setAsyncState] = useState<{
+    options: { value: string; label: string }[];
+    error?: string;
+    loading: boolean;
+  }>({ options: [], loading: false });
+  const [keyword, setKeyword] = useState("");
+  const requested = useRef(false);
 
   useEffect(() => {
-    if (resolved.options?.length || !resolved.loadOptions) return;
+    if (staticOptions?.length || !resolved.loadOptions || requested.current) return;
+    requested.current = true;
     let cancelled = false;
-    setLoaded({ options: [], loading: true });
+    setAsyncState({ options: [], loading: true });
     void resolved
       .loadOptions()
       .then((options) => {
-        if (!cancelled) setLoaded({ options, loading: false });
+        if (!cancelled) setAsyncState({ options, loading: false });
       })
       .catch(() => {
-        if (!cancelled) setLoaded({ options: [], loading: false, error: "选项加载失败，稍后重试" });
+        if (!cancelled) setAsyncState({ options: [], loading: false, error: "选项加载失败，稍后重试" });
       });
     return () => {
       cancelled = true;
     };
-  }, [resolved.options, resolved.loadOptions]);
+  }, [staticOptions, resolved.loadOptions]);
 
-  const current = typeof value === "string" ? value : "";
+  const loaded = staticOptions?.length
+    ? { options: staticOptions, loading: false, error: undefined }
+    : asyncState;
+
+  const selected = value?.kind === "enum" ? value.values : [];
+  const options = useMemo(() => {
+    const text = keyword.trim().toLowerCase();
+    if (!text) return loaded.options;
+    return loaded.options.filter((option) => option.label.toLowerCase().includes(text));
+  }, [loaded.options, keyword]);
+
+  const toggle = (item: string) => {
+    const next = selected.includes(item)
+      ? selected.filter((current) => current !== item)
+      : [...selected, item];
+    onChange(next.length ? { kind: "enum", values: next } : undefined);
+  };
+
+  if (loaded.loading) return <PanelHint>选项加载中…</PanelHint>;
+  if (loaded.error) return <PanelHint>{loaded.error}</PanelHint>;
+  if (!loaded.options.length) return <PanelHint>没有可选项。</PanelHint>;
+
+  return (
+    <div className="space-y-1.5">
+      {loaded.options.length > ENUM_SEARCH_THRESHOLD && (
+        <div className="relative">
+          <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
+          <Input
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="搜索选项"
+            aria-label={`搜索「${label}」选项`}
+            className="h-7 pl-6 text-[12px]"
+          />
+        </div>
+      )}
+      <div role="group" aria-label={`按「${label}」筛选`} className="max-h-[228px] space-y-0.5 overflow-auto pr-0.5">
+        {options.length === 0 ? (
+          <PanelHint>没有匹配的选项。</PanelHint>
+        ) : (
+          options.map((option) => {
+            const checked = selected.includes(option.value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                onClick={() => toggle(option.value)}
+                className={cn(
+                  "flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[12.5px] transition-colors",
+                  checked ? "bg-accent-soft text-accent-strong" : "text-ink-soft hover:bg-sunken",
+                )}
+              >
+                <span
+                  className={cn(
+                    "inline-flex size-3.5 shrink-0 items-center justify-center rounded border",
+                    checked ? "border-accent bg-accent text-white" : "border-line",
+                  )}
+                >
+                  {checked && <Check size={10} strokeWidth={3} />}
+                </span>
+                <span className="truncate">{option.label}</span>
+              </button>
+            );
+          })
+        )}
+      </div>
+      <PanelHint>可多选，选中多项时取「或」；再点一次取消。</PanelHint>
+    </div>
+  );
+}
+
+function EmptyBody({ mode, label }: { mode: "blank" | "filled"; label: string }) {
   return (
     <div className="space-y-2">
-      <Select
-        value={current}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={`按「${label}」筛选`}
-        className="h-8 text-[12.5px]"
-      >
-        <option value="">{loaded.loading ? "加载中…" : "全部"}</option>
-        {loaded.options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </Select>
-      <PanelHint>{loaded.error ?? "选中即生效；停用项不在下拉里展示。"}</PanelHint>
+      <p className="rounded-md bg-sunken px-2 py-1.5 text-[12px] text-ink-soft">
+        {mode === "blank" ? `只列「${label}」为空的行` : `只列「${label}」有值的行`}
+      </p>
+      <PanelHint>
+        {mode === "blank"
+          ? "空值含 NULL 与空字符串（数值、时间、布尔列只判 NULL）。"
+          : "反过来筛出的就是有空值的行，方便先清理再补录。"}
+      </PanelHint>
     </div>
   );
 }
@@ -256,8 +340,8 @@ export function ColumnFilterTrigger({
     const rect = node.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - 8));
     const below = rect.bottom + 6;
-    // 面板高度按 220 估：下方放不下且上方更宽裕就向上翻。
-    const flip = below + 220 > window.innerHeight && rect.top > 260;
+    // 面板高度按 260 估：下方放不下且上方更宽裕就向上翻。
+    const flip = below + 260 > window.innerHeight && rect.top > 300;
     setPosition(
       flip
         ? { left, bottom: Math.max(8, window.innerHeight - rect.top + 6) }
@@ -299,13 +383,25 @@ export function ColumnFilterTrigger({
     };
   }, [open]);
 
-  const commit = (next: ColumnFilterValue | undefined) => {
-    onChange(next);
-  };
-
   if (!resolved) return null;
 
+  const mode: "value" | "blank" | "filled" =
+    value?.kind === "empty" ? (value.mode === "blank" ? "blank" : "filled") : "value";
   const title = active ? `「${label}」已有筛选，点击修改` : `按「${label}」筛选`;
+  const modeHint =
+    mode === "blank"
+      ? "为空"
+      : mode === "filled"
+        ? "不为空"
+        : resolved.kind === "text"
+          ? resolved.exact
+            ? "等于"
+            : "包含"
+          : resolved.kind === "number" || resolved.kind === "date"
+            ? "范围"
+            : resolved.kind === "enum"
+              ? "可多选"
+              : "等于";
 
   return (
     <>
@@ -345,28 +441,42 @@ export function ColumnFilterTrigger({
           >
             <div className="mb-2 flex items-center justify-between px-0.5">
               <span className="truncate text-[11.5px] font-medium text-ink-soft">按「{label}」筛选</span>
-              <span className="text-[10.5px] text-muted">
-                {resolved.kind === "text"
-                  ? resolved.exact
-                    ? "等于"
-                    : "包含"
-                  : resolved.kind === "number" || resolved.kind === "date"
-                    ? "范围"
-                    : "等于"}
-              </span>
+              <span className="text-[10.5px] text-muted">{modeHint}</span>
             </div>
 
-            {resolved.kind === "text" && (
-              <TextBody resolved={resolved} label={label} value={value} onChange={commit} />
+            <div className="mb-2">
+              <OptionButtons
+                ariaLabel={`「${label}」筛选方式`}
+                options={[
+                  { value: "value", label: "按值" },
+                  { value: "blank", label: "为空" },
+                  { value: "filled", label: "不为空" },
+                ]}
+                value={mode}
+                onChange={(next) => {
+                  if (next === "value") onChange(undefined);
+                  else onChange({ kind: "empty", mode: next });
+                }}
+                className="w-full [&>button]:flex-1 [&>button]:justify-center"
+              />
+            </div>
+
+            {mode === "value" && resolved.kind === "text" && (
+              <TextBody resolved={resolved} label={label} value={value} onChange={onChange} />
             )}
-            {resolved.kind === "number" && <NumberBody label={label} value={value} onChange={commit} />}
-            {resolved.kind === "date" && (
-              <DateBody resolved={resolved} label={label} value={value} onChange={commit} />
+            {mode === "value" && resolved.kind === "number" && (
+              <NumberBody label={label} value={value} onChange={onChange} />
             )}
-            {resolved.kind === "boolean" && <BooleanBody label={label} value={value} onChange={commit} />}
-            {resolved.kind === "enum" && (
-              <EnumBody resolved={resolved} label={label} value={value} onChange={commit} />
+            {mode === "value" && resolved.kind === "date" && (
+              <DateBody resolved={resolved} label={label} value={value} onChange={onChange} />
             )}
+            {mode === "value" && resolved.kind === "boolean" && (
+              <BooleanBody label={label} value={value} onChange={onChange} />
+            )}
+            {mode === "value" && resolved.kind === "enum" && (
+              <EnumBody resolved={resolved} label={label} value={value} onChange={onChange} />
+            )}
+            {mode !== "value" && <EmptyBody mode={mode} label={label} />}
 
             {active && (
               <div className="mt-2 flex justify-end border-t border-line pt-2">

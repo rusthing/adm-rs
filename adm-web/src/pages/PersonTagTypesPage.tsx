@@ -24,7 +24,7 @@ const columns: CrudColumn<AdmPersonTagTypeVo>[] = [
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>,
   },
   { key: "remark", label: "备注", truncate: true },
-  { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+  { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
 ];
 
 const fields: CrudField[] = [
@@ -68,7 +68,6 @@ export function PersonTagTypesPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索类型名 / 编码 / 备注"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
       createLabel="新建人员标签类型"
       emptyDescription="还没有人员标签类型。先建几个常用口径，维护人员标签时才有统一分类可选。"
       toForm={toForm}

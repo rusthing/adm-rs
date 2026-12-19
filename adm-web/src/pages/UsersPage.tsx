@@ -1326,6 +1326,7 @@ export function UsersPage() {
     {
       key: "locked",
       label: "锁定",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex flex-col gap-0.5">
@@ -1341,8 +1342,8 @@ export function UsersPage() {
       ),
     },
     { key: "lastLoginMs", label: "最近登录", type: "datetime", filter: true },
-    { key: "createMs", label: "创建时间", type: "datetime" },
-    { key: "enabled", label: "启用", toggle: {} },
+    { key: "createMs", label: "创建时间", type: "datetime", filter: true },
+    { key: "enabled", label: "启用", filter: true, toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -1675,11 +1676,6 @@ export function UsersPage() {
             />
           ) : undefined
         }
-        filters={[
-          { type: "boolean", name: "locked", label: "锁定" },
-          { type: "boolean", name: "enabled", label: "启用" },
-          { type: "date-range", name: "create_ms", label: "创建时间", precision: "datetime" },
-        ]}
         emptyDescription="种子带 admin（系统管理员）、super（平台管理员）、owl（审计员）、system（纯账号）四个账号；都在这里维护。"
         toForm={toForm}
         toPayload={toPayload}

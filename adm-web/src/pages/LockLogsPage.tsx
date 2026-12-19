@@ -1,17 +1,24 @@
+import { useMemo } from "react";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { UserRef, useUserName } from "@/components/ui/user-ref";
-import { loadUserOptions } from "@/lib/queries";
+import { useUserOptions } from "@/lib/queries";
 import type { AdmLockLogVo } from "@/lib/types";
 
 export function LockLogsPage() {
   const userName = useUserName();
+  const usersQuery = useUserOptions();
+  const userOptions = useMemo(
+    () => (usersQuery.data ?? []).map((item) => ({ value: item.id, label: item.name })),
+    [usersQuery.data],
+  );
 
   const columns: CrudColumn<AdmLockLogVo>[] = [
-    { key: "lockMs", label: "锁定时间", type: "datetime", className: "whitespace-nowrap" },
+    { key: "lockMs", label: "锁定时间", type: "datetime", filter: true, className: "whitespace-nowrap" },
     {
       key: "userId",
       label: "用户",
+      filter: { options: userOptions },
       className: "whitespace-nowrap",
       render: (row) => <UserRef userId={row.userId} name={userName(row.userId)} />,
     },
@@ -40,11 +47,7 @@ export function LockLogsPage() {
       fields={[]}
       itemLabel={(row) => row.id}
       defaultOrderBy="lock_ms:desc"
-      filters={[
-        { type: "keyword", placeholder: "搜索锁定 / 解锁原因" },
-        { type: "date-range", name: "lock_ms", label: "锁定时间", precision: "datetime" },
-        { type: "entity", name: "user_id", label: "用户", loadOptions: loadUserOptions },
-      ]}
+      filters={[{ type: "keyword", placeholder: "搜索锁定 / 解锁原因" }]}
       canCreate={false}
       canEdit={false}
       canDelete={false}

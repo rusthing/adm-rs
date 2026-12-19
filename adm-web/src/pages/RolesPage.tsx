@@ -653,7 +653,7 @@ export function RolesPage() {
       truncate: true,
       truncateClassName: "max-w-[320px] max-[1400px]:max-w-[180px]",
     },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -770,7 +770,6 @@ export function RolesPage() {
           emptyText: "还没有角色分组，请先到「角色分组」创建。",
           hint: "选中分组后只列该分组（含子分组）的角色，新建时自动归入该分组。",
         }}
-        filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
         toForm={toForm}
         toPayload={toPayload}
         rowActions={(row) => (

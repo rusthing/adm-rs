@@ -242,6 +242,12 @@ export function PermissionsPage() {
     {
       key: "subject",
       label: "主体",
+      filter: {
+        options: PERM_SUBJECTS.map((item) => ({
+          value: item.value,
+          label: `${item.section} / ${item.label}`,
+        })),
+      },
       className: "whitespace-nowrap",
       render: (row) => <span>{row.subject}</span>,
     },
@@ -275,7 +281,7 @@ export function PermissionsPage() {
         </code>
       ),
     },
-    { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+    { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
   const fields: CrudField[] = [
@@ -429,18 +435,6 @@ export function PermissionsPage() {
         emptyText: "还没有权限分组，请先到「权限分组」创建，再回来录入权限点。",
         hint: "选中分组后只列该分组（含子分组）的权限，新建时自动归入该分组；最末层（类型）才是权限的归属分组。",
       }}
-      filters={[
-        {
-          type: "select",
-          name: "subject",
-          label: "主体",
-          options: PERM_SUBJECTS.map((item) => ({
-            value: item.value,
-            label: `${item.section} / ${item.label}`,
-          })),
-        },
-        { type: "boolean", name: "enabled", label: "启用" },
-      ]}
       emptyDescription="这个分组下还没有权限。先到「权限分组」建好并启用分组，再按访问路径逐个添加。"
       toForm={toForm}
       toPayload={toPayload}

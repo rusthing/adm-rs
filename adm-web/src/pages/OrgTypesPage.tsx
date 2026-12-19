@@ -24,7 +24,7 @@ const columns: CrudColumn<AdmOrgTypeVo>[] = [
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>,
   },
   { key: "remark", label: "备注", truncate: true },
-  { key: "enabled", label: "启用", className: "whitespace-nowrap", toggle: {} },
+  { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
 ];
 
 const fields: CrudField[] = [
@@ -67,7 +67,6 @@ export function OrgTypesPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索类型名 / 编码 / 备注"
-      filters={[{ type: "boolean", name: "enabled", label: "启用" }]}
       createLabel="新建组织类型"
       emptyDescription="还没有组织类型。先建几个常用类型，组织建档时才有分类可选。"
       toForm={toForm}
