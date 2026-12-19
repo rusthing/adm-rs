@@ -226,9 +226,11 @@
 
 两条路，语义必须一致（尤其 `ct` 的 `ic`、时间范围的毫秒边界、整数枚举的空值口径）。
 
+**零、表格只有一份**：通用表格的实现母版在 `src/components/SpecTable.tsx`（配 `src/components/table-types.ts` 与自带样式 `src/styles/spec-table.css`），已纳入 `frontend-kit` 受管清单，`kit sync` 分发到各应用，**各应用不再各维护一份**。页面只声明列，需要改表格行为时改母版再分发。
+
 **一、用 CrudPage 的前端**：随 `frontend-kit` 同步 `column-filter.ts`、`column-filter.test.ts`、`column-filter-panel.tsx`，`kit sync` 后 CrudPage 自动带上，页面只写 `filter: true`。
 
-**二、保留自有表格的前端（alarm 已落地，可照抄）**：不必迁到 CrudPage，在自己的表格组件上挂同一套逻辑：
+**二、直接用母版 SpecTable 的前端（alarm/dbz/dcc/ieh/msg/pong 已切到母版）**：漏斗已在组件里，页面只需在需要筛的列上声明 `filter`：
 
 - `SpecTable` 增 `filter?: boolean | SpecColumnFilter` 列声明、`columnFilters` + `onColumnFiltersChange` 两个受控属性；传了回调才出漏斗（不传则完全无变化）。
 - 取值与参数拼装直接复用 `crud/column-filter.ts`：`specFilterableColumns(columns, sortFields)` 把列映射成 `ColumnFilterableColumn`（后端字段名按 `sortFields[dataIndex]` → snake_case），`specColumnFilterParams(columns, values)` 出 `字段-op` / `字段-0…`。
