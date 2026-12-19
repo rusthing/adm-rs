@@ -23,7 +23,7 @@ import type {
  * - 点开走 Portal（表头在横向滚动容器里，原地展开会被裁掉），层级 `z-58`：
  *   在固定表头之上、Modal 之下；Esc / 面板外 / 页面滚动都会收起；
  * - 顶部三档「按值 / 为空 / 不为空」：空值是一等条件，不是输入框里的一种特例；
- *   枚举列把这三种情形收进同一个选项清单（「（为空）」「（不为空）」两项 + 全选 / 清空），
+ *   枚举列把空值收进同一个选项清单（「（为空）」一项 + 全选 / 清空），
  *   因为枚举的值本来就是从列表里挑，多一排档位反而多一次点击；
  * - 文本与数值停顿 350ms 自动生效，其余控件改完即生效，不放「确定」按钮；
  * - 一列只有一个条件（枚举多选仍是一个条件），清除即回到「不限」。
@@ -289,25 +289,19 @@ function EnumBody({
         </div>
       )}
       <div role="group" aria-label={`按「${label}」筛选`} className="max-h-[228px] space-y-0.5 overflow-auto pr-0.5">
-        {/* 空值是枚举的一项取值：和选项一样勾选，勾上就清掉按值的选择，两者互斥。 */}
-        {resolved.allowEmpty &&
-          (
-            [
-              { mode: "blank", label: "（为空）" },
-              { mode: "filled", label: "（不为空）" },
-            ] as const
-          ).map((item) => (
-            <EnumRow
-              key={item.mode}
-              label={item.label}
-              checked={emptyMode === item.mode}
-              onClick={() =>
-                onChange(
-                  emptyMode === item.mode ? undefined : { kind: "empty", mode: item.mode },
-                )
-              }
-            />
-          ))}
+        {/*
+          枚举只给「（为空）」：值域就这几项，「不为空」等于全选，没有额外信息；
+          真要看有值的记录，勾全选或勾具体选项就行。
+        */}
+        {resolved.allowEmpty && (
+          <EnumRow
+            label="（为空）"
+            checked={emptyMode === "blank"}
+            onClick={() =>
+              onChange(emptyMode === "blank" ? undefined : { kind: "empty", mode: "blank" })
+            }
+          />
+        )}
         {resolved.allowEmpty && <div aria-hidden className="my-1 border-t border-line" />}
         {options.length === 0 ? (
           <PanelHint>没有匹配的选项。</PanelHint>
@@ -324,7 +318,7 @@ function EnumBody({
       </div>
       <PanelHint>
         {resolved.allowEmpty
-          ? "勾「为空 / 不为空」只按空值筛，不能和选项同时生效。"
+          ? "勾「（为空）」只按空值筛，不能和选项同时生效。"
           : "必填列不会有空值，所以不提供「为空」条件。"}
       </PanelHint>
     </div>

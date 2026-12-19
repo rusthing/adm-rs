@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-19T09:00:08.885Z",
+  "generatedAt": "2026-12-19T09:02:33.304Z",
   "files": {
     "src/auth/AuthContext.tsx": "00d237482e967429896a33cb991283b43c58f2b1472719c004129b7df04731a2",
     "src/auth/RequireAuth.tsx": "de5768ad1b30db67866f5f8ca7b56110dc150109838e59a17555218f2af06579",
@@ -13,7 +13,7 @@
     "src/components/crud/column-sort.test.ts": "25c0eedd2014b50ff13ce6786f9fbbad75e37e5945868b8e560af1b719996419",
     "src/components/crud/column-filter.ts": "6dd9388e787002717376f1f384b08ac9c3e2024038930fd214f4e0a2883f0249",
     "src/components/crud/column-filter.test.ts": "d6d621ece7d7db13d348ecabe399aeb204bb4d5dcbfd1df7d99006411a641e84",
-    "src/components/crud/column-filter-panel.tsx": "4c7d34acfd326cf57dc9f8ab43ed03f7921632ed2ef3297dc60c2b1e5ce66ba2",
+    "src/components/crud/column-filter-panel.tsx": "0968c1daa3fc5c0cd5cdbf6895a6c46f27a66d28630688b85c84396135ac6742",
     "src/components/crud/fields.ts": "14f7433b6d696a9c2d3af81cb3c213081e2f3c88d649063519efd5f7eb98d0d1",
     "src/components/crud/fields.test.ts": "ee85f97ffdb036824aa41f388cc944de9a3d0c991afef95a59020ce832560c42",
     "src/components/crud/filters.ts": "d5b45ff8e9c555aae1b1f879c78276f2902d0cd52e5b30bb79c8a1ae91cd6aa2",
