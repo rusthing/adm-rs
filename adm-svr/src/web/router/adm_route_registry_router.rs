@@ -1,20 +1,32 @@
 // # 路由注册对账 / 白名单路由
 //
-// 内网管理面入口，不挂 `require_auth`。权限数据只从各仓 `data/` 经
-// `perm-sync` 写入，这里不再提供声明文件导入。网关快照走 Redis，不经过这些接口。
+// 这里按**接口性质**拆成两个 router，而不是按"方便"一刀切：
 //
-// 网关侧这五条声明为 `deny`：**管理面不进入网关面**。网关一律不转发（`deny` 在
-// off/audit/enforce 三种模式下都是直接拒绝，不依赖模式），能改网关鉴权松紧的写操作
-// 因此不会落在"任何登录用户都能调"的位置。调用方只有两类，都直连服务端口：
-// uiam 的契约目录（`[api.adm] type = "MicroSvc"`）与 `perm-sync` / 运维脚本。
+// ## 机器口（`inspect` / `rows`）
 //
-// 将来若要给 adm-web 加页面，把需要开放的那几条改成 `authz`、建权限点并给角色授权，
-// 再改声明——不要直接把 `deny` 放宽成 `authn`。
+// 供 uiam 契约目录（`[api.adm] type = "MicroSvc"` 内网直连）与运维脚本导出登记表。
+// 性质等同"服务间内部数据接口"，与各服务框架自带的 `/{svc}/openapi.json` 同级：
+// 都不在内网做身份校验，也都不进权限树。
+//
+// 网关侧声明为 `deny`：**机器口不进入网关面**。`deny` 在 off/audit/enforce 三种模式下
+// 都是直接拒绝（`gatex_proxy` 的 deny 分支在认证之前返回），能改网关鉴权松紧的数据
+// 因此不会落在"任何登录用户都能调"的位置。
+//
+// ## 人工口（`authn-whitelist` 的查询与开关）
+//
+// 这是**人改网关鉴权松紧**的高危写操作，必须可治理、可审计，所以：
+// * 网关侧声明 `authz`，绑「路由白名单 / 查询、修改」两个权限点；
+// * 服务侧挂 [`crate::web::auth::require_auth`]，与 adm 其它业务 router 一致 ——
+//   只做网关声明是不够的，那样直连服务端口仍能在无身份、无数据范围、无审计的情况下
+//   改白名单；挂上中间件后直连缺 `X-User-Id` 直接 401，写操作还会进 op_log。
+//
+// 将来给 adm-web 加页面就直接用人工口；不要把机器口放宽成 `authn`/`authz` 暴露出去。
 use crate::web::ctrl::adm_route_registry_ctrl::{
     disable_authn_whitelist, enable_authn_whitelist, inspect, list_authn_whitelist, rows,
 };
 use axum::{
     Router,
+    middleware::from_fn,
     routing::{get, post},
 };
 use linkme::distributed_slice;
@@ -51,9 +63,13 @@ const _: () = {
 };
 
 fn build_router() -> Router {
-    Router::new()
+    // 机器口：不加身份中间件，直连可读，网关不转发
+    let machine = Router::new()
         .route("/adm/route-registry/inspect", get(inspect))
-        .route("/adm/route-registry/rows", get(rows))
+        .route("/adm/route-registry/rows", get(rows));
+
+    // 人工口：身份 + 数据范围 + 接口级授权 + 写操作审计
+    let admin = Router::new()
         .route(
             "/adm/route-registry/authn-whitelist",
             get(list_authn_whitelist),
@@ -66,4 +82,7 @@ fn build_router() -> Router {
             "/adm/route-registry/authn-whitelist/enable",
             post(enable_authn_whitelist),
         )
+        .layer(from_fn(crate::web::auth::require_auth));
+
+    machine.merge(admin)
 }
