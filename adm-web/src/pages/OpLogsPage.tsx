@@ -42,6 +42,7 @@ export function OpLogsPage() {
     {
       key: "opTitle",
       label: "操作",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[140px]",
     },
@@ -49,6 +50,7 @@ export function OpLogsPage() {
       key: "opUrn",
       label: "访问路径",
       type: "code",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[140px]",
     },
@@ -58,7 +60,7 @@ export function OpLogsPage() {
       truncate: true,
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[140px]",
     },
-    { key: "id", label: "日志编号", type: "id", className: "whitespace-nowrap" },
+    { key: "id", label: "日志编号", type: "id", filter: true, className: "whitespace-nowrap" },
   ];
 
   return (

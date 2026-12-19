@@ -637,6 +637,7 @@ export function RolesPage() {
     {
       key: "name",
       label: "角色",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => <span className="font-medium text-ink">{row.name}</span>,
     },

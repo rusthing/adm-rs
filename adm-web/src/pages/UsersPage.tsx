@@ -1255,6 +1255,7 @@ export function UsersPage() {
     {
       key: "name",
       label: "登录名",
+      filter: true,
       render: (row) => (
         <div className="flex items-center gap-2.5">
           <UserAvatar src={row.accountAvatar} name={row.nickName?.trim() || row.name} size="sm" />
@@ -1293,6 +1294,7 @@ export function UsersPage() {
     {
       key: "mobile",
       label: "联系方式",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex flex-col">
@@ -1304,6 +1306,7 @@ export function UsersPage() {
     {
       key: "realName",
       label: "实名",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => {
         if (!row.realName && !row.idCard) return <span className="text-muted">未实名</span>;
@@ -1337,7 +1340,7 @@ export function UsersPage() {
         </span>
       ),
     },
-    { key: "lastLoginMs", label: "最近登录", type: "datetime" },
+    { key: "lastLoginMs", label: "最近登录", type: "datetime", filter: true },
     { key: "createMs", label: "创建时间", type: "datetime" },
     { key: "enabled", label: "启用", toggle: {} },
   ];

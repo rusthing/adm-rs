@@ -285,6 +285,7 @@ function LoginFailLogsTable({
     {
       key: "loginAccount",
       label: "登录账号",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex flex-col leading-tight">
@@ -330,8 +331,8 @@ function LoginFailLogsTable({
       truncate: true,
       render: (row) => row.failDetail || "--",
     },
-    { key: "loginIp", label: "登录 IP", type: "code" },
-    { key: "id", label: "日志编号", type: "id" },
+    { key: "loginIp", label: "登录 IP", type: "code", filter: true },
+    { key: "id", label: "日志编号", type: "id", filter: true },
   ];
 
   return (
@@ -454,7 +455,7 @@ export function LoginLogsPage() {
         ) : <span className="text-muted">{shortId(user.personId)}</span>;
       },
     },
-    { key: "loginIp", label: "登录 IP", type: "code" },
+    { key: "loginIp", label: "登录 IP", type: "code", filter: true },
     {
       key: "deviceId",
       label: "客户端 / 设备",
@@ -470,9 +471,9 @@ export function LoginLogsPage() {
       ),
     },
     { key: "duration", label: "会话时长", sortable: false, className: "whitespace-nowrap", render: duration },
-    { key: "logoutMs", label: "登出时间", type: "datetime" },
+    { key: "logoutMs", label: "登出时间", type: "datetime", filter: true },
     { key: "logoutReason", label: "结束原因", sortable: false, render: logoutReason },
-    { key: "id", label: "日志编号", type: "id" },
+    { key: "id", label: "日志编号", type: "id", filter: true },
   ];
 
   const selectedUserId = userId;

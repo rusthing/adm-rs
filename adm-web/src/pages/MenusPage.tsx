@@ -399,6 +399,7 @@ export function MenusPage() {
     {
       key: "name",
       label: "菜单",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => {
         const depth = Math.max(0, row.treeCode.length / 3 - 1);
@@ -424,6 +425,7 @@ export function MenusPage() {
       key: "code",
       label: "编码",
       type: "code",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[220px] max-[1400px]:max-w-[100px]",
     },
@@ -431,12 +433,16 @@ export function MenusPage() {
       key: "path",
       label: "路径",
       type: "code",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[220px] max-[1400px]:max-w-[110px]",
     },
     {
       key: "linkType",
       label: "类型",
+      filter: {
+        options: Object.entries(LINK_TYPE).map(([value, meta]) => ({ value, label: meta.label })),
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         const type = LINK_TYPE[row.linkType] ?? { label: `类型 ${row.linkType}`, tone: "info" as const };

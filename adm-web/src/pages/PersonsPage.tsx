@@ -57,12 +57,14 @@ export function PersonsPage() {
     {
       key: "name",
       label: "姓名",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => <span className="font-medium text-ink">{row.name}</span>,
     },
     {
       key: "code",
       label: "编码",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => {
         if (!row.code) return <span className="text-muted">—</span>;
@@ -75,7 +77,7 @@ export function PersonsPage() {
         );
       },
     },
-    { key: "mobile", label: "手机", className: "whitespace-nowrap" },
+    { key: "mobile", label: "手机", filter: true, className: "whitespace-nowrap" },
     {
       key: "personType",
       label: "人员类型",

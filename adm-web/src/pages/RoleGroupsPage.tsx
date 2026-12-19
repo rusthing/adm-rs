@@ -29,6 +29,7 @@ export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
     {
       key: "name",
       label: "分组",
+      filter: true,
       render: (row) => {
         const depth = Math.max(0, row.treeCode.length / 3 - 1);
         return (

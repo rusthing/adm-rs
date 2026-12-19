@@ -75,8 +75,8 @@ export function AppsPage() {
   };
 
   const columns: CrudColumn<AdmAppVo>[] = [
-    { key: "name", label: "应用", render: (row) => <span className="font-medium text-ink">{row.name}</span> },
-    { key: "code", label: "编码", render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
+    { key: "name", label: "应用", filter: true, render: (row) => <span className="font-medium text-ink">{row.name}</span> },
+    { key: "code", label: "编码", filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
     {
       key: "clientType",
       label: "端类型",

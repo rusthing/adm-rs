@@ -12,12 +12,14 @@ const columns: CrudColumn<AdmOrgTypeVo>[] = [
   {
     key: "name",
     label: "组织类型",
+    filter: true,
     className: "whitespace-nowrap",
     render: (row) => <span className="font-medium text-ink">{row.name}</span>,
   },
   {
     key: "code",
     label: "编码",
+    filter: true,
     className: "whitespace-nowrap",
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>,
   },

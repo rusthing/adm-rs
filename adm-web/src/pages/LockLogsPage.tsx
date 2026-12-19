@@ -21,14 +21,14 @@ export function LockLogsPage() {
       truncate: true,
       truncateClassName: "max-w-[260px] max-[1400px]:max-w-[150px]",
     },
-    { key: "unlockMs", label: "解锁时间", type: "datetime", className: "whitespace-nowrap" },
+    { key: "unlockMs", label: "解锁时间", type: "datetime", filter: true, className: "whitespace-nowrap" },
     {
       key: "unlockReason",
       label: "解锁原因",
       truncate: true,
       truncateClassName: "max-w-[260px] max-[1400px]:max-w-[150px]",
     },
-    { key: "id", label: "日志编号", type: "id", className: "whitespace-nowrap" },
+    { key: "id", label: "日志编号", type: "id", filter: true, className: "whitespace-nowrap" },
   ];
 
   return (

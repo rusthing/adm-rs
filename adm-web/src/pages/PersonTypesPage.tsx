@@ -12,6 +12,7 @@ const columns: CrudColumn<AdmPersonTypeVo>[] = [
   {
     key: "name",
     label: "类型名称",
+    filter: true,
     className: "whitespace-nowrap",
     render: (row) => <span className="font-medium text-ink">{row.name}</span>,
   },
@@ -25,6 +26,7 @@ const columns: CrudColumn<AdmPersonTypeVo>[] = [
   {
     key: "code",
     label: "编码",
+    filter: true,
     className: "whitespace-nowrap",
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>,
   },

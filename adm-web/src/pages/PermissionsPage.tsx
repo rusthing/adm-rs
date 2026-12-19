@@ -235,6 +235,7 @@ export function PermissionsPage() {
     {
       key: "name",
       label: "权限",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => <span className="font-medium text-ink">{row.name}</span>,
     },
@@ -247,6 +248,9 @@ export function PermissionsPage() {
     {
       key: "opTypeCode",
       label: "类型",
+      filter: {
+        options: (opTypesQuery.data ?? []).map((opType) => ({ value: opType.code, label: opType.name })),
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         const name = opTypeName.get(row.opTypeCode);

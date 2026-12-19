@@ -408,6 +408,7 @@ export function OrgsPage() {
     {
       key: "name",
       label: "组织",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) => <OrgNameCell row={row} />,
     },
@@ -426,6 +427,7 @@ export function OrgsPage() {
       key: "code",
       label: "编码",
       type: "code",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[180px]",
     },
