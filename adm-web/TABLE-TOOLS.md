@@ -135,6 +135,10 @@
 
 ## 8. 列筛选（表头漏斗）
 
+> 2026-12-19：adm 自己的 `CrudPage` 也改为母版 `SpecTable` 渲染，`crud/table-tools.tsx` 已删除；
+> 表格偏好只保留 `crud/table-prefs.ts`（localStorage 适配层），结构 `{ density, hidden, order, widths }`
+> 与母版 `SpecPrefs` 同构，密度词汇 `small|middle|default`（旧 `compact` 读入迁移为 `small`）。
+
 能落到某一列上的条件，一律做成表头列筛选；筛选行只留「跨列关键字」这类没有单独列的条件。同一份口径只维护一处——之前在筛选行声明「启用 / 类型 / 时间 / 用户」，现在全部由列筛选承担。
 
 两者落到同一套参数，不新增接口：列表本来就请求 `{prefix}/search/page`，后端按 Bean Searcher 规则解析 `字段-op` / `字段-N`，解析不出数据库列的字段静默忽略。

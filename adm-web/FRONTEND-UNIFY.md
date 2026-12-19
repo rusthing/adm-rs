@@ -31,19 +31,16 @@
 
 ## 2. 全站未统一清单
 
-### 2.1 表格（最严重：目前 7 套实现）
+### 2.1 表格（已收敛为一份母版，smw 除外）
 
-| 实现 | 位置 | 覆盖面 |
+| 实现 | 位置 | 现状 |
 |---|---|---|
-| `SpecTable`（母版，已含列筛选） | `adm-web/src/components/SpecTable.tsx` | alarm/dbz/dcc/ieh/msg/pong 的列表页 + jobx/syn/oss/dtw 已分发 |
-| `CrudPage` 自带渲染 | `adm-web/src/components/crud/CrudPage.tsx` | adm 17 个列表页（母版自己没走 SpecTable） |
-| `primitives.Table` 手写表 | `dtw-web/src/components/ui/primitives.tsx` | dtw 13 个页面 / 16 处 |
-| antd `Table` | `smw-web` 各页面 | smw 11 个页面 |
-| `TableShell`/`Th`/`Td` | `syn-web/src/components/table.tsx`（651 行） | syn 6 处 |
-| `TableShell`（cloneElement 注入列宽） | `oss-web/src/components/data-table.tsx`（448 行） | oss 3 处 |
-| 裸 `<table>` + 自建 `TableTools` | jobx `features/{tasks,groups,jobs}` | jobx 3 处 |
+| `SpecTable`（唯一母版） | `adm-web/src/components/SpecTable.tsx` | adm（经 `CrudPage`）+ alarm/dbz/dcc/ieh/jobx/msg/oss/pong/syn/dtw 全部列表 |
+| antd `Table` | smw-web 各页面 | **唯一未统一项**，待产品决定是否去 antd（第 4 步） |
 
-同一件事的工具条也是重复的：adm `crud/table-tools.tsx`、dtw `ui/table-tools.tsx`、syn/oss/jobx 各自的工具条、smw `SmwTableTools`，加上 SpecTable 内建的一套。
+已删除的重复实现：adm `crud/table-tools.tsx`、dtw `ui/table-tools.tsx` 与 primitives 里的 `Table`/`SortTh`/`Th`/`Td`/`TableWrap`、syn `components/table.tsx`、oss `components/data-table.tsx`、jobx 三页裸 `<table>` 与 `ui/table-tools.tsx`。
+
+母版能力（各端只有一份）：表头三态排序、列宽拖拽与左右固定、密度、列设置（隐藏/顺序/保存为我的默认/恢复默认）、列筛选（空值、枚举多选、必填列不给空值）、行拖拽排序、树形展开、满高三段式布局、三态占位。
 
 ### 2.2 外壳、导航、命令面板
 
@@ -71,6 +68,8 @@
 
 ## 3. 收敛路线（按风险与收益排序）
 
+**完成记录（2026-12-19）**：第 0～3 步全部落地并发布。adm `f5af671`，alarm `182d593`、dbz `c5700dd`、dcc `fb2f33f`、ieh `655fbb9`、jobx `6aa42b2`、msg `8fb4374`、oss `0e5ca5c`、pong `4224831`、syn `377b69c`、dtw `164d545`；11 个站点 `WEB_VERIFY_OK`，线上产物均含母版新文案。剩余：第 4 步 smw（需拍板去 antd）、第 5 步覆盖回收。
+
 **第 0 步（已完成，2026-12-19）**：母版 `SpecTable` 与 `crud/column-filter.ts` 不再依赖 `crud/cells`（`ColumnFilterType` 移入 column-filter，cells 反向引用）；`dtw` 的 dropFiles 放开 `column-sort*`、`filters*` 四个纯函数文件。现在 dtw 已经能直接编译母版表格，`kit check` 全绿。
 
 **第 1 步｜工具条与表格收敛第一波（无 WIP 冲突）**
@@ -82,8 +81,8 @@ syn（6 处 TableShell）、oss（3 处）、jobx（3 页裸 table）→ `SpecTa
 13 页迁完后：删 `ui/primitives.tsx` 里的 `Table`/`SortTh`/`Th`/`Td` 与 `ui/table-tools.tsx`，并把 `primitives.tsx` 覆盖从 kit manifest 移除。
 注意：dtw 当前有未提交改动（`ControlPointsPage`、`LocatorsPage`、`PointFacilitiesPage`、`RegionAlarmTypesPage` 及 date-range 四件），这 4 页需等提交后再动，其余 9 页可先做。
 
-**第 3 步｜adm 母版自身收口**
-`CrudPage` 的表格渲染层改为 `SpecTable`（17 个列表页一次性统一，字段/查询/权限/表单逻辑不动）。需浏览器实测：排序、列宽、列筛选、行选择、树展开、满高滚动。
+**第 3 步｜adm 母版自身收口（已完成，2026-12-19 `f5af671`）**
+`CrudPage` 的表格渲染层改为 `SpecTable`，删掉自建 thead / 分页 / `table-tools` / 列宽测量 / 全屏层；`table-prefs` 退化为 localStorage 适配层，密度词汇统一为母版 `small/middle/default`（旧 `compact` 读入迁移）。母版补齐「列顺序」与「结构列不可隐藏」，`crud/table-states.test.ts` 作为骨架契约纳入 kit 受管文件（dtw 因丢弃 CrudPage 而排除）。adm 测试 227 条全绿。
 
 **第 4 步｜smw（最大的一步，需产品决定）**
 - 4a 架构统一：外壳换 kit `AppShell`、认证换 kit `AuthContext`、HTTP 换 kit `lib/http`，antd 暂时只留在表单控件里。
