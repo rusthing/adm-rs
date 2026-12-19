@@ -31,6 +31,34 @@ const columns: ColumnFilterableColumn[] = [
 ];
 
 describe("resolveColumnFilter", () => {
+  it("开关列（toggle）即使没写 type 也按布尔筛：全部 / 是 / 否", () => {
+    const resolved = resolveColumnFilter({ key: "enabled", label: "启用", filter: true, toggle: {} });
+    expect(resolved).toMatchObject({ kind: "boolean", field: "enabled", emptyOp: "null", allowEmpty: false });
+    // 布尔走等值参数，不是包含
+    expect(
+      buildColumnFilterParams(
+        [{ key: "enabled", filter: true, toggle: {} }],
+        { enabled: { kind: "boolean", value: "false" } },
+      ),
+    ).toEqual({ enabled: "false" });
+  });
+
+  it("必填列不给空值条件：布尔列、表单必填字段都算必填", () => {
+    const requiredFields = new Set(["name", "owner_id"]);
+    // 布尔列只有两态，没有「空」的语义
+    expect(resolveColumnFilter({ key: "enabled", type: "boolean", filter: true })?.allowEmpty).toBe(false);
+    // 表单里必填的字段落库非空，snake_case 对齐
+    expect(resolveColumnFilter({ key: "name", filter: true }, { requiredFields })?.allowEmpty).toBe(false);
+    expect(resolveColumnFilter({ key: "ownerId", filter: true }, { requiredFields })?.allowEmpty).toBe(false);
+    // 没在必填清单里的字符列仍可筛空值
+    expect(resolveColumnFilter({ key: "remark", filter: true }, { requiredFields })?.allowEmpty).toBe(true);
+    // 显式声明优先于自动推断，历史数据可能为空的列可以强行保留
+    expect(
+      resolveColumnFilter({ key: "name", filter: { required: false } }, { requiredFields })?.allowEmpty,
+    ).toBe(true);
+    expect(resolveColumnFilter({ key: "ownerId", filter: { required: true } })?.allowEmpty).toBe(false);
+  });
+
   it("未声明 filter 的列没有漏斗", () => {
     expect(resolveColumnFilter({ key: "remark" })).toBeNull();
   });

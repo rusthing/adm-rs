@@ -290,24 +290,25 @@ function EnumBody({
       )}
       <div role="group" aria-label={`按「${label}」筛选`} className="max-h-[228px] space-y-0.5 overflow-auto pr-0.5">
         {/* 空值是枚举的一项取值：和选项一样勾选，勾上就清掉按值的选择，两者互斥。 */}
-        {(
-          [
-            { mode: "blank", label: "（为空）" },
-            { mode: "filled", label: "（不为空）" },
-          ] as const
-        ).map((item) => (
-          <EnumRow
-            key={item.mode}
-            label={item.label}
-            checked={emptyMode === item.mode}
-            onClick={() =>
-              onChange(
-                emptyMode === item.mode ? undefined : { kind: "empty", mode: item.mode },
-              )
-            }
-          />
-        ))}
-        <div aria-hidden className="my-1 border-t border-line" />
+        {resolved.allowEmpty &&
+          (
+            [
+              { mode: "blank", label: "（为空）" },
+              { mode: "filled", label: "（不为空）" },
+            ] as const
+          ).map((item) => (
+            <EnumRow
+              key={item.mode}
+              label={item.label}
+              checked={emptyMode === item.mode}
+              onClick={() =>
+                onChange(
+                  emptyMode === item.mode ? undefined : { kind: "empty", mode: item.mode },
+                )
+              }
+            />
+          ))}
+        {resolved.allowEmpty && <div aria-hidden className="my-1 border-t border-line" />}
         {options.length === 0 ? (
           <PanelHint>没有匹配的选项。</PanelHint>
         ) : (
@@ -321,7 +322,11 @@ function EnumBody({
           ))
         )}
       </div>
-      <PanelHint>勾「为空 / 不为空」只按空值筛，不能和选项同时生效。</PanelHint>
+      <PanelHint>
+        {resolved.allowEmpty
+          ? "勾「为空 / 不为空」只按空值筛，不能和选项同时生效。"
+          : "必填列不会有空值，所以不提供「为空」条件。"}
+      </PanelHint>
     </div>
   );
 }
@@ -381,12 +386,15 @@ export function ColumnFilterTrigger({
   column,
   value,
   onChange,
+  requiredFields,
 }: {
   column: ColumnFilterableColumn;
   value: ColumnFilterValue | undefined;
   onChange: (value: ColumnFilterValue | undefined) => void;
+  /** 页面表单里必填字段（snake_case）：必填列不提供空值条件。 */
+  requiredFields?: ReadonlySet<string>;
 }) {
-  const resolved = resolveColumnFilter(column);
+  const resolved = resolveColumnFilter(column, { requiredFields });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -509,7 +517,7 @@ export function ColumnFilterTrigger({
               <span className="text-[10.5px] text-muted">{modeHint}</span>
             </div>
 
-            {resolved.kind !== "enum" && (
+            {resolved.kind !== "enum" && resolved.allowEmpty && (
               <div className="mb-2">
                 <OptionButtons
                   ariaLabel={`「${label}」筛选方式`}

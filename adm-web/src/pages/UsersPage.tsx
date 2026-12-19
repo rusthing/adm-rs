@@ -1332,6 +1332,7 @@ export function UsersPage() {
     {
       key: "locked",
       label: "锁定",
+      type: "boolean",
       filter: true,
       className: "whitespace-nowrap",
       render: (row) => (

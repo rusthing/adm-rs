@@ -38,6 +38,14 @@ export interface CrudColumnFilter {
   /** 输入框占位文案，缺省「输入关键词」。 */
   placeholder?: string;
   /**
+   * 该列是否必填。必填列不提供「为空 / 不为空」——永远不会命中，只是给面板添乱。
+   *
+   * 缺省按页面 `fields` 里同名字段的 `required` 判断（表单必填即落库非空），
+   * 布尔列（启用 / 显示 / 锁定这类开关）也当作必填，因为只有两态、没有「空」的语义；
+   * 确实要留空值条件的列（历史数据可能为空的字符列）显式写 `required: false`。
+   */
+  required?: boolean;
+  /**
    * 「为空 / 不为空」的 SQL 口径，缺省按列类型推断：
    * - `blank` → `ey` / `ny`，即 `IS NULL OR = ''`，只对字符列安全；
    * - `null` → `nl` / `nn`，即 `IS NULL`，数值 / 布尔 / 时间列必须走这个口径，
@@ -68,6 +76,8 @@ export interface ResolvedColumnFilter {
   ignoreCase: boolean;
   exact: boolean;
   emptyOp: "blank" | "null";
+  /** 是否提供「为空 / 不为空」，由 `required` 与页面必填字段推断。 */
+  allowEmpty: boolean;
   options?: CrudFilterOption[];
   loadOptions?: () => Promise<CrudFilterOption[]>;
   placeholder?: string;
@@ -79,28 +89,46 @@ export interface ColumnFilterableColumn {
   label?: string;
   type?: CrudCellType;
   sortKey?: string;
+  /** 状态开关列（启用 / 显示这类）：声明了 toggle 就是布尔列，即使没写 `type`。 */
+  toggle?: unknown;
   filter?: boolean | CrudColumnFilter;
 }
 
-/** 未声明的列返回 null；声明了才可能出现漏斗。 */
-export function resolveColumnFilter(column: ColumnFilterableColumn): ResolvedColumnFilter | null {
+/**
+ * 未声明的列返回 null；声明了才可能出现漏斗。
+ *
+ * `requiredFields` 是页面表单里必填字段的 snake_case 名，用来推断「这一列允不允许为空」；
+ * 不传时按列自身声明判断（拼参数与条件标签不需要这个信息）。
+ */
+export function resolveColumnFilter(
+  column: ColumnFilterableColumn,
+  context?: { requiredFields?: ReadonlySet<string> },
+): ResolvedColumnFilter | null {
   if (!column.filter) return null;
   const def = column.filter === true ? {} : column.filter;
   const type = column.type ?? "text";
   const enumLike = Boolean(def.options?.length || def.loadOptions);
+  // 开关列（`toggle`）在表格里被挑出来右固定，页面通常不写 `type`：它一定是布尔列。
+  const booleanLike = type === "boolean" || (column.type === undefined && column.toggle !== undefined);
   const kind: ColumnFilterKind = enumLike
     ? "enum"
-    : type === "boolean"
+    : booleanLike
       ? "boolean"
       : type === "number"
         ? "number"
         : type === "datetime" || type === "date"
           ? "date"
           : "text";
-  const numericLike = type === "number" || type === "datetime" || type === "date" || type === "boolean";
+  const numericLike = type === "number" || type === "datetime" || type === "date" || booleanLike;
+  const field = def.field ?? column.sortKey ?? toSnakeCase(column.key);
+  const allowEmpty =
+    def.required === undefined
+      ? !(kind === "boolean" || context?.requiredFields?.has(toSnakeCase(field)))
+      : !def.required;
   return {
     kind,
-    field: def.field ?? column.sortKey ?? toSnakeCase(column.key),
+    allowEmpty,
+    field,
     precision: def.precision ?? (type === "datetime" ? "datetime" : "date"),
     ignoreCase: def.ignoreCase ?? true,
     exact: def.exact ?? type === "id",

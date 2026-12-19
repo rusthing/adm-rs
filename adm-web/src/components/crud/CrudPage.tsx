@@ -549,6 +549,14 @@ export function CrudPage<T extends { id: string }>({
   const keywordName = keywordParamName(filters);
   const filterParams = useMemo(() => buildFilterParams(filters, filterValues), [filters, filterValues]);
   const filterKey = JSON.stringify(filterParams);
+  /**
+   * 表单里必填的字段 = 落库非空；这类列不提供「为空 / 不为空」，筛了也不会命中。
+   * 用 snake_case 名与列筛选取的数据库字段对齐（`toSnakeCase` 在 resolveColumnFilter 里）。
+   */
+  const requiredFilterFields = useMemo(
+    () => new Set(fields.filter((field) => field.required).map((field) => toSnakeCase(field.name))),
+    [fields],
+  );
   // 列筛选与筛选行走同一套 `字段-op` 参数：合并时列筛选在后，同名参数以列筛选为准。
   const columnFilterParams = useMemo(
     () => buildColumnFilterParams(columns, columnFilters),
@@ -1622,6 +1630,7 @@ export function CrudPage<T extends { id: string }>({
                               column={column}
                               value={columnFilters[column.key]}
                               onChange={(value) => updateColumnFilter(column.key, value)}
+                              requiredFields={requiredFilterFields}
                             />
                           </div>
                           <span
@@ -1688,7 +1697,16 @@ export function CrudPage<T extends { id: string }>({
                           PIN_RIGHT_SHADOW,
                         )}
                       >
-                        {column.label}
+                        {/* 开关列是右固定的状态列，同样要能筛：这一列以前只有标题，漏斗进不来。 */}
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span className="min-w-0 truncate">{column.label}</span>
+                          <ColumnFilterTrigger
+                            column={column}
+                            value={columnFilters[column.key]}
+                            onChange={(value) => updateColumnFilter(column.key, value)}
+                            requiredFields={requiredFilterFields}
+                          />
+                        </div>
                       </th>
                     ))}
                     {showActions && (
