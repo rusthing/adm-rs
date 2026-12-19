@@ -23,4 +23,8 @@ export const appConfig: AppConfig = {
   authzNotice: null,
   headerAccessory: null,
   fullBleed: null,
+  brandIcon: "shield-check",
+  // 多应用宿主：命令面板保留跨应用跳转
+  crossShellPalette: true,
+  profileLabel: "个人中心 / 修改口令",
 };

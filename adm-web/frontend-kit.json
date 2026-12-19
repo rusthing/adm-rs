@@ -28,73 +28,77 @@
     "typecheck": "tsc --noEmit"
   },
   "files": [
+    "scripts/export-page-components.mjs",
+    "scripts/frontend-kit.mjs",
     "src/auth/AuthContext.tsx",
     "src/auth/RequireAuth.tsx",
-    "src/auth/perm.ts",
     "src/auth/perm.test.ts",
+    "src/auth/perm.ts",
+    "src/components/SpecTable.tsx",
     "src/components/crud/CrudPage.tsx",
-    "src/components/crud/cells.tsx",
     "src/components/crud/cells.test.ts",
-    "src/components/crud/column-sort.ts",
-    "src/components/crud/column-sort.test.ts",
-    "src/components/crud/column-filter.ts",
-    "src/components/crud/column-filter.test.ts",
+    "src/components/crud/cells.tsx",
     "src/components/crud/column-filter-panel.tsx",
-    "src/components/crud/fields.ts",
+    "src/components/crud/column-filter.test.ts",
+    "src/components/crud/column-filter.ts",
+    "src/components/crud/column-sort.test.ts",
+    "src/components/crud/column-sort.ts",
     "src/components/crud/fields.test.ts",
-    "src/components/crud/filters.ts",
+    "src/components/crud/fields.ts",
     "src/components/crud/filters.test.ts",
-    "src/components/crud/scope.ts",
-    "src/components/crud/scope.test.ts",
+    "src/components/crud/filters.ts",
     "src/components/crud/scope-panel.tsx",
-    "src/components/crud/sort.ts",
+    "src/components/crud/scope.test.ts",
+    "src/components/crud/scope.ts",
     "src/components/crud/sort.test.ts",
-    "src/components/crud/table-prefs.ts",
+    "src/components/crud/sort.ts",
     "src/components/crud/table-prefs.test.ts",
+    "src/components/crud/table-prefs.ts",
     "src/components/crud/table-states.test.ts",
-    "src/components/crud/tree-utils.ts",
     "src/components/crud/tree-utils.test.ts",
+    "src/components/crud/tree-utils.ts",
     "src/components/layout/CommandPalette.tsx",
-    "src/components/layout/nav.ts",
     "src/components/layout/nav.test.ts",
+    "src/components/layout/nav.ts",
     "src/components/layout/use-shell-apps.ts",
+    "src/components/spec-column-filter.test.tsx",
+    "src/components/table-types.ts",
     "src/components/ui/OptionButtons.tsx",
-    "src/components/ui/tree-expand-controls.tsx",
     "src/components/ui/audit-password.tsx",
-    "src/components/ui/overlay.tsx",
     "src/components/ui/date-range-picker.tsx",
+    "src/components/ui/overlay.tsx",
     "src/components/ui/primitives.tsx",
+    "src/components/ui/tree-expand-controls.tsx",
     "src/components/ui/user-avatar.tsx",
     "src/lib/adm-api.ts",
     "src/lib/adm-contract.ts",
-    "src/lib/app-config.ts",
     "src/lib/api-types.ts",
+    "src/lib/app-config.ts",
     "src/lib/auth-core.ts",
     "src/lib/auth-storage.ts",
     "src/lib/avatar.ts",
+    "src/lib/color.test.ts",
+    "src/lib/color.ts",
     "src/lib/crud-api.ts",
-    "src/lib/date-range.ts",
     "src/lib/date-range.test.ts",
+    "src/lib/date-range.ts",
     "src/lib/http.ts",
     "src/lib/perm-subject.ts",
-    "src/lib/shell.ts",
     "src/lib/shell.test.ts",
+    "src/lib/shell.ts",
     "src/lib/sm3.ts",
-    "src/lib/utils.ts",
+    "src/lib/u64.test.ts",
+    "src/lib/u64.ts",
     "src/lib/utils.test.ts",
+    "src/lib/utils.ts",
     "src/login/LoginShell.tsx",
     "src/login/brands.tsx",
     "src/login/kit.css",
-    "src/pages/ProfilePage.tsx",
     "src/pages/NotFoundPage.tsx",
-    "scripts/frontend-kit.mjs",
-    "scripts/export-page-components.mjs",
-    "vite-plugin-scope-utilities.mjs",
+    "src/pages/ProfilePage.tsx",
+    "src/styles/spec-table.css",
     "vite-plugin-scope-utilities.d.mts",
-    "src/components/SpecTable.tsx",
-    "src/components/table-types.ts",
-    "src/components/spec-column-filter.test.tsx",
-    "src/styles/spec-table.css"
+    "vite-plugin-scope-utilities.mjs"
   ],
   "optionalFiles": {
     "src/components/layout/AppShell.tsx": "使用 adm 标准外壳的端必须同步；声明 customShell 的端跳过，专用外壳放 components/<app>-shell/"
@@ -157,128 +161,7 @@
       "remote": "dtw-web",
       "expose": "./dtw-app",
       "port": 5186,
-      "localOverrides": [
-        {
-          "file": "src/auth/AuthContext.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 的 sessionExpired/authzBuiltin 上下文与 onUnauthorized 业务 HTTP 清理；同时接入 appConfig 临时授权、共享 AdmMeContract 和账户 API，登录会话保留 accountAvatar",
-          "review": "dtw 登录失效提示、开发 ephemeral 兜底或 http.onUnauthorized 契约变化时，与 adm AuthContext 逐项对账后重新合并"
-        },
-        {
-          "file": "src/components/layout/AppShell.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 的 Radar 品牌图标、导航测试与交互，仅人工合并 appConfig 品牌/prefs/authzNotice/headerAccessory/fullBleed 和 ephemeral 菜单过滤；live-map 继续无内边距满高画布",
-          "review": "adm 外壳结构、导航交互或 dtw 地图布局约束变化时复核；地图页不再需要 fullBleed 或改用独立地图外壳后删除本覆盖"
-        },
-        {
-          "file": "src/components/layout/nav.ts",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 的地图/定位/车辆等图标、scopeMenusToApp 与 shouldKeepEphemeralMenus；组件登记改为 app-navigation 注入，菜单类型兼容共享契约",
-          "review": "adm 导航树算法、跨壳引用或图标白名单变化时合并；dtw 菜单种子不再使用本端专属图标且 ephemeral 策略统一后可申请取消覆盖"
-        },
-        {
-          "file": "src/components/layout/nav.test.ts",
-          "owner": "dtw-web",
-          "reason": "除母版导航用例外，包含 dtw 全量菜单按 appId 收敛与 ephemeral code 兜底的专项回归，不能被 adm 测试覆盖",
-          "review": "随 nav.ts 的 scope/ephemeral 差异一并复核删除或保留"
-        },
-        {
-          "file": "src/components/layout/use-shell-apps.ts",
-          "owner": "dtw-web",
-          "reason": "复用统一目录查询、pending/error 与失败关闭语义，但保留 dtw 的 shouldKeepEphemeralMenus 定制判断和既有菜单类型",
-          "review": "dtw ephemeral 策略与其他端统一后取消覆盖；adm 目录接口、异步作用域状态或失败关闭规则变化时重新合并"
-        },
-        {
-          "file": "src/components/layout/CommandPalette.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 命令面板的既有交互和菜单类型，仅接入 AppShell 传入的收敛菜单，禁止回退全量 authz.menus",
-          "review": "dtw 命令面板与 adm 实现合并后取消覆盖；adm 搜索、键盘导航或菜单数据结构变化时人工对账"
-        },
-        {
-          "file": "src/components/ui/OptionButtons.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 ReactNode 标签、Lucide 图标、title 与 readOnly 等 dtw 能力，并增加 disabled 兼容 CrudPage；通用键盘方向键逻辑与 adm 不同但行为均已被业务使用",
-          "review": "dtw 表单/筛选不再使用图标和 ReactNode 标签、且 adm 支持这些能力后，改为原样同步 adm 实现"
-        },
-        {
-          "file": "src/components/ui/audit-password.tsx",
-          "owner": "dtw-web",
-          "reason": "保留底图删除专用提示、map-audit-password 默认 id 和 dtw 导出路径，同时改走共享 adm-api verifyAuditPassword 并支持 CrudPage autoFocus",
-          "review": "底图删除改用统一高危确认文案、dtw 不再需要专用提示/id 后与 adm 原件对账"
-        },
-        {
-          "file": "src/components/ui/overlay.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 的 OVERLAY_OPEN_EVENT/hasOpenOverlay、Portal 作用域与主题、Modal/Drawer size/bodyClassName/backdrop、ConfirmDialog blockedReasons/content/loading 和受控/Provider 双用法；地图依赖弹层计数暂停交互",
-          "review": "adm overlay 补齐上述能力并逐调用点验证地图、区域预检与删除确认后，再取消覆盖；每次母版焦点栈/滚动锁/Portal 修复都需人工合并"
-        },
-        {
-          "file": "src/components/ui/primitives.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 Panel.fill/fullscreen、SearchInput 与 Pagination 双回调、Switch.ariaLabel、Checkbox.indeterminate、ErrorBlock.title 等 dtw 通用增强；表格件（Table/TableWrap/Th/Td/SortTh/Toolbar）与列宽、密度、三态注入已在 dtw 侧删除，统一改走母版 SpecTable",
-          "review": "dtw 上述通用增强回填 adm 母版后整份取消覆盖；表格相关能力一律以 adm SpecTable 为唯一实现，不得在本文件恢复"
-        },
-        {
-          "file": "src/lib/adm-api.ts",
-          "owner": "dtw-web",
-          "reason": "保留 authApi.me/changePassword/verifyAuditPassword、AdmApiError 与 AUTH_BASE 语义，同时提供 admAuthApi/currentUserApi/verifyAuditPassword/admFetch；所有路径仍为 /adm，不改变 VITE_AUTH_BASE",
-          "review": "dtw 旧 ChangePasswordModal 与 authApi 调用点全部迁移、且 AdmApiError 无调用后，可改为 adm 共享适配层"
-        },
-        {
-          "file": "src/lib/auth-core.ts",
-          "owner": "dtw-web",
-          "reason": "在 adm 认证内核基础上保留 dtw 所需 accountAvatar 会话字段，并合入末尾 /adm 归一化；ADM00005、Cookie、设备 ID 与登录/登出语义保持一致",
-          "review": "accountAvatar 成为所有 kit 端共同契约后优先回填 adm 母版并取消本覆盖；AUTH_BASE 归一化若已在母版锁定则随下次升级复核"
-        },
-        {
-          "file": "src/lib/auth-storage.ts",
-          "owner": "dtw-web",
-          "reason": "仅将 authz 缓存类型切换为共享 AdmContract，同时继续导出 dtw 旧 AuthSession 类型；存储 key、缓存清理与会话行为未改",
-          "review": "dtw 页面全部改为共享 AuthSession 类型、旧缓存兼容期结束后取消覆盖"
-        },
-        {
-          "file": "src/lib/http.ts",
-          "owner": "dtw-web",
-          "reason": "必须保留 createClient/serviceBase、onUnauthorized 和 body 的 restoreU64(JSON.stringify(body))，禁止大整数转 Number；另提供 request/API_BASE/toQueryString/baseUrl/userHeader 供共享 CRUD 与 adm-api 使用，并处理 ADM00005",
-          "review": "adm 通用 request 支持 RawU64 无损序列化、serviceBase 与 onUnauthorized 后，将 dtw 差异回填母版再取消覆盖；每次同步都必须回归 u64.test.ts"
-        },
-        {
-          "file": "src/lib/shell.ts",
-          "owner": "dtw-web",
-          "reason": "仅将 APP_CODE 接入 appConfig，保留 dtw 跨壳 URL、联邦标记与既有判断；不依赖 VITE_APP_CODE 才能在联邦产物中正确识别本端",
-          "review": "adm 母版 shell 与本文件差异消失后可取消覆盖；修改 appConfig.code 或跨壳引用规则时复核"
-        },
-        {
-          "file": "src/lib/utils.ts",
-          "owner": "dtw-web",
-          "reason": "保留区域标签颜色、组织子树、时长和本地时间筛选等 dtw 纯函数；人工补入 adm 的 safeInternalPath/debounce 与 utils.test 覆盖，不能整文件覆盖",
-          "review": "区域标签/时间筛选迁移到 dtw 专属 feature 模块后，可让通用 utils 回归 adm 母版；新增通用安全函数时双向回填"
-        },
-        {
-          "file": "src/login/brands.tsx",
-          "owner": "dtw-web",
-          "reason": "保留人员定位品牌、地图视觉与登录页文案，只复用 kit LoginShell/表单/认证行为",
-          "review": "dtw 品牌或登录页视觉调整时复核；不得为了消除差异改成 adm 品牌"
-        },
-        {
-          "file": "src/pages/NotFoundPage.tsx",
-          "owner": "dtw-web",
-          "reason": "保留 dtw 默认首页文案「回到实时地图」；路由行为与 adm 相同，不改变 NotFound 布局",
-          "review": "appConfig.homePath 与通用首页文案统一后可取消覆盖"
-        },
-        {
-          "file": "src/pages/ProfilePage.tsx",
-          "owner": "dtw-web",
-          "reason": "采用 adm 完整资料/头像/权限/改密页，同时保留 dtw 的 HttpOnly Cookie、登录日志与区域删除预检提示；/profile 路由已在独立站和联邦共用 AppRoutes 注册",
-          "review": "dtw 不再需要额外会话/区域提示后可直接同步 adm ProfilePage；adm 个人资料接口变更时需人工合并"
-        },
-        {
-          "file": "scripts/export-page-components.mjs",
-          "owner": "dtw-web",
-          "reason": "registry 使用 lazy(() => import(...)) 表达式，adm 原脚本只接受裸标识符；保留宽松的顶层键解析和默认 app=dtw，manifest 输出仍为 16 项",
-          "review": "dtw registry 改为与 adm 相同的裸组件标识符、或母版脚本支持任意组件表达式后取消覆盖"
-        }
-      ],
+      "localOverrides": [],
       "dropFiles": [
         "src/components/crud/CrudPage.tsx",
         "src/components/crud/table-states.test.ts",
@@ -368,20 +251,7 @@
       "remote": "ieh-web",
       "expose": "./ieh-app",
       "port": 5178,
-      "localOverrides": [
-        {
-          "file": "src/components/layout/nav.ts",
-          "owner": "ieh-web",
-          "reason": "菜单 run/run-error 共用 /runs；buildNavTree 仅通过 menuNavigationPath 将 run-error 节点映射为 /runs/errors，侧栏、findNavTrail 与 CommandPalette 共用 node.path",
-          "review": "data/menu.jsonl 为 run-error 配置独立 path 后删除 route-compat 映射、nav.ts 覆盖与本例外"
-        },
-        {
-          "file": "src/components/layout/nav.test.ts",
-          "owner": "ieh-web",
-          "reason": "与 nav.ts 的 run-error 配套回归：验证节点、路径匹配与 /runs/errors 别名",
-          "review": "随 nav.ts 的 run-error 映射一并删除"
-        }
-      ]
+      "localOverrides": []
     }
   },
   "exceptions": [

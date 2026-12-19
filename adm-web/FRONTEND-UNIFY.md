@@ -89,8 +89,16 @@ syn（6 处 TableShell）、oss（3 处）、jobx（3 页裸 table）→ `SpecTa
 - 4b 组件统一：antd `<Table>` → `SpecTable`，`SmwTableTools`/`tablePrefs`/`useSmwTablePrefs` 删除。
 - 4c 清理：移除 antd 与 `@ant-design/icons`，`SchemaForm` 改走 kit `crud/fields.tsx`。
 
-**第 5 步｜覆盖回收**
-dtw 的 20 处 `localOverrides` 逐条回收（`http`/`auth-core` 的 u64 与 accountAvatar 能力先回填母版再取消覆盖）；ieh 的 `nav` 两文件同样处理。
+**第 5 步｜覆盖回收（已完成，2026-12-19）**
+dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.config 声明端差异」：
+- 能力回填母版：`lib/u64`（RawU64 无损序列化）、`lib/http`（`serviceBase`/`createClient`/`onUnauthorized`/数组 query/body restoreU64）、`lib/adm-api`（`AdmApiError`/`authApi`）、`AuthContext`（`sessionExpired`/`authzBuiltin`/`onUnauthorized`）、`lib/color`、`lib/utils`（`dash`/`subtreeIds`/`formatDuration`/`startOfDayMs`/`endOfDayMs`/`rangeStartMs`/`rangeEndMs`）、`QueryValue` 支持嵌套数组、`primitives` 全面 `forwardRef` + `TagPill`/`Tone`/`SearchInput`/`Spinner.className`/`ErrorBlock.title`/`Hint.tone|className`/`Switch.ariaLabel|size`/`Badge.pulse|mono|color`、`overlay` 的 `size|bodyClassName|backdrop` 与统一 `ConfirmDialog`（Provider 与页面自持共用一份实现）、`nav` 的定位图标族 + `shouldKeepEphemeralMenus` + `configureMenuPathResolver` 扩展点、`OptionButtons` 的 `icon`/`title`/`readOnly` 与逐项键盘导航。
+- 端差异改由 `app.config` 表达：`brandIcon`、`profileLabel`、`crossShellPalette`、`profileHints`。
+- 端领域代码下沉：dtw 的 `RegionTagRef`/`parseRegionTag`/`splitRegionTags`/`joinRegionTags` 移到 `dtw-web/src/lib/region-tag.ts`，`region-tree` 与实时地图统一走它。
+- 顺带收口：`syn` 的 `app.config.ts` 不再手写结构类型；`dtw` 的 `types.ts` 不再自带 `QueryValue/PageQuery`。
+- ieh 的 `run/run-error` 路径别名改由 `app-navigation.ts` 注册 `configureMenuPathResolver(menuNavigationPath)`。
+
+**第 6 步｜smw 彻底统一（进行中）**
+去 antd：外壳/认证/HTTP 换 kit，`<Table>` → `SpecTable`，`SchemaForm` 走 `crud/fields.tsx`，最终移除 `antd` 与 `@ant-design/icons`。
 
 ## 4. 验收口径（每一步都按这个走）
 
