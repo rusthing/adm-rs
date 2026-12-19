@@ -28,7 +28,9 @@
 - **表头统一左对齐、排序图标靠右**：标题贴左、排序箭头贴列右缘（列宽手柄在更外侧）；`th` 不再跟随 `align="right"` / `type="number"` 右对齐，数字单元格仍右对齐并使用等宽数字（tabular-nums）。
 - **表头吸顶**：表格用 `border-separate border-spacing-0`（`border-collapse` 会让 Safari 忽略 `th` 的 `sticky`），行线改画在单元格上；`th` 固定 `top-0`，纵向滚动始终可见，首列与右侧固定列各自保持横向上固定。
   - 层级固定：普通表头 `z-20`，固定列（排序 / 首列 / 开关 / 操作）表头 `z-40`，固定单元格 `z-15`。固定表头必须同时高于普通表头和固定单元格，否则纵向滚动时行内容会盖住列头，看起来像「有些列没有固定」。
-  - 固定列宽度：排序列 `min-width` 112 / 150（树形），开关列 `min-width` 104，避免 auto 布局把它们挤窄后，固定列之间露出滚动内容。右固定列的 `right` 偏移取操作列实测宽度（`ResizeObserver`），不能写死 160——按钮多时操作列会撑到 300+，写死会让开关列被压在操作列下面。
+  - 固定列宽度：排序列 `min-width` 112 / 150（树形），开关列 `min-width` 104，避免 auto 布局把它们挤窄后，固定列之间露出滚动内容。
+  - **操作列正好放下操作**：操作列只声明 `width: 1` 并保持 `whitespace-nowrap`。auto 布局会把「多余宽度」按声明值/内容宽度分摊给各列，写死 160 时只剩一两个图标也要吃掉几百像素，还会把开关列挤出去；声明 1px 后该列收敛到内容的 min-content（图标 + 间距 + 内边距，一般 52–116px），剩余宽度全给业务列，按钮再多也不会溢出（列随内容长，行内不换行）。
+  - 右固定列的 `right` 偏移取操作列实测宽度（`useLayoutEffect` + `ResizeObserver`），不能用上面的声明值；偏移量永远跟真实渲染宽度走，开关列不会被压在操作列下面。
   - 选择弹窗 `ManagedPicker` 与列表同一套：`border-separate` + 单元格 `sticky top-0` + 行线画在 `td` 上。
 - **树形展开/收起归入工具条**：「全部展开 / 全部收起」两个图标与刷新/密度/列设置/全屏同尺寸（28×28），排在工具图标左侧；非树形表不渲染。
 - **表头升降序**：点击列标题按「升序 → 降序 → 恢复默认」三态循环，当前排序列显示实心箭头，未激活列 hover 才显示淡箭头。排序状态进 queryKey，翻页保持；`_orderBy` 默认把列 key 转 snake_case，并把页面 `defaultOrderBy` 作为次级键。
@@ -64,21 +66,41 @@
 - 老表格基于 antd，支持逐列「左固定 / 右固定」；新表格是自绘 `table` + `sticky`，首列固定、操作列与状态列右固定是布局结构。为避免自动列宽下多列固定互相挤压，**本次不提供逐列固定**，列设置保留显示 / 顺序 / 密度，列宽改由表头拖拽。
 - 老表格列宽由 antd 内部维护；新表格把列宽并入 `TablePrefs`，与列设置共用一套 localStorage 键，清偏好时一起回到自适应。
 - 老表格的「序号列」开关对应新表格的排序列；新表格的排序列承载拖拽与上移下移，隐藏后无法排序，因此不做开关。
-## 6. 时间筛选精度
+## 6. 时间范围筛选（统一组件）
 
-`date-range` 增加 `precision`，按业务字段选控件与边界：
+所有「起止两端」的时间条件都走同一个组件 `src/components/ui/date-range-picker.tsx`，页面/各端不再各自摆两个原生 input。交互按 antd `RangePicker` 的人性化部分对齐：
+
+- **收起态只占一个按钮**：日历图标 + 当前区间（如 `2026-12-01 08:00 ~ 2026-12-19 10:30`），未选时显示「全部时间」；有值时按钮高亮并带清除按钮。筛选行里不再出现「标签 + 两个输入框 + ~」这一长串。
+- **展开后左列快捷区间**：今天 / 昨天 / 近 7 天 / 近 30 天 / 本月 / 上月。鼠标悬停就在右侧预览该区间，点击立即生效并收起，不需要再点「确定」。
+- **右侧仍可手填**：开始 / 结束互相约束（`min` / `max`），结束早于开始时提示「结束时间不能早于开始时间」并禁用「确定」；只填一端是合法用法（对应 `ge` / `le`）。
+- **关闭方式**：Esc、点击面板外、页面滚动都会收起，焦点回到触发按钮；面板走 Portal（筛选行是横向滚动容器，原地展开会被裁掉），层级 `z-58`，在固定表头之上、Modal 之下。
+
+`date-range` 的 `precision` 按业务字段选，缺省 `date`：
 
 ```tsx
-// 毫秒时间戳（日志、创建时间）：选到时分
+// 毫秒时间戳（日志、创建时间）：选到分
 { type: "date-range", name: "login_ms", label: "登录时间", precision: "datetime" }
 
 // 纯日期（生日、生效日）：选到天，缺省即此模式
 { type: "date-range", name: "birthday", label: "生日" }
 ```
 
-- `date`：`type="date"`，开始取当天 00:00:00.000，结束取当天 23:59:59.999。
-- `datetime`：`type="datetime-local"`，开始取所选时刻；结束未选秒时补到该分钟末（`:59.999`），选了秒则补到该秒末。两端仍按 `bt` / `ge` / `le` 下发毫秒值。
+- `date`：控件 `type="date"`，开始取当天 00:00:00.000，结束按当天 23:59:59.999 下发。
+- `datetime`：控件 `type="datetime-local"`（分钟精度），开始取所选时刻；结束补到该分钟末（`:59.999`）。两端仍按 `bt` / `ge` / `le` 下发毫秒值。
+- 预设的口径：`date` 精度的结束日包含当天；`datetime` 精度的相对区间（今天 / 近 N 天 / 本月）结束到「现在」，昨天 / 上月结束到 23:59，避免把未来时间查进来。
 - 参数名带 `_ms` 的列一律用 `datetime`；用 `date` 会把「查 10:30 之后」放大成整天，日志类查询尤其明显。
+- 纯逻辑（预设、格式化、校验）在 `src/lib/date-range.ts`，改动先补单测；老页面通过 antd 兼容层的 `DatePicker.RangePicker` 也会落到同一个组件，交互保持一致。
+
+### 6.1 覆盖面（不能有漏）
+
+| 前端 | 接入方式 |
+|------|----------|
+| adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh | frontend-kit 受管：`ui/date-range-picker.tsx` + `lib/date-range.ts` 随 `kit sync` 同步，CrudPage 的 `date-range` 直接可用；老页面走各端 `compat.tsx` / `legacy-ui.tsx` 的 `DatePicker.RangePicker` |
+| jobx / syn / pong / dtw 自绘页面 | 直接 import `DateRangePicker`，替换原有「两个 datetime-local + 应用按钮」；页面各自的毫秒 / 字符串语义在 `onChange` 里转换，组件只经手 `YYYY-MM-DD[THH:mm]` |
+| smw（antd，contracts profile） | 不引入自绘组件，只给 antd `RangePicker` 传 `presets`（`src/lib/rangePresets.ts`），预设口径与自绘版一致 |
+| uiam-web（不在 frontend-kit） | 手工移植一份 `src/components/DateRangePicker.tsx`（令牌换成 brand / ink-mute / surface-sunken），逻辑与母版一致；母版改交互语义时要同步这一份 |
+
+各端自绘表格的操作列同样按上面第 2 节的规则收敛：`th` / `td` 写 `w-px` + `whitespace-nowrap`，宽度由内容决定；`table-fixed` 的表格（如 pong 的 SpecTable）与 antd 的固定列必须显式给宽度，取值以「按钮数 × 单按钮宽 + 间距 + 内边距」估，不随剩余空间摊宽。
 
 ## 7. 列表交互统一规范（八条）
 

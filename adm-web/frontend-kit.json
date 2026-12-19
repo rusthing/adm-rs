@@ -59,6 +59,7 @@
     "src/components/ui/tree-expand-controls.tsx",
     "src/components/ui/audit-password.tsx",
     "src/components/ui/overlay.tsx",
+    "src/components/ui/date-range-picker.tsx",
     "src/components/ui/primitives.tsx",
     "src/components/ui/user-avatar.tsx",
     "src/lib/adm-api.ts",
@@ -69,6 +70,8 @@
     "src/lib/auth-storage.ts",
     "src/lib/avatar.ts",
     "src/lib/crud-api.ts",
+    "src/lib/date-range.ts",
+    "src/lib/date-range.test.ts",
     "src/lib/http.ts",
     "src/lib/perm-subject.ts",
     "src/lib/shell.ts",
@@ -126,8 +129,20 @@
     "scripts/frontend-kit.mjs"
   ],
   "apps": {
-    "adm": {"root": "adm-rs/adm-web", "scope": "adm-federated", "remote": "adm-web", "expose": "./adm-app", "port": 5181},
-    "jobx": {"root": "jobx/jobx-web", "scope": "jobx-federated", "remote": "jobx-web", "expose": "./jobx-app", "port": 5180},
+    "adm": {
+      "root": "adm-rs/adm-web",
+      "scope": "adm-federated",
+      "remote": "adm-web",
+      "expose": "./adm-app",
+      "port": 5181
+    },
+    "jobx": {
+      "root": "jobx/jobx-web",
+      "scope": "jobx-federated",
+      "remote": "jobx-web",
+      "expose": "./jobx-app",
+      "port": 5180
+    },
     "dtw": {
       "root": "dtw-rs/dtw-web",
       "profile": "full",
@@ -279,14 +294,70 @@
         "src/components/crud/tree-utils.test.ts"
       ]
     },
-    "syn": {"root": "syn/syn-web", "profile": "full", "scope": "syn-federated", "remote": "syn-web", "expose": "./syn-app", "port": 5182},
-    "oss": {"root": "oss-rs/oss-web", "profile": "full", "scope": "oss-federated", "remote": "oss-web", "expose": "./oss-app", "port": 5179},
-    "msg": {"root": "msg/msg-web", "profile": "full", "scope": "msg-federated", "remote": "msg-web", "expose": "./msg-app", "port": 5175},
-    "alarm": {"root": "alarm/alarm-web", "profile": "full", "scope": "alarm-federated", "remote": "alarm-web", "expose": "./alarm-app", "port": 5176},
-    "dbz": {"root": "dbz/dbz-web", "profile": "full", "scope": "dbz-federated", "remote": "dbz-web", "expose": "./dbz-app", "port": 5174},
-    "dcc": {"root": "dcc/dcc-web", "profile": "full", "scope": "dcc-federated", "remote": "dcc-web", "expose": "./dcc-app", "port": 5177},
-    "pong": {"root": "pong/pong-web", "profile": "full", "scope": "pong-federated", "remote": "pong-web", "expose": "./pong-app", "port": 5189},
-    "smw": {"root": "smw/smw-web", "profile": "contracts", "scope": "smw-federated", "remote": "smw-web", "expose": "./smw-app", "port": 5188},
+    "syn": {
+      "root": "syn/syn-web",
+      "profile": "full",
+      "scope": "syn-federated",
+      "remote": "syn-web",
+      "expose": "./syn-app",
+      "port": 5182
+    },
+    "oss": {
+      "root": "oss-rs/oss-web",
+      "profile": "full",
+      "scope": "oss-federated",
+      "remote": "oss-web",
+      "expose": "./oss-app",
+      "port": 5179
+    },
+    "msg": {
+      "root": "msg/msg-web",
+      "profile": "full",
+      "scope": "msg-federated",
+      "remote": "msg-web",
+      "expose": "./msg-app",
+      "port": 5175
+    },
+    "alarm": {
+      "root": "alarm/alarm-web",
+      "profile": "full",
+      "scope": "alarm-federated",
+      "remote": "alarm-web",
+      "expose": "./alarm-app",
+      "port": 5176
+    },
+    "dbz": {
+      "root": "dbz/dbz-web",
+      "profile": "full",
+      "scope": "dbz-federated",
+      "remote": "dbz-web",
+      "expose": "./dbz-app",
+      "port": 5174
+    },
+    "dcc": {
+      "root": "dcc/dcc-web",
+      "profile": "full",
+      "scope": "dcc-federated",
+      "remote": "dcc-web",
+      "expose": "./dcc-app",
+      "port": 5177
+    },
+    "pong": {
+      "root": "pong/pong-web",
+      "profile": "full",
+      "scope": "pong-federated",
+      "remote": "pong-web",
+      "expose": "./pong-app",
+      "port": 5189
+    },
+    "smw": {
+      "root": "smw/smw-web",
+      "profile": "contracts",
+      "scope": "smw-federated",
+      "remote": "smw-web",
+      "expose": "./smw-app",
+      "port": 5188
+    },
     "ieh": {
       "root": "ieh/ieh-web",
       "profile": "full",
@@ -311,7 +382,17 @@
     }
   },
   "exceptions": [
-    {"app": "uiam", "owner": "uiam-web", "reason": "联邦宿主与 macOS 风格桌面，保留独立布局和工具链，只遵守宿主契约", "review": "新增/修改 remote 加载、主题、路由历史或会话逻辑时"},
-    {"app": "all-specialized", "owner": "各业务端", "reason": "地图、拓扑、向导、规则构建器、导入预览等专用页面可保留领域组件，但外壳、请求、会话和通用表格必须遵守 kit", "review": "新增第二套通用组件或应用壳时"}
+    {
+      "app": "uiam",
+      "owner": "uiam-web",
+      "reason": "联邦宿主与 macOS 风格桌面，保留独立布局和工具链，只遵守宿主契约",
+      "review": "新增/修改 remote 加载、主题、路由历史或会话逻辑时"
+    },
+    {
+      "app": "all-specialized",
+      "owner": "各业务端",
+      "reason": "地图、拓扑、向导、规则构建器、导入预览等专用页面可保留领域组件，但外壳、请求、会话和通用表格必须遵守 kit",
+      "review": "新增第二套通用组件或应用壳时"
+    }
   ]
 }
