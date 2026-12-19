@@ -20,6 +20,7 @@ const columns: CrudColumn<AdmPersonTypeVo>[] = [
     key: "value",
     label: "值",
     type: "number",
+    filter: true,
     className: "whitespace-nowrap",
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.value}</code>,
   },
@@ -30,7 +31,7 @@ const columns: CrudColumn<AdmPersonTypeVo>[] = [
     className: "whitespace-nowrap",
     render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>,
   },
-  { key: "remark", label: "备注", truncate: true },
+  { key: "remark", label: "备注", filter: true, truncate: true },
   { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
 ];
 

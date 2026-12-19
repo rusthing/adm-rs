@@ -25,6 +25,7 @@ export function LockLogsPage() {
     {
       key: "lockReason",
       label: "锁定原因",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[260px] max-[1400px]:max-w-[150px]",
     },
@@ -32,6 +33,7 @@ export function LockLogsPage() {
     {
       key: "unlockReason",
       label: "解锁原因",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[260px] max-[1400px]:max-w-[150px]",
     },

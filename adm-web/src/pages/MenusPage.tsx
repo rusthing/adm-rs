@@ -416,6 +416,9 @@ export function MenusPage() {
           {
             key: "appId",
             label: "应用",
+            filter: {
+              options: allAppsQuery.data.map((app) => ({ value: app.id, label: app.name })),
+            },
             className: "whitespace-nowrap",
             render: (row: AdmMenuVo) => appName.get(row.appId) ?? shortId(row.appId),
           } satisfies CrudColumn<AdmMenuVo>,
@@ -453,6 +456,7 @@ export function MenusPage() {
     {
       key: "refMenuId",
       label: "来源",
+      filter: { exact: true, placeholder: "来源菜单 ID" },
       className: "whitespace-nowrap",
       render: (row) =>
         row.refMenuId ? (

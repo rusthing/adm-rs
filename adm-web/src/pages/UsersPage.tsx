@@ -1269,6 +1269,12 @@ export function UsersPage() {
     {
       key: "personId",
       label: "人员档案",
+      filter: {
+        options: (personsQuery.data ?? []).map((person) => ({
+          value: person.id,
+          label: person.code ? `${person.code} ${person.name}` : person.name,
+        })),
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         if (!row.personId) {

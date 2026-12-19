@@ -62,6 +62,7 @@ export function OpLogsPage() {
     {
       key: "remark",
       label: "备注",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[140px]",
     },

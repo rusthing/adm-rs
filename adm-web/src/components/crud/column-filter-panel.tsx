@@ -23,6 +23,8 @@ import type {
  * - 点开走 Portal（表头在横向滚动容器里，原地展开会被裁掉），层级 `z-58`：
  *   在固定表头之上、Modal 之下；Esc / 面板外 / 页面滚动都会收起；
  * - 顶部三档「按值 / 为空 / 不为空」：空值是一等条件，不是输入框里的一种特例；
+ *   枚举列把这三种情形收进同一个选项清单（「（为空）」「（不为空）」两项 + 全选 / 清空），
+ *   因为枚举的值本来就是从列表里挑，多一排档位反而多一次点击；
  * - 文本与数值停顿 350ms 自动生效，其余控件改完即生效，不放「确定」按钮；
  * - 一列只有一个条件（枚举多选仍是一个条件），清除即回到「不限」。
  */
@@ -226,6 +228,7 @@ function EnumBody({
     : asyncState;
 
   const selected = value?.kind === "enum" ? value.values : [];
+  const emptyMode = value?.kind === "empty" ? value.mode : undefined;
   const options = useMemo(() => {
     const text = keyword.trim().toLowerCase();
     if (!text) return loaded.options;
@@ -241,10 +244,38 @@ function EnumBody({
 
   if (loaded.loading) return <PanelHint>选项加载中…</PanelHint>;
   if (loaded.error) return <PanelHint>{loaded.error}</PanelHint>;
-  if (!loaded.options.length) return <PanelHint>没有可选项。</PanelHint>;
+  if (!loaded.options.length && !emptyMode) return <PanelHint>没有可选项。</PanelHint>;
+
+  // 全选按「全部选项」算，不受搜索框过滤影响：搜索只是找得快一点，不改选择范围。
+  const allValues = loaded.options.map((option) => option.value);
+  const allSelected = allValues.length > 0 && allValues.every((item) => selected.includes(item));
+  const touched = allSelected || selected.length > 0 || emptyMode !== undefined;
 
   return (
     <div className="space-y-1.5">
+      <div className="flex items-center justify-between px-0.5">
+        <PanelHint>多选取「或」</PanelHint>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!allValues.length}
+            onClick={() =>
+              onChange(allSelected ? undefined : { kind: "enum", values: allValues })
+            }
+            className="rounded px-1 text-[11px] text-accent-strong transition-colors hover:bg-accent-soft disabled:opacity-40"
+          >
+            {allSelected ? "取消全选" : "全选"}
+          </button>
+          <button
+            type="button"
+            disabled={!touched}
+            onClick={() => onChange(undefined)}
+            className="rounded px-1 text-[11px] text-muted transition-colors hover:bg-sunken disabled:opacity-40"
+          >
+            清空
+          </button>
+        </div>
+      </div>
       {loaded.options.length > ENUM_SEARCH_THRESHOLD && (
         <div className="relative">
           <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
@@ -258,39 +289,73 @@ function EnumBody({
         </div>
       )}
       <div role="group" aria-label={`按「${label}」筛选`} className="max-h-[228px] space-y-0.5 overflow-auto pr-0.5">
+        {/* 空值是枚举的一项取值：和选项一样勾选，勾上就清掉按值的选择，两者互斥。 */}
+        {(
+          [
+            { mode: "blank", label: "（为空）" },
+            { mode: "filled", label: "（不为空）" },
+          ] as const
+        ).map((item) => (
+          <EnumRow
+            key={item.mode}
+            label={item.label}
+            checked={emptyMode === item.mode}
+            onClick={() =>
+              onChange(
+                emptyMode === item.mode ? undefined : { kind: "empty", mode: item.mode },
+              )
+            }
+          />
+        ))}
+        <div aria-hidden className="my-1 border-t border-line" />
         {options.length === 0 ? (
           <PanelHint>没有匹配的选项。</PanelHint>
         ) : (
-          options.map((option) => {
-            const checked = selected.includes(option.value);
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="checkbox"
-                aria-checked={checked}
-                onClick={() => toggle(option.value)}
-                className={cn(
-                  "flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[12.5px] transition-colors",
-                  checked ? "bg-accent-soft text-accent-strong" : "text-ink-soft hover:bg-sunken",
-                )}
-              >
-                <span
-                  className={cn(
-                    "inline-flex size-3.5 shrink-0 items-center justify-center rounded border",
-                    checked ? "border-accent bg-accent text-white" : "border-line",
-                  )}
-                >
-                  {checked && <Check size={10} strokeWidth={3} />}
-                </span>
-                <span className="truncate">{option.label}</span>
-              </button>
-            );
-          })
+          options.map((option) => (
+            <EnumRow
+              key={option.value}
+              label={option.label}
+              checked={selected.includes(option.value)}
+              onClick={() => toggle(option.value)}
+            />
+          ))
         )}
       </div>
-      <PanelHint>可多选，选中多项时取「或」；再点一次取消。</PanelHint>
+      <PanelHint>勾「为空 / 不为空」只按空值筛，不能和选项同时生效。</PanelHint>
     </div>
+  );
+}
+
+function EnumRow({
+  label,
+  checked,
+  onClick,
+}: {
+  label: string;
+  checked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[12.5px] transition-colors",
+        checked ? "bg-accent-soft text-accent-strong" : "text-ink-soft hover:bg-sunken",
+      )}
+    >
+      <span
+        className={cn(
+          "inline-flex size-3.5 shrink-0 items-center justify-center rounded border",
+          checked ? "border-accent bg-accent text-white" : "border-line",
+        )}
+      >
+        {checked && <Check size={10} strokeWidth={3} />}
+      </span>
+      <span className="truncate">{label}</span>
+    </button>
   );
 }
 
@@ -444,23 +509,28 @@ export function ColumnFilterTrigger({
               <span className="text-[10.5px] text-muted">{modeHint}</span>
             </div>
 
-            <div className="mb-2">
-              <OptionButtons
-                ariaLabel={`「${label}」筛选方式`}
-                options={[
-                  { value: "value", label: "按值" },
-                  { value: "blank", label: "为空" },
-                  { value: "filled", label: "不为空" },
-                ]}
-                value={mode}
-                onChange={(next) => {
-                  if (next === "value") onChange(undefined);
-                  else onChange({ kind: "empty", mode: next });
-                }}
-                className="w-full [&>button]:flex-1 [&>button]:justify-center"
-              />
-            </div>
+            {resolved.kind !== "enum" && (
+              <div className="mb-2">
+                <OptionButtons
+                  ariaLabel={`「${label}」筛选方式`}
+                  options={[
+                    { value: "value", label: "按值" },
+                    { value: "blank", label: "为空" },
+                    { value: "filled", label: "不为空" },
+                  ]}
+                  value={mode}
+                  onChange={(next) => {
+                    if (next === "value") onChange(undefined);
+                    else onChange({ kind: "empty", mode: next });
+                  }}
+                  className="w-full [&>button]:flex-1 [&>button]:justify-center"
+                />
+              </div>
+            )}
 
+            {resolved.kind === "enum" && (
+              <EnumBody resolved={resolved} label={label} value={value} onChange={onChange} />
+            )}
             {mode === "value" && resolved.kind === "text" && (
               <TextBody resolved={resolved} label={label} value={value} onChange={onChange} />
             )}
@@ -473,10 +543,9 @@ export function ColumnFilterTrigger({
             {mode === "value" && resolved.kind === "boolean" && (
               <BooleanBody label={label} value={value} onChange={onChange} />
             )}
-            {mode === "value" && resolved.kind === "enum" && (
-              <EnumBody resolved={resolved} label={label} value={value} onChange={onChange} />
+            {mode !== "value" && resolved.kind !== "enum" && (
+              <EmptyBody mode={mode} label={label} />
             )}
-            {mode !== "value" && <EmptyBody mode={mode} label={label} />}
 
             {active && (
               <div className="mt-2 flex justify-end border-t border-line pt-2">

@@ -77,6 +77,20 @@ export function PersonsPage() {
         );
       },
     },
+    {
+      key: "codeTypeId",
+      label: "编码类型",
+      filter: {
+        options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+      },
+      className: "whitespace-nowrap",
+      render: (row) =>
+        row.codeTypeId ? (
+          <span>{codeTypeName.get(row.codeTypeId) ?? shortId(row.codeTypeId)}</span>
+        ) : (
+          <span className="text-muted">无类型</span>
+        ),
+    },
     { key: "mobile", label: "手机", filter: true, className: "whitespace-nowrap" },
     {
       key: "personType",
@@ -98,6 +112,7 @@ export function PersonsPage() {
     },
     {
       key: "tags",
+      filter: true,
       label: "标签",
       render: (row) => {
         const tags = splitTags(row.tags);
@@ -114,10 +129,17 @@ export function PersonsPage() {
         );
       },
     },
-    { key: "email", label: "邮箱", truncate: true, truncateClassName: "max-w-[200px]" },
+    {
+      key: "email",
+      label: "邮箱",
+      filter: true,
+      truncate: true,
+      truncateClassName: "max-w-[200px]",
+    },
     {
       key: "idCard",
       label: "身份证",
+      filter: true,
       className: "whitespace-nowrap",
       render: (row) =>
         row.idCard ? (
@@ -128,7 +150,8 @@ export function PersonsPage() {
           <span className="text-muted">—</span>
         ),
     },
-    { key: "remark", label: "备注", truncate: true },
+    { key: "remark", label: "备注", filter: true, truncate: true },
+    { key: "createMs", label: "创建时间", type: "datetime", filter: true, className: "whitespace-nowrap" },
     { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
@@ -242,15 +265,6 @@ export function PersonsPage() {
       itemLabel={(row) => row.name}
       defaultOrderBy="update_ms:desc"
       searchPlaceholder="搜索姓名 / 编码 / 手机 / 邮箱 / 拼音 / 标签"
-      filters={[
-        {
-          type: "entity",
-          name: "code_type_id",
-          label: "编码类型",
-          options: (codeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
-        },
-        { type: "date-range", name: "create_ms", label: "创建时间", precision: "datetime" },
-      ]}
       createLabel="新建人员"
       emptyDescription="还没有人员档案。先录人员，再在「用户管理」里给他建登录账号。"
       toForm={toForm}

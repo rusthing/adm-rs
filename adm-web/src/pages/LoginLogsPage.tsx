@@ -299,6 +299,9 @@ function LoginFailLogsTable({
     {
       key: "userId",
       label: "关联用户 / 人员",
+      filter: {
+        options: [...userById.values()].map((user) => ({ value: user.id, label: user.name })),
+      },
       sortable: false,
       render: (row) => {
         const user = userById.get(row.userId ?? "");
@@ -328,6 +331,7 @@ function LoginFailLogsTable({
     {
       key: "failDetail",
       label: "详情",
+      filter: true,
       sortable: false,
       truncate: true,
       render: (row) => row.failDetail || "--",
@@ -424,6 +428,7 @@ export function LoginLogsPage() {
     {
       key: "userId",
       label: "用户",
+      filter: { options: (directory?.users ?? []).map((user) => ({ value: user.id, label: user.name })) },
       className: "whitespace-nowrap",
       render: (row) => {
         const user = userById.get(row.userId ?? "");
@@ -456,6 +461,7 @@ export function LoginLogsPage() {
     {
       key: "deviceId",
       label: "客户端 / 设备",
+      filter: { exact: true, placeholder: "设备标识" },
       sortable: false,
       className: "whitespace-nowrap",
       render: (row) => (
@@ -469,7 +475,15 @@ export function LoginLogsPage() {
     },
     { key: "duration", label: "会话时长", sortable: false, className: "whitespace-nowrap", render: duration },
     { key: "logoutMs", label: "登出时间", type: "datetime", filter: true },
-    { key: "logoutReason", label: "结束原因", sortable: false, render: logoutReason },
+    {
+      key: "logoutReason",
+      label: "结束原因",
+      filter: {
+        options: Object.entries(LOGOUT_REASON_LABELS).map(([value, label]) => ({ value, label })),
+      },
+      sortable: false,
+      render: logoutReason,
+    },
     { key: "id", label: "日志编号", type: "id", filter: true },
   ];
 

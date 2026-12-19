@@ -99,7 +99,7 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
         );
       },
     },
-    { key: "remark", label: "备注", truncate: true },
+    { key: "remark", label: "备注", filter: true, truncate: true },
     { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 

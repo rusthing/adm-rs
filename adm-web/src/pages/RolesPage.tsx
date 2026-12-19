@@ -644,12 +644,16 @@ export function RolesPage() {
     {
       key: "groupId",
       label: "角色分组",
+      filter: {
+        options: (allGroupsQuery.data ?? []).map((group) => ({ value: group.id, label: group.name })),
+      },
       className: "whitespace-nowrap",
       render: (row) => groupName.get(row.groupId) ?? shortId(row.groupId),
     },
     {
       key: "remark",
       label: "备注",
+      filter: true,
       truncate: true,
       truncateClassName: "max-w-[320px] max-[1400px]:max-w-[180px]",
     },
