@@ -256,6 +256,27 @@
           "reason": "registry 使用 lazy(() => import(...)) 表达式，adm 原脚本只接受裸标识符；保留宽松的顶层键解析和默认 app=dtw，manifest 输出仍为 16 项",
           "review": "dtw registry 改为与 adm 相同的裸组件标识符、或母版脚本支持任意组件表达式后取消覆盖"
         }
+      ],
+      "dropFiles": [
+        "src/components/crud/CrudPage.tsx",
+        "src/components/crud/cells.tsx",
+        "src/components/crud/cells.test.ts",
+        "src/components/crud/column-sort.ts",
+        "src/components/crud/column-sort.test.ts",
+        "src/components/crud/fields.ts",
+        "src/components/crud/fields.test.ts",
+        "src/components/crud/filters.ts",
+        "src/components/crud/filters.test.ts",
+        "src/components/crud/scope.ts",
+        "src/components/crud/scope.test.ts",
+        "src/components/crud/scope-panel.tsx",
+        "src/components/crud/sort.ts",
+        "src/components/crud/sort.test.ts",
+        "src/components/crud/table-prefs.ts",
+        "src/components/crud/table-prefs.test.ts",
+        "src/components/crud/table-tools.tsx",
+        "src/components/crud/tree-utils.ts",
+        "src/components/crud/tree-utils.test.ts"
       ]
     },
     "syn": {"root": "syn/syn-web", "profile": "full", "scope": "syn-federated", "remote": "syn-web", "expose": "./syn-app", "port": 5182},
