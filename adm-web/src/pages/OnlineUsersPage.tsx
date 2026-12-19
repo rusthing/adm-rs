@@ -720,8 +720,8 @@ export function OnlineUsersPage() {
               </option>
             ))}
           </Select>
-          <span className="ml-auto text-[11.5px] text-muted tabular-nums">
-            {query.isFetching ? "刷新中…" : `共 ${total} 条`}
+          <span className="ml-auto text-[11.5px] text-muted">
+            {query.isFetching ? "刷新中…" : ""}
           </span>
         </header>
 
@@ -801,31 +801,32 @@ export function OnlineUsersPage() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right">
                         {canEditLimit && row.userId && (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            icon={<Settings2 size={12} />}
+                          <button
+                            type="button"
+                            aria-label={`设置「${row.userName ?? row.loginIp}」的会话上限`}
+                            title="设置会话上限"
                             onClick={(event) => {
                               event.stopPropagation();
                               setLimitUser(row);
                             }}
+                            className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
                           >
-                            上限
-                          </Button>
+                            <Settings2 size={14} />
+                          </button>
                         )}
                         {canKick && (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            className="text-danger hover:bg-danger/10"
-                            icon={<LogOut size={12} />}
+                          <button
+                            type="button"
+                            aria-label={`强制「${row.userName ?? row.loginIp}」下线`}
+                            title="强制下线"
                             onClick={(event) => {
                               event.stopPropagation();
                               void kick(row);
                             }}
+                            className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
                           >
-                            下线
-                          </Button>
+                            <LogOut size={14} />
+                          </button>
                         )}
                       </td>
                     </tr>

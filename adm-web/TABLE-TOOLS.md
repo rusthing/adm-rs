@@ -79,3 +79,25 @@
 - `date`：`type="date"`，开始取当天 00:00:00.000，结束取当天 23:59:59.999。
 - `datetime`：`type="datetime-local"`，开始取所选时刻；结束未选秒时补到该分钟末（`:59.999`），选了秒则补到该秒末。两端仍按 `bt` / `ge` / `le` 下发毫秒值。
 - 参数名带 `_ms` 的列一律用 `datetime`；用 `date` 会把「查 10:30 之后」放大成整天，日志类查询尤其明显。
+
+## 7. 列表交互统一规范（八条）
+
+这八条是母版与所有接入 `frontend-kit` 的前端共同遵守的硬约定；`kit:check` 管的是文件一致性，行为一致性靠本节对照验收。
+
+| # | 规则 | 母版实现 | 下游怎么落 |
+|---|------|----------|-----------|
+| 1 | 及时查询，不放「查询」按钮 | 关键字输入停顿 350ms 自动提交，回车立即提交；选择类条件改了就查 | CrudPage 内建；dtw/smw 各自 `SearchInput live` / `useLiveQuery` |
+| 2 | 重置只留图标 + hint，紧跟条件之后 | `ResetFiltersButton`（回转箭头 14px、28×28、`title` + `aria-label`「重置关键字与筛选条件」），无可重置条件时不渲染 | 一律用 `ResetFiltersButton`，不要写「重置」文字按钮 |
+| 3 | 布尔条件用下拉 | `def.type === "boolean"` 渲染 `<Select>`（全部 / 是 / 否） | 页面自建筛选同样用 Select，不用勾选框或双态按钮 |
+| 4 | 总数只在列表左下角 | 分页区左侧「共 N 条」；树形表无分页时用 footer 兜底 | 工具条右上角、卡片标题、面板描述里的「共 N 条」一律删除；专做统计的看板/选择器不算 |
+| 5 | 操作列的编辑 / 删除只留图标 + hint | `<button>` + SquarePen / Trash2，`title` 写「编辑「张三」」这种带对象的短句 | 图标用同族线性图标，hint 必须带对象名，别只写「编辑」 |
+| 6 | 「更多」用点点点 | `row-actions-menu.tsx`：`MoreHorizontal` 15px，`aria-label="更多操作"` | 不写「更多」文字，也不用竖三点 |
+| 7 | 「更多」菜单项用图标 + 文字 | 菜单项 `icon?: ComponentType`，渲染 14px 图标 + 文案 | 页面传 `icon`，不要只给文字 |
+| 8 | 展开 / 收起只留图标 + hint | `TreeExpandControls`：全部展开 / 全部收起两个图标，`title` 说明作用范围 | 树表复用该组件，不写「全部展开」文字 |
+
+补充约定：
+
+- 总数与分页永远待在列表底部左侧；分页控件在右侧，中间留白。smw（antd）用 `.smw-pagination-bar { justify-content: flex-start }` 与 `.ant-table-pagination` 覆盖统一到左侧。
+- 筛选行不放「刷新」：刷新统一由表格工具条（`TableTools` / `SmwTableTools` / dtw `TableToolGroup`）提供，同一行不重复摆语义相近的按钮。
+- 规范里说的「图标」指已被用户认熟的惯用图标，不自造：重置 `RotateCcw`、编辑 `SquarePen`/`Pencil`、删除 `Trash2`、更多 `MoreHorizontal`、刷新 `RefreshCw`/`ReloadOutlined`、展开 `ChevronDown`、收起 `ChevronUp`。
+- hint 同时写 `title` 与 `aria-label`，键盘与读屏用户拿到的信息与鼠标悬停一致。
