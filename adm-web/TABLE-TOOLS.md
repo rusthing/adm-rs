@@ -132,3 +132,67 @@
 - 筛选行不放「刷新」：刷新统一由表格工具条（`TableTools` / `SmwTableTools` / dtw `TableToolGroup`）提供，同一行不重复摆语义相近的按钮。
 - 规范里说的「图标」指已被用户认熟的惯用图标，不自造：重置 `RotateCcw`、编辑 `SquarePen`/`Pencil`、删除 `Trash2`、更多 `MoreHorizontal`、刷新 `RefreshCw`/`ReloadOutlined`、展开 `ChevronDown`、收起 `ChevronUp`。
 - hint 同时写 `title` 与 `aria-label`，键盘与读屏用户拿到的信息与鼠标悬停一致。
+
+## 8. 列筛选（表头漏斗）
+
+筛选行解决「这个列表长期要按什么查」；列筛选解决「这一屏我需要临时按某列缩小范围」。
+两者落到同一套参数，不新增接口：列表本来就请求 `{prefix}/search/page`，后端按 Bean Searcher 规则解析 `字段-op` / `字段-N`，解析不出数据库列的字段静默忽略。
+
+### 8.1 页面怎么开
+
+列上声明 `filter` 即可，筛选行不用动：
+
+```tsx
+// 按列类型推断：文本→包含、数值/时间→范围、布尔/枚举→等值
+{ key: "name", label: "名称", filter: true },
+
+// 枚举列给静态选项（状态、类型这类固定枚举）
+{ key: "status", label: "状态", filter: { options: [{ value: "1", label: "启用" }] } },
+
+// 动态选项：应用、角色这类从接口拉
+{ key: "appId", label: "所属应用", filter: { loadOptions: loadApps } },
+
+// 字段名与 key 对不上时覆盖（与排序共用 sortKey 的推断规则）
+{ key: "updateMs", label: "更新时间", type: "datetime", sortKey: "update_ms", filter: true },
+```
+
+不声明就没有漏斗，页面零改动即保持现状。计算列（`urns`、`permCount`、`duration`）不是数据库列，后端会静默忽略，**不要声明**。
+
+### 8.2 运算符与控件（按列类型推断）
+
+| 列 type | 控件 | 参数 |
+|---|---|---|
+| text / code | 输入框 | `字段-op=ct&字段-ic=true&字段-0=值`；`filter: { exact: true }` 改为等值 `字段=值` |
+| id | 输入框 | 等值 `字段=值`（ID 用包含会大面积误命中） |
+| number | 起止两个数字框 | 两端 `bt`，单端 `ge` / `le`；非数字整列跳过 |
+| datetime | 时间范围（统一组件，选到分） | `bt` / `ge` / `le`，毫秒下发，结束补到该分钟末 |
+| date | 时间范围（选到天） | 同上，结束含当天 23:59:59.999 |
+| boolean | 全部 / 是 / 否 | `字段=true` / `字段=false` |
+| 声明了 options / loadOptions | 下拉 | 等值 |
+
+`datetime` 精度只给日期（缺时间）时整列不发参数：`rangeValueToMs` 会拒绝没有时间部分的输入，避免把「查 10:30 之后」放大成整天。
+
+### 8.3 交互与边界
+
+- **入口**：表头右侧漏斗（12px），与排序箭头、列宽手柄同一行；常显低对比，有值时强调色 + 小圆点。表头右侧预留图标宽度，标题先截断、排序箭头再让位，漏斗本身不缩。
+- **面板**：Portal、宽 272、`z-58`（在固定表头之上、Modal 之下）；Esc / 面板外 / 页面滚动都会收起并还焦点；文本与数字停顿 350ms 自动生效，其余控件改完即生效，不放「确定」。
+- **一列一个条件**，清除即「不限」；多列同时生效按 AND 合并。
+- **进 queryKey**：改完自动重查并回第一页；「重置」与筛选行一起清掉。
+- **条件标签**：筛选行里列出激活的列筛选（如 `名称包含「abc」`），点掉即清除。列被列设置隐藏后表头入口消失，但标签还在，不会出现「有筛选却找不到在哪」。
+- **必须计入 `hasActiveFilters`**：它同时控制重置按钮、树表自动展开和手动拖拽排序的开关。列筛选漏算时，用户筛出几行后拖拽，提交的是局部顺序，会把服务端全量顺序覆盖掉。
+- **同一字段不要两处声明**：`filters` 与列筛选同名时参数会互相覆盖（合并顺序：筛选行 → 列筛选 → 分组栏，后者优先）。分工上「长期业务条件放筛选行、临时收窄用列筛选」。
+- **空值不落参数**：空白字符串、两端皆空的区间都会从状态里删除，不产生 `字段-0=` 这类空条件。
+
+### 8.4 代码位置
+
+| 文件 | 职责 |
+|------|------|
+| `src/components/crud/column-filter.ts` | 类型、按列类型推断、参数拼装、激活判定、条件标签文案（纯函数） |
+| `src/components/crud/column-filter.test.ts` | 上述纯函数的单测 |
+| `src/components/crud/column-filter-panel.tsx` | 表头漏斗与面板（文本 / 数字 / 时间 / 布尔 / 枚举） |
+| `src/components/crud/CrudPage.tsx` | 状态、表头入口、query 合并、重置与条件标签 |
+
+### 8.5 下游怎么落
+
+随 `frontend-kit` 同步：`column-filter.ts`、`column-filter.test.ts`、`column-filter-panel.tsx` 加入受管清单，`kit sync` 后 CrudPage 自动带上。dtw / smw / uiam 不在这份清单里，按 8.2 的参数口径自行在表头挂钩，语义必须一致（尤其 `ct` 的 `ic`、时间范围的毫秒边界）。
+

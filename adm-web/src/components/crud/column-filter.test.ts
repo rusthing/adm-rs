@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  activeColumnFilters,
+  buildColumnFilterParams,
+  describeColumnFilter,
+  hasActiveColumnFilters,
+  isColumnFilterActive,
+  resolveColumnFilter,
+} from "./column-filter";
+import type { ColumnFilterableColumn } from "./column-filter";
+
+const start = new Date(2026, 10, 1, 0, 0, 0, 0).getTime();
+const end = new Date(2026, 10, 2, 23, 59, 59, 999).getTime();
+
+const columns: ColumnFilterableColumn[] = [
+  { key: "name", label: "名称", filter: true },
+  { key: "orderNum", label: "排序", type: "number", filter: true },
+  { key: "createdMs", label: "创建时间", type: "datetime", filter: true },
+  { key: "enabled", label: "启用", type: "boolean", filter: true },
+  { key: "status", label: "状态", filter: { options: [{ value: "1", label: "启用" }] } },
+  { key: "remark", label: "备注" },
+];
+
+describe("resolveColumnFilter", () => {
+  it("未声明 filter 的列没有漏斗", () => {
+    expect(resolveColumnFilter({ key: "remark" })).toBeNull();
+  });
+
+  it("文本列默认包含 + 忽略大小写，字段名走 snake_case", () => {
+    expect(resolveColumnFilter({ key: "userName", filter: true })).toMatchObject({
+      kind: "text",
+      field: "user_name",
+      ignoreCase: true,
+      exact: false,
+    });
+  });
+
+  it("id 列默认等值；sortKey 覆盖字段名", () => {
+    expect(resolveColumnFilter({ key: "id", type: "id", filter: true })).toMatchObject({
+      kind: "text",
+      exact: true,
+    });
+    expect(resolveColumnFilter({ key: "updateMs", sortKey: "gmt_modified", filter: true })).toMatchObject({
+      field: "gmt_modified",
+    });
+  });
+
+  it("数值、时间、布尔按列类型推断，时间列缺省按天", () => {
+    expect(resolveColumnFilter({ key: "orderNum", type: "number", filter: true })?.kind).toBe("number");
+    expect(resolveColumnFilter({ key: "createdMs", type: "datetime", filter: true })).toMatchObject({
+      kind: "date",
+      precision: "datetime",
+    });
+    expect(resolveColumnFilter({ key: "birthday", type: "date", filter: true })?.precision).toBe("date");
+    expect(resolveColumnFilter({ key: "enabled", type: "boolean", filter: true })?.kind).toBe("boolean");
+  });
+
+  it("给了静态选项即按枚举处理，优先于列类型", () => {
+    const resolved = resolveColumnFilter({
+      key: "status",
+      type: "number",
+      filter: { options: [{ value: "1", label: "启用" }] },
+    });
+    expect(resolved?.kind).toBe("enum");
+    expect(resolved?.options).toHaveLength(1);
+  });
+});
+
+describe("buildColumnFilterParams", () => {
+  it("文本列发 ct + ic + 值", () => {
+    expect(buildColumnFilterParams(columns, { name: "abc" })).toEqual({
+      "name-op": "ct",
+      "name-ic": "true",
+      "name-0": "abc",
+    });
+  });
+
+  it("exact 文本列直接等值，不带运算符", () => {
+    expect(
+      buildColumnFilterParams([{ key: "code", type: "id", filter: true }], { code: "42" }),
+    ).toEqual({ code: "42" });
+  });
+
+  it("数值列两端按 bt，单端降级为 ge / le", () => {
+    expect(buildColumnFilterParams(columns, { orderNum: { start: "1", end: "10" } })).toEqual({
+      "order_num-op": "bt",
+      "order_num-0": 1,
+      "order_num-1": 10,
+    });
+    expect(buildColumnFilterParams(columns, { orderNum: { start: "1" } })).toEqual({
+      "order_num-op": "ge",
+      "order_num-0": 1,
+    });
+    expect(buildColumnFilterParams(columns, { orderNum: { end: "10" } })).toEqual({
+      "order_num-op": "le",
+      "order_num-0": 10,
+    });
+  });
+
+  it("数值列写了非数字时整列跳过，不发必然失败的查询", () => {
+    expect(buildColumnFilterParams(columns, { orderNum: { start: "abc" } })).toEqual({});
+  });
+
+  it("时间列按毫秒下发：datetime 精度结束补到该分钟末，date 精度结束包含当天", () => {
+    expect(
+      buildColumnFilterParams(columns, {
+        createdMs: { start: "2026-11-01T00:00", end: "2026-11-02T00:00" },
+      }),
+    ).toEqual({
+      "created_ms-op": "bt",
+      "created_ms-0": new Date(2026, 10, 1, 0, 0).getTime(),
+      "created_ms-1": new Date(2026, 10, 2, 0, 0).getTime() + 59_999,
+    });
+    expect(
+      buildColumnFilterParams([{ key: "birthday", type: "date", filter: true }], {
+        birthday: { start: "2026-11-01", end: "2026-11-02" },
+      }),
+    ).toEqual({
+      "birthday-op": "bt",
+      "birthday-0": start,
+      "birthday-1": end,
+    });
+  });
+
+  it("datetime 精度只给日期（缺时间）时整列跳过，不发口径错误的查询", () => {
+    expect(buildColumnFilterParams(columns, { createdMs: { start: "2026-11-01" } })).toEqual({});
+  });
+
+  it("布尔与枚举列等值", () => {
+    expect(buildColumnFilterParams(columns, { enabled: "false", status: "1" })).toEqual({
+      enabled: "false",
+      status: "1",
+    });
+  });
+
+  it("空值不下发", () => {
+    expect(buildColumnFilterParams(columns, { name: "", orderNum: { start: "", end: "" } })).toEqual({});
+    expect(buildColumnFilterParams(columns, {})).toEqual({});
+  });
+
+  it("未声明 filter 的列即使有残留状态也不下发", () => {
+    expect(buildColumnFilterParams(columns, { remark: "x" })).toEqual({});
+  });
+});
+
+describe("激活判定与文案", () => {
+  it("空白与两端皆空的区间不算激活", () => {
+    expect(isColumnFilterActive(undefined)).toBe(false);
+    expect(isColumnFilterActive("  ")).toBe(false);
+    expect(isColumnFilterActive({ start: "", end: "" })).toBe(false);
+    expect(isColumnFilterActive({ start: "2026-11-01" })).toBe(true);
+  });
+
+  it("hasActiveColumnFilters 只看已声明筛选项的列", () => {
+    expect(hasActiveColumnFilters(columns, { remark: "x" })).toBe(false);
+    expect(hasActiveColumnFilters(columns, { name: "x" })).toBe(true);
+  });
+
+  it("条件标签带列名，便于在筛选行上辨认", () => {
+    expect(describeColumnFilter(columns[0], "abc")).toBe("包含「abc」");
+    expect(describeColumnFilter(columns[3], "true")).toBe("等于「是」");
+    expect(
+      activeColumnFilters(columns, {
+        name: "abc",
+        createdMs: { start: "2026-11-01T00:00", end: "2026-11-02T00:00" },
+      }),
+    ).toEqual([
+      { key: "name", label: "名称包含「abc」" },
+      { key: "createdMs", label: "创建时间 2026-11-01 00:00 ~ 2026-11-02 00:00" },
+    ]);
+  });
+});
