@@ -22,15 +22,17 @@ const SEQ_WIDTH = 56;
 const SELECT_WIDTH = 44;
 const EXPAND_WIDTH = 34;
 const ROW_DRAG_WIDTH = 44;
-const MIN_WIDTH = 72;
-const MAX_WIDTH = 720;
+export const MIN_WIDTH = 72;
+export const MAX_WIDTH = 720;
 
-type Density = "small" | "middle" | "default";
+export type Density = "small" | "middle" | "default";
 /** 列偏好：隐藏列、列宽、密度三件套，本地与服务端两种存法共用一份结构。 */
 export interface SpecPrefs {
   hidden?: string[];
   widths?: Record<string, number>;
   density?: Density;
+  /** 业务列展示顺序（列 key）；未出现的列按声明顺序排在后面。 */
+  order?: string[];
 }
 export type SpecSort = { field: string; dir: "asc" | "desc" };
 export type SpecTool = "refresh" | "columns" | "density" | "fullscreen";
@@ -193,10 +195,12 @@ export function SpecTable<T extends object>({
   const [columnMenu, setColumnMenu] = useState(false);
   const [localWidths, setLocalWidths] = useState<Record<string, number>>(() => readJson(`${pageKey}.table.widths`, {}));
   const [localHidden, setLocalHidden] = useState<string[]>(() => readJson(`${pageKey}.table.hidden`, []));
+  const [localOrder, setLocalOrder] = useState<string[]>(() => readJson(`${pageKey}.table.order`, []));
   const rowDragWidth = ROW_DRAG_WIDTH;
   const density = prefs?.density ?? localDensity;
   const widths = prefs?.widths ?? localWidths;
   const hidden = prefs?.hidden ?? localHidden;
+  const order = prefs?.order ?? localOrder;
   /** 偏好写入：受控时交给外部持久化，本地模式直接落 localStorage。 */
   const applyWidths = (updater: (prev: Record<string, number>) => Record<string, number>) => {
     const next = updater(widths);
@@ -208,6 +212,11 @@ export function SpecTable<T extends object>({
     if (prefs) { onPrefsChange?.({ ...prefs, hidden: next }); return; }
     setLocalHidden(next);
     writeJson(`${pageKey}.table.hidden`, next);
+  };
+  const applyOrder = (next: string[]) => {
+    if (prefs) { onPrefsChange?.({ ...prefs, order: next }); return; }
+    setLocalOrder(next);
+    writeJson(`${pageKey}.table.order`, next);
   };
   const applyDensity = (next: Density) => {
     if (prefs) { onPrefsChange?.({ ...prefs, density: next }); return; }
@@ -293,7 +302,14 @@ export function SpecTable<T extends object>({
     return { column, key, sortField, width, index };
   }), [columns, widths, sortFields, sortable, actionKey, actionFit]);
 
-  const visible = allColumns.filter(({ key }) => !hidden.includes(key));
+  /** 按用户保存的顺序排；没排过的列保持声明顺序追加在后，页面增删列不会打乱已有列。 */
+  const ranked = <V extends { key: string }>(list: V[]): V[] => {
+    if (order.length === 0) return list;
+    const rank = new Map(order.map((key, index) => [key, index]));
+    return [...list].sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
+  };
+  // 结构列（开关列、操作列）始终显示，不参与隐藏。
+  const visible = ranked(allColumns.filter(({ key, column }) => column.hideable === false || !hidden.includes(key)));
 
   // 当前排序的列名，工具条下方用它显示一枚可清除的排序条件
   const sortTitle = useMemo(() => {
@@ -452,14 +468,51 @@ export function SpecTable<T extends object>({
                   tabIndex={-1}
                   className="absolute right-0 top-8 z-30 max-h-80 w-52 overflow-auto rounded-lg border border-line bg-surface p-2 shadow-float outline-none"
                 >
-                  {allColumns.map(({ key, column }) => (
-                    <label key={key} className="flex items-center gap-2 rounded px-2 py-1.5 text-[12px] text-ink-soft hover:bg-sunken">
-                      <input type="checkbox" checked={!hidden.includes(key)} onChange={() => {
-                        applyHidden(hidden.includes(key) ? hidden.filter((item) => item !== key) : [...hidden, key]);
-                      }} />
-                      <span className="truncate">{typeof column.title === "string" ? column.title : key}</span>
-                    </label>
-                  ))}
+                  {(() => {
+                    // 上下移按「全部列 key 顺序」换位：隐藏列也参与，避免恢复显示后跳到末尾。
+                    const keys = ranked(allColumns).map((item) => item.key);
+                    const move = (index: number, delta: number) => {
+                      const to = index + delta;
+                      if (to < 0 || to >= keys.length) return;
+                      const next = [...keys];
+                      const [moved] = next.splice(index, 1);
+                      next.splice(to, 0, moved);
+                      applyOrder(next);
+                    };
+                    return ranked(allColumns).map(({ key, column }, index) => {
+                      const locked = column.hideable === false;
+                      return (
+                        <div key={key} className="flex items-center gap-1 rounded px-1 py-1 text-[12px] text-ink-soft hover:bg-sunken">
+                          <label className="flex min-w-0 flex-1 items-center gap-2 px-1">
+                            <input
+                              type="checkbox"
+                              checked={locked || !hidden.includes(key)}
+                              disabled={locked}
+                              title={locked ? "结构列始终显示" : undefined}
+                              onChange={() => {
+                                applyHidden(hidden.includes(key) ? hidden.filter((item) => item !== key) : [...hidden, key]);
+                              }}
+                            />
+                            <span className="truncate">{typeof column.title === "string" ? column.title : key}</span>
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={`上移「${typeof column.title === "string" ? column.title : key}」`}
+                            disabled={index === 0}
+                            onClick={() => move(index, -1)}
+                            className="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                          >↑</button>
+                          <button
+                            type="button"
+                            aria-label={`下移「${typeof column.title === "string" ? column.title : key}」`}
+                            disabled={index === keys.length - 1}
+                            onClick={() => move(index, 1)}
+                            className="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                          >↓</button>
+                        </div>
+                      );
+                    });
+                  })()}
                   <button
                     type="button"
                     className="mt-1 flex w-full items-center justify-center gap-1 rounded border border-line px-2 py-1 text-[11.5px] text-muted transition-colors hover:border-accent hover:text-accent-strong"
@@ -467,6 +520,7 @@ export function SpecTable<T extends object>({
                       if (onResetPrefs) { onResetPrefs(); return; }
                       applyHidden([]);
                       applyWidths(() => ({}));
+                      applyOrder([]);
                     }}
                   >恢复默认列</button>
                   {onSavePrefs && (

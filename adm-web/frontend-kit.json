@@ -51,7 +51,7 @@
     "src/components/crud/sort.test.ts",
     "src/components/crud/table-prefs.ts",
     "src/components/crud/table-prefs.test.ts",
-    "src/components/crud/table-tools.tsx",
+    "src/components/crud/table-states.test.ts",
     "src/components/crud/tree-utils.ts",
     "src/components/crud/tree-utils.test.ts",
     "src/components/layout/CommandPalette.tsx",
@@ -281,6 +281,7 @@
       ],
       "dropFiles": [
         "src/components/crud/CrudPage.tsx",
+        "src/components/crud/table-states.test.ts",
         "src/components/crud/cells.tsx",
         "src/components/crud/cells.test.ts",
         "src/components/crud/fields.ts",
@@ -292,7 +293,6 @@
         "src/components/crud/sort.test.ts",
         "src/components/crud/table-prefs.ts",
         "src/components/crud/table-prefs.test.ts",
-        "src/components/crud/table-tools.tsx",
         "src/components/crud/tree-utils.ts",
         "src/components/crud/tree-utils.test.ts"
       ]
