@@ -224,7 +224,19 @@
 
 ### 8.5 下游怎么落
 
-随 `frontend-kit` 同步：`column-filter.ts`、`column-filter.test.ts`、`column-filter-panel.tsx` 加入受管清单，`kit sync` 后 CrudPage 自动带上。dtw / smw / uiam 不在这份清单里，按 8.2 的参数口径自行在表头挂钩，语义必须一致（尤其 `ct` 的 `ic`、时间范围的毫秒边界、整数枚举的空值口径）。
+两条路，语义必须一致（尤其 `ct` 的 `ic`、时间范围的毫秒边界、整数枚举的空值口径）。
+
+**一、用 CrudPage 的前端**：随 `frontend-kit` 同步 `column-filter.ts`、`column-filter.test.ts`、`column-filter-panel.tsx`，`kit sync` 后 CrudPage 自动带上，页面只写 `filter: true`。
+
+**二、保留自有表格的前端（alarm 已落地，可照抄）**：不必迁到 CrudPage，在自己的表格组件上挂同一套逻辑：
+
+- `SpecTable` 增 `filter?: boolean | SpecColumnFilter` 列声明、`columnFilters` + `onColumnFiltersChange` 两个受控属性；传了回调才出漏斗（不传则完全无变化）。
+- 取值与参数拼装直接复用 `crud/column-filter.ts`：`specFilterableColumns(columns, sortFields)` 把列映射成 `ColumnFilterableColumn`（后端字段名按 `sortFields[dataIndex]` → snake_case），`specColumnFilterParams(columns, values)` 出 `字段-op` / `字段-0…`。
+- 表头漏斗必须自己吃掉点击：表头本身绑了三态排序，漏斗按钮包一层 `onClick` 的 `stopPropagation`。
+- 开关列（启用 / 持久化 / 锁定这类）也要能筛，声明 `filter: { type: 'boolean' }`——它们不会是文本列。
+- 页面在 `search/page` 里展开 `...specColumnFilterParams(columns, colFilters)`，并把 `colFilters` 作为「工具条筛选」之外的一层一起传给 `page.search`；工具条上与列重复的控件同步撤掉。
+
+**三、本地列表（不走 `search/page`）**：如 alarm 的事件分类树、全局选项表，数据在前端整表加载，列筛选得在前端过滤，不套这套参数口径。
 
 ### 8.6 adm 母版已开的列（照此铺开）
 
@@ -259,3 +271,18 @@
 - **页面上不存在的列**：以前为了补这个缺口，人员档案的「编码类型」「创建时间」留在筛选行；现在两列已补进表，筛选行整体撤掉，条件回到表头。
 
 筛选行现在只留「跨列关键字」：一个输入框同时搜多个字段（如「搜索类型名 / 编码 / 备注」），这是列筛选取代不了的。
+
+### 8.7 自有表格的已开列（照此铺开）
+
+| 页面 | 已开列 |
+|---|---|
+| 报警中心 · 事件日志 | 标题、业务编号、报警编号、标签 |
+| 报警中心 · 发送记录 | 报警编号、类型、状态、队列、业务时间、重试次数、详情 |
+| 报警中心 · 报警列表 | 报警、末次通知 |
+| 报警中心 · 报警策略 | 启用、更新时间 |
+| 报警中心 · 事件级别 | 分级体系：名称、编码、备注；事件级别：名称、值、备注、更新时间 |
+| 报警中心 · 消息队列 | 名称、编码、备注、更新时间、持久化 |
+| 报警中心 · 事件来源 | 名称、编码、备注、更新时间 |
+| 报警中心 · 报警效果 | 名称、编码、备注、更新时间、启用 |
+
+带来源 / 子树作用域的条件（来源 tab、事件编码、事件分类子树、分级体系树、默认时间窗）仍留在工具条：列筛选表达不了「选中节点 + 全部子分类」，也不该表达。
