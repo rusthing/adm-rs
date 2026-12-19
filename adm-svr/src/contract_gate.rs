@@ -18,6 +18,7 @@
 //! 的空转。放在 `src/` 下的 `#[cfg(test)] mod`，随 lib 单元测试一起编译，切片完整。
 
 use crate::SERVICE;
+use robotech::web::OpenApiUiMode;
 
 /// 声明文件：`<repo>/data/route.jsonl`
 fn declared() -> String {
@@ -25,9 +26,50 @@ fn declared() -> String {
     std::fs::read_to_string(path).unwrap_or_else(|error| panic!("读取 {path}：{error}"))
 }
 
+/// 本仓配置里声明的文档视图模式：`web.openapi-ui`
+///
+/// 不硬编码成 `Authn`：模式一变，声明文件就该跟着变，漏改要在这里失败而不是上线 401。
+/// 只认 toml 原文，不加载完整配置——配置会被环境变量与 Consul 覆盖，那是运行期的事，
+/// 门禁要守的是「仓里的配置与仓里的声明一致」。
+fn openapi_ui_mode() -> OpenApiUiMode {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/adm-svr.toml");
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("读取 {path}：{error}"));
+    let value = text
+        .lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix("openapi-ui"))
+        .and_then(|rest| rest.split_once('='))
+        .map(|(_, value)| value.trim().trim_matches('"').to_string())
+        .unwrap_or_else(|| "local".to_string());
+    match value.as_str() {
+        "off" => OpenApiUiMode::Off,
+        "authn" => OpenApiUiMode::Authn,
+        "local" => OpenApiUiMode::Local,
+        other => panic!("adm-svr.toml 的 openapi-ui 取值不认识：{other}"),
+    }
+}
+
 #[test]
 fn 路由声明与代码注册双向相等() {
+    // 框架在启动时按同一份配置声明 Swagger UI 的路由事实，门禁这里补一次，保证
+    // 「测试看到的路由表 = 启动后的路由表」。
+    robotech::web::declare_swagger_routes(SERVICE, openapi_ui_mode());
     robotech::web::assert_route_declarations(SERVICE, &declared());
+}
+
+/// 文档视图模式必须与声明文件自洽：`authn` 就要两条，其余模式一条都不能有。
+#[test]
+fn 文档视图模式与声明文件一致() {
+    let mode = openapi_ui_mode();
+    let count = declared()
+        .lines()
+        .filter(|line| line.contains("/swagger-ui"))
+        .count();
+    let expected = if mode == OpenApiUiMode::Authn { 2 } else { 0 };
+    assert_eq!(
+        count, expected,
+        "openapi-ui={mode:?}，data/route.jsonl 里 swagger-ui 声明应有 {expected} 条，实际 {count} 条"
+    );
 }
 
 /// 覆盖率的现场依据（`--nocapture` 时可见）：契约文档能出多少强类型操作。

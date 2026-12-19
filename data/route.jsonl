@@ -716,3 +716,5 @@
 {"m":"PUT","p":"/adm/app/{id}/access/shared-v2","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}","a":"authn"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}/credential","a":"authn"}
+{"m":"GET","p":"/adm/swagger-ui","a":"authn"}
+{"m":"GET","p":"/adm/swagger-ui/{*rest}","a":"authn"}
