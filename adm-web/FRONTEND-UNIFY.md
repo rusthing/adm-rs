@@ -1,0 +1,101 @@
+# 前端统一现状与收敛路线（2026-12-19）
+
+> 范围：`rusthing` 下 12 个前端（adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh / dtw / smw），外加不在 kit 内的 uiam。
+> 判断标准只有一条：**同一个能力，全站只有一份实现**。同一件事有两份以上实现，就算未统一。
+
+## 1. 为什么 dtw-web、smw-web 没被统一
+
+不是漏做，是 `frontend-kit.json` 里它们本来就是另一个档位。
+
+| 端 | profile | localOverrides | dropFiles | 含义 |
+|---|---|---|---|---|
+| adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong | full（默认） | 0 | 0 | 全量同步母版 UI |
+| ieh | full | 2（`layout/nav.ts`、`nav.test.ts`） | 0 | 只剩导航图标差异 |
+| **dtw** | full | **20** | **19** | 文件同步，但外壳/认证/HTTP/基础件/品牌全被本端覆盖，且整包丢弃 crud 骨架 |
+| **smw** | **contracts** | 0 | 0 | 只同步契约（接口类型、HTTP 契约、依赖检查），UI 层自建 |
+
+### 1.1 dtw：被 20 处覆盖 + 19 个丢弃挂住
+
+覆盖清单（每条都有 reason/review 记录）：`auth/AuthContext.tsx`、`components/layout/{AppShell,nav,nav.test,use-shell-apps,CommandPalette}.tsx`、`components/ui/{OptionButtons,audit-password,overlay,primitives}.tsx`、`lib/{adm-api,auth-core,auth-storage,http,shell,utils}.ts`、`login/brands.tsx`、`pages/{ProfilePage,NotFoundPage}.tsx`、`scripts/export-page-components.mjs`。
+
+丢弃清单：`src/components/crud/` 整包 19 个文件（CrudPage、cells、fields、filters、scope、sort、table-prefs、table-tools、tree-utils 及其测试）。
+
+后果：dtw 的列表用的是自己 `ui/primitives.tsx` 里的 `Table` / `SortTh` / `TableWrap` / `TableToolGroup`，**手写 `<thead>`、`<tbody>`，粘性列偏移靠 `stickyLeftOffset` / `stickyRightOffset` / `actionWidth` 手算**。全端 16 处 `<Table>`，分布在 13 个页面。所以「换成 SpecTable」不是换一个 import，而是把每张表的 tbody 逐单元格 JSX 改写成 `columns[].render`——PersonsPage 一个 tbody 就 100+ 行。
+
+### 1.2 smw：只同步契约，UI 是另一套技术栈
+
+- 依赖栈不同：`antd@6` + `@ant-design/icons` + `ConfigProvider(zhCN)`；**没有 lucide-react、没有 @tanstack/react-query**。
+- 列表用 antd `<Table>` + `Card`/`Space`/`Tag`，工具条是自建 `components/table/SmwTableTools.tsx` + `tablePrefs.ts` + `useSmwTablePrefs.tsx`，查询用自建 `components/query/useLiveQuery.ts`，表单用自建 `components/form/SchemaForm.tsx` + `lib/form-schema.ts`，外壳用自建 `layouts/AppLayout.tsx`，权限用自建 `auth/{PagePerm,PermButton,AuditPasswordInput}.tsx`。
+- 体量：44 个页面（含 designer、examples），11 个页面渲染表格。
+- 去 antd = 重做整个 UI 层 + 重写动态表单渲染器，是**产品级决定**，不是一次重构。
+
+## 2. 全站未统一清单
+
+### 2.1 表格（最严重：目前 7 套实现）
+
+| 实现 | 位置 | 覆盖面 |
+|---|---|---|
+| `SpecTable`（母版，已含列筛选） | `adm-web/src/components/SpecTable.tsx` | alarm/dbz/dcc/ieh/msg/pong 的列表页 + jobx/syn/oss/dtw 已分发 |
+| `CrudPage` 自带渲染 | `adm-web/src/components/crud/CrudPage.tsx` | adm 17 个列表页（母版自己没走 SpecTable） |
+| `primitives.Table` 手写表 | `dtw-web/src/components/ui/primitives.tsx` | dtw 13 个页面 / 16 处 |
+| antd `Table` | `smw-web` 各页面 | smw 11 个页面 |
+| `TableShell`/`Th`/`Td` | `syn-web/src/components/table.tsx`（651 行） | syn 6 处 |
+| `TableShell`（cloneElement 注入列宽） | `oss-web/src/components/data-table.tsx`（448 行） | oss 3 处 |
+| 裸 `<table>` + 自建 `TableTools` | jobx `features/{tasks,groups,jobs}` | jobx 3 处 |
+
+同一件事的工具条也是重复的：adm `crud/table-tools.tsx`、dtw `ui/table-tools.tsx`、syn/oss/jobx 各自的工具条、smw `SmwTableTools`，加上 SpecTable 内建的一套。
+
+### 2.2 外壳、导航、命令面板
+
+- kit `AppShell`：adm/jobx/syn/oss/msg/alarm/dbz/dcc/pong 已用；ieh 覆盖了 `nav.ts`。
+- dtw：`AppShell`/`nav`/`use-shell-apps`/`CommandPalette` 四件套全本端覆盖（品牌雷达图标、地图满高画布、ephemeral 菜单策略）。
+- smw：`layouts/AppLayout.tsx` 自建，与 kit 外壳无关。
+
+### 2.3 认证与 HTTP
+
+- kit：`auth/AuthContext.tsx`、`lib/auth-core.ts`、`lib/auth-storage.ts`、`lib/http.ts`、`lib/adm-api.ts`、`lib/crud-api.ts`。
+- dtw：前五个全被本端覆盖（u64 无损序列化、`serviceBase`、`onUnauthorized`、accountAvatar 会话字段、`/adm` 归一化）。
+- smw：自建 `auth/` + `api/`，走自己的请求封装。
+
+### 2.4 表单 / 查询 / 时间范围
+
+- kit：`crud/fields.tsx`、`crud/filters.ts`、`ui/date-range-picker.tsx`、`lib/date-range.ts`。
+- smw：自建 `form/SchemaForm.tsx` + `lib/form-schema.ts` + `query/useLiveQuery.ts`。
+- dtw：`ui/FormModal.tsx`、`ui/EntityPicker.tsx` 自建（学校式 CRUD 表单没走 kit）。
+
+### 2.5 样式与依赖
+
+- 各端各自一份 `src/styles.css` 或 `src/styles/global.css`（token 相同，文件不同；`src/styles.css` 在 kit 里是保护文件）。
+- 自 `SpecTable` 起，表格骨架样式改为组件自带 `src/styles/spec-table.css`，这是唯一一个"样式跟着组件走"的先例，后续同类骨架都按这个办。
+- 依赖：只有 smw 多一套 antd；其余端栈一致（react 19 + lucide + react-query + tailwind）。
+
+## 3. 收敛路线（按风险与收益排序）
+
+**第 0 步（已完成，2026-12-19）**：母版 `SpecTable` 与 `crud/column-filter.ts` 不再依赖 `crud/cells`（`ColumnFilterType` 移入 column-filter，cells 反向引用）；`dtw` 的 dropFiles 放开 `column-sort*`、`filters*` 四个纯函数文件。现在 dtw 已经能直接编译母版表格，`kit check` 全绿。
+
+**第 1 步｜工具条与表格收敛第一波（无 WIP 冲突）**
+syn（6 处 TableShell）、oss（3 处）、jobx（3 页裸 table）→ `SpecTable`；完成后删除 `syn-web/src/components/table.tsx`、`oss-web/src/components/data-table.tsx`、jobx 三个页面的裸 table 与自建工具条。
+验收：`tsc --noEmit`、`vitest run`、`vite build`，`--web-only` 暂存 + `--deploy-web` 发布，三节点 `index.md5` 一致、路由 200。
+
+**第 2 步｜dtw 表格统一（16 张表逐页）**
+每页把 tbody 改成 `columns[].render`，删除该页的 `TableToolGroup`（改用 SpecTable 内建工具条）、`TableWrap`、手算 sticky 偏移；页面的搜索/查询区保留在表格上方。
+13 页迁完后：删 `ui/primitives.tsx` 里的 `Table`/`SortTh`/`Th`/`Td` 与 `ui/table-tools.tsx`，并把 `primitives.tsx` 覆盖从 kit manifest 移除。
+注意：dtw 当前有未提交改动（`ControlPointsPage`、`LocatorsPage`、`PointFacilitiesPage`、`RegionAlarmTypesPage` 及 date-range 四件），这 4 页需等提交后再动，其余 9 页可先做。
+
+**第 3 步｜adm 母版自身收口**
+`CrudPage` 的表格渲染层改为 `SpecTable`（17 个列表页一次性统一，字段/查询/权限/表单逻辑不动）。需浏览器实测：排序、列宽、列筛选、行选择、树展开、满高滚动。
+
+**第 4 步｜smw（最大的一步，需产品决定）**
+- 4a 架构统一：外壳换 kit `AppShell`、认证换 kit `AuthContext`、HTTP 换 kit `lib/http`，antd 暂时只留在表单控件里。
+- 4b 组件统一：antd `<Table>` → `SpecTable`，`SmwTableTools`/`tablePrefs`/`useSmwTablePrefs` 删除。
+- 4c 清理：移除 antd 与 `@ant-design/icons`，`SchemaForm` 改走 kit `crud/fields.tsx`。
+
+**第 5 步｜覆盖回收**
+dtw 的 20 处 `localOverrides` 逐条回收（`http`/`auth-core` 的 u64 与 accountAvatar 能力先回填母版再取消覆盖）；ieh 的 `nav` 两文件同样处理。
+
+## 4. 验收口径（每一步都按这个走）
+
+1. `tsc --noEmit` 无错误；`vitest run` 全绿；`vite build` 成功。
+2. `node scripts/frontend-kit.mjs check --app <x>` 通过，母版与新端文件 md5 一致。
+3. 发布走 `./deploy-all.sh --web-only <app>` → `--deploy-web --stage <dir> <app>`，三节点 `index.md5` 一致、`gz/br/zst` 齐全、路由 200。
+4. 涉及表格交互的页面（排序 / 列筛选 / 列宽 / 行选择 / 展开）必须浏览器实测后再算完成。

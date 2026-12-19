@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-19T10:32:00.042Z",
+  "generatedAt": "2026-12-19T10:33:10.652Z",
   "files": {
     "src/auth/AuthContext.tsx": "00d237482e967429896a33cb991283b43c58f2b1472719c004129b7df04731a2",
     "src/auth/RequireAuth.tsx": "de5768ad1b30db67866f5f8ca7b56110dc150109838e59a17555218f2af06579",
