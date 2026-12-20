@@ -5,6 +5,7 @@ import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { Button, Input, PageHeader, Switch, Textarea } from "@/components/ui/primitives";
+import { TabBar } from "@/components/ui/tabs";
 import { treeGroupQuery } from "@/components/crud/scope";
 import { PermissionGroupsPage } from "@/pages/PermissionGroupsPage";
 import { cn } from "@/lib/utils";
@@ -383,32 +384,13 @@ export function PermissionsPage() {
         title="权限管理"
         subtitle="权限点由一个名称和对应的操作组成，左侧按分组切换查看。"
       />
-      <div
-        role="tablist"
-        aria-label="权限管理视图"
-        className="mb-4 flex shrink-0 items-center gap-1 border-b border-line"
-      >
-        {PERMS_TABS.map((option) => {
-          const active = tab === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(option.value)}
-              className={cn(
-                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
-                active
-                  ? "border-accent text-accent-strong"
-                  : "border-transparent text-muted hover:text-ink",
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <TabBar
+        ariaLabel="权限管理视图"
+        className="mb-4 "
+        items={PERMS_TABS.map((option) => ({ key: option.value, label: option.label }))}
+        value={tab}
+        onChange={setTab}
+      />
 
       <div className={cn("min-h-0 flex-1 flex-col", tab === "perms" ? "flex" : "hidden")}>
         <CrudPage<AdmPermVo>

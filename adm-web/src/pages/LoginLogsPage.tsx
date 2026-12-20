@@ -5,6 +5,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import { Button, EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
+import { TabBar } from "@/components/ui/tabs";
 import { useAuth } from "@/auth/AuthContext";
 import { loginLogApi, opLogApi } from "@/lib/api";
 import { useOpTypeOptions } from "@/lib/queries";
@@ -497,28 +498,13 @@ export function LoginLogsPage() {
         title="登录日志"
         subtitle="成功会话可联动查看账号人员与操作审计；失败尝试单独记录账号不存在、口令错误、锁定等结果。「未结束」不等于当前在线。"
       />
-      <div role="tablist" aria-label="登录日志类型" className="mb-4 flex shrink-0 items-center gap-1 border-b border-line">
-        {LOGIN_LOG_TABS.map((option) => {
-          const active = activeTab === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(option.value)}
-              className={cn(
-                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
-                active
-                  ? "border-accent text-accent-strong"
-                  : "border-transparent text-muted hover:text-ink",
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <TabBar
+        ariaLabel="登录日志类型"
+        className="mb-4"
+        items={LOGIN_LOG_TABS.map((option) => ({ key: option.value, label: option.label }))}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
 
       <div className={cn("min-h-0 flex-1 flex-col", activeTab === "success" ? "flex" : "hidden")}>
         <CrudPage<AdmLoginLogVo>

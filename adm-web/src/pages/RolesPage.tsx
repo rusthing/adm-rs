@@ -7,6 +7,7 @@ import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
 import { Badge, Button, Checkbox, PageHeader, Spinner } from "@/components/ui/primitives";
+import { TabBar } from "@/components/ui/tabs";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import { RoleGroupsPage } from "@/pages/RoleGroupsPage";
@@ -722,32 +723,13 @@ export function RolesPage() {
         title="角色管理"
         subtitle="角色决定账号能做什么、能看哪些页面，按分组管理。"
       />
-      <div
-        role="tablist"
-        aria-label="角色管理视图"
-        className="mb-4 flex shrink-0 items-center gap-1 border-b border-line"
-      >
-        {ROLES_TABS.map((option) => {
-          const active = tab === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(option.value)}
-              className={cn(
-                "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors",
-                active
-                  ? "border-accent text-accent-strong"
-                  : "border-transparent text-muted hover:text-ink",
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <TabBar
+        ariaLabel="角色管理视图"
+        className="mb-4 "
+        items={ROLES_TABS.map((option) => ({ key: option.value, label: option.label }))}
+        value={tab}
+        onChange={setTab}
+      />
 
       <div className={cn("min-h-0 flex-1 flex-col", tab === "roles" ? "flex" : "hidden")}>
         <CrudPage<AdmRoleVo>
