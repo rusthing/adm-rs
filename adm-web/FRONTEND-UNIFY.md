@@ -106,3 +106,59 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 2. `node scripts/frontend-kit.mjs check --app <x>` 通过，母版与新端文件 md5 一致。
 3. 发布走 `./deploy-all.sh --web-only <app>` → `--deploy-web --stage <dir> <app>`，三节点 `index.md5` 一致、`gz/br/zst` 齐全、路由 200。
 4. 涉及表格交互的页面（排序 / 列筛选 / 列宽 / 行选择 / 展开）必须浏览器实测后再算完成。
+
+## 5. 列筛选与服务端检索口径（2026-12-20）
+
+**一句话**：列表分页一律打 `search/page`，参数一律是实体列名（snake_case）加运算符；`/page` 只留给详情与老调用方。
+
+### 5.1 为什么必须走 search/page
+
+框架有两条分页端点，能力不同：
+
+| 端点 | 参数绑定 | 认什么 |
+|------|----------|--------|
+| `GET /{crud}/page` | `Query<XxxQueryDto>` | 每个条件一字段的等值 + `_keyword`；**没有运算符概念** |
+| `GET /{crud}/search/page` | 扁平 `HashMap` → `SearchParams` | `字段=值`、`字段-op=ct/bt/il/nl…`、`字段-0/1…`、`字段-ic`、`_keyword` |
+
+列筛选发出的正是后者（`specColumnFilterParams` → `字段-op` / `字段-0…`）。打在 `/page` 上会被
+静默丢弃：**漏斗显示了、`total` 也没变**，看起来像「筛选没生效」。这是本轮之前 most 端列表
+「筛不动」的根因。
+
+字段名必须能被 `Column::from_str` 解析，即实体列名 `event_code`；写成 `eventCode` 会被
+`parse` 失败后静默跳过（同样不报错）。
+
+### 5.2 各端落地情况
+
+| 端 | 状态 |
+|----|------|
+| adm / jobx / oss / msg | `CrudPage` 内置 `searchPage`，声明式列表天然合规 |
+| dtw | 9 页服务端分页均已 `searchPage` |
+| uiam | 监听器 / 路由 / 负载均衡 / 发布历史 / 开放接口 5 处已改 |
+| dbz | 上游 / 下游 / 集群 / 连接器 4 页改 `search/page` 并补列筛选 |
+| alarm | 8 个列表全量改 `search/page`；筛选行驼峰键改列名（`event_code` / `alert_status` / `notify_state` / `event_source_id` / `alert_level_group_id` / `last_trigger_ms` / `send_ms` / `trigger_ms`） |
+| dcc | 数据源、运行记录改 `search/page` 并补列筛选 |
+
+### 5.3 不挂漏斗的判定（都写进了代码注释）
+
+1. **没有分页器的全量快照**：看板卡片、树视图、抽屉内部预览表（`pagination={false}`）。
+2. **自定义聚合端点**：分页参数由业务自定、不解析字段运算符，例如 dcc 检查项的
+   `pageByGroup`、pong 目标的 `page-by-group`、ieh 运行记录的 `records`。挂上只会
+   「显示条件但筛不动」，宁可先不挂。
+3. 要覆盖第 2 类，需要后端把这些端点也切成 `SearchParams` 驱动的 `search/page`。
+
+### 5.4 待办（按端列清）
+
+- ieh：数据源 / 任务 / 文件（`/page` → `search/page` + 列筛选，任务是 `group_code`）、
+  运行记录（`records` 端点需后端改造后才能挂）。
+- jobx：`GroupsPage`；oss：`OverviewPage`；msg：`EntityPage` / `MessageTargetPage`。
+- pong：目标 / 运行记录 / 分组（聚合端点优先）。
+- syn：任务 / 幂等 / 错误分析 —— 后端是手写 SeaORM `svc.page`，要挂列筛选得先加
+  `search/page`；`TasksPage` 目前还固定 `pageNum: 1`，缺分页器。
+- uiam：`api-catalog` 与 5 个 tab 的自定义端点。
+- smw：全站 DTO 端点（`appPage` / `definitions` / `instances` / `taskApi.page` 等），
+  与 syn 同因。
+
+### 5.5 参数类型
+
+各端 `api/client.ts` 的 `QueryParams` 统一为 `PageQuery`（`[key]: QueryValue`，值可为数组），
+否则枚举多选的 `字段-0/字段-1` 编译期就过不去；序列化统一走 kit `lib/http` 的 `toQueryString`。
