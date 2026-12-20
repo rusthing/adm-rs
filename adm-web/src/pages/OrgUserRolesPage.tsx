@@ -3,6 +3,7 @@ import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
+import { activeRecords } from "@/lib/active";
 import type { AdmOrgUserRoleVo, AdmUserVo, FormValues } from "@/lib/types";
 import { useOrgOptions, useRoleOptions, useUserOptions } from "@/lib/queries";
 
@@ -43,7 +44,7 @@ export function OrgUserRolesPage() {
     }));
 
   const roleOptions = () =>
-    (rolesQuery.data ?? []).map((role) => ({ value: role.id, label: role.name }));
+    activeRecords(rolesQuery.data).map((role) => ({ value: role.id, label: role.name }));
 
   const personColumns: PickerColumn<AdmUserVo>[] = [
     { key: "name", label: "姓名", render: (row) => row.name },

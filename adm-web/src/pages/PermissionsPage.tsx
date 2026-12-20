@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardPaste, Plus, X } from "lucide-react";
+import { activeRecords } from "@/lib/active";
 import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
@@ -256,7 +257,7 @@ export function PermissionsPage() {
       key: "opTypeCode",
       label: "类型",
       filter: {
-        options: (opTypesQuery.data ?? []).map((opType) => ({ value: opType.code, label: opType.name })),
+        options: activeRecords(opTypesQuery.data).map((opType) => ({ value: opType.code, label: opType.name })),
       },
       className: "whitespace-nowrap",
       render: (row) => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activeRecords } from "@/lib/active";
 import { roleApi, roleAppScopeApi, roleMenuApi, rolePermApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
@@ -646,7 +647,7 @@ export function RolesPage() {
       key: "groupId",
       label: "角色分组",
       filter: {
-        options: (allGroupsQuery.data ?? []).map((group) => ({ value: group.id, label: group.name })),
+        options: activeRecords(allGroupsQuery.data).map((group) => ({ value: group.id, label: group.name })),
       },
       className: "whitespace-nowrap",
       render: (row) => groupName.get(row.groupId) ?? shortId(row.groupId),

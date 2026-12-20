@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activeRecords } from "@/lib/active";
 import { onlineUserApi, roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
 import type { CrudColumn, CrudField, FormMode } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
@@ -1188,7 +1189,7 @@ export function UsersPage() {
     return map;
   }, [pickerUsersQuery.data, realmUserBindings.data]);
 
-  const pickerRealms = useMemo(() => realms.map((realm) => ({ id: realm.id, label: realm.name })), [realms]);
+  const pickerRealms = useMemo(() => activeRecords(realms).map((realm) => ({ id: realm.id, label: realm.name })), [realms]);
 
   const personColumns: PickerColumn<AdmPersonVo>[] = [
     {
@@ -1667,7 +1668,7 @@ export function UsersPage() {
           showRealmTabs
             ? {
                 ariaLabel: "领域",
-                options: realms.map((realm) => ({ value: realm.id, label: realm.name })),
+                options: activeRecords(realms).map((realm) => ({ value: realm.id, label: realm.name })),
                 selected: activeRealm,
                 onSelect: setRealmTab,
               }

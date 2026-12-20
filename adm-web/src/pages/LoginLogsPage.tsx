@@ -7,6 +7,7 @@ import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import { Button, EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
 import { TabBar } from "@/components/ui/tabs";
 import { useAuth } from "@/auth/AuthContext";
+import { activeRecords } from "@/lib/active";
 import { loginLogApi, opLogApi } from "@/lib/api";
 import { useOpTypeOptions } from "@/lib/queries";
 import type {
@@ -301,7 +302,7 @@ function LoginFailLogsTable({
       key: "userId",
       label: "关联用户 / 人员",
       filter: {
-        options: [...userById.values()].map((user) => ({ value: user.id, label: user.name })),
+        options: activeRecords([...userById.values()]).map((user) => ({ value: user.id, label: user.name })),
       },
       sortable: false,
       render: (row) => {
@@ -429,7 +430,7 @@ export function LoginLogsPage() {
     {
       key: "userId",
       label: "用户",
-      filter: { options: (directory?.users ?? []).map((user) => ({ value: user.id, label: user.name })) },
+      filter: { options: activeRecords(directory?.users).map((user) => ({ value: user.id, label: user.name })) },
       className: "whitespace-nowrap",
       render: (row) => {
         const user = userById.get(row.userId ?? "");
@@ -534,7 +535,7 @@ export function LoginLogsPage() {
                   return [user.name, user.nickName, user.id, person?.name, person?.code].filter(Boolean).join(" ");
                 }}
                 rowGroups={(user) => userOrgIds.get(user.id) ?? []}
-                realms={(directory?.realms ?? []).map((realm) => ({ id: realm.id, label: realm.name }))}
+                realms={activeRecords(directory?.realms).map((realm) => ({ id: realm.id, label: realm.name }))}
                 rowRealms={rowRealms}
                 treeNodeRealms={(node) => [...(orgRealmIds.get(node.id) ?? [])]}
                 tree={(directory?.orgs ?? []).map((org) => ({ id: org.id, label: org.name, treeCode: org.treeCode }))}

@@ -9,6 +9,7 @@ import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import { Button, Checkbox, Input, Select } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
+import { activeRecords } from "@/lib/active";
 import { orgApi, realmOrgApi } from "@/lib/api";
 import type { AdmOrgVo, AdmRealmOrgVo, AdmRealmVo, FormValues, PageQuery } from "@/lib/types";
 import {
@@ -416,7 +417,7 @@ export function OrgsPage() {
       key: "orgTypeId",
       label: "类型",
       filter: {
-        options: (allOrgTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+        options: activeRecords(allOrgTypesQuery.data).map((type) => ({ value: type.id, label: type.name })),
       },
       className: "whitespace-nowrap",
       render: (row) =>
@@ -587,7 +588,7 @@ export function OrgsPage() {
         showRealmTabs
           ? {
               ariaLabel: "领域",
-              options: realms.map((realm) => ({ value: realm.id, label: realm.name })),
+              options: activeRecords(realms).map((realm) => ({ value: realm.id, label: realm.name })),
               selected: activeRealm,
               onSelect: setRealmTab,
             }

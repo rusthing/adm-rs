@@ -8,6 +8,7 @@ import { ICON_NAMES } from "@/components/layout/nav";
 import { Badge, Button, Checkbox, Field, Select } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
+import { activeRecords } from "@/lib/active";
 import { menuApi, menuRefApi } from "@/lib/api";
 import type { AdmAppVo, AdmMenuRefImportVo, AdmMenuVo, FormValues, PageQuery } from "@/lib/types";
 import {
@@ -417,7 +418,7 @@ export function MenusPage() {
             key: "appId",
             label: "应用",
             filter: {
-              options: allAppsQuery.data.map((app) => ({ value: app.id, label: app.name })),
+              options: activeRecords(allAppsQuery.data).map((app) => ({ value: app.id, label: app.name })),
             },
             className: "whitespace-nowrap",
             render: (row: AdmMenuVo) => appName.get(row.appId) ?? shortId(row.appId),
@@ -487,7 +488,7 @@ export function MenusPage() {
       type: "select",
       required: true,
       createOnly: true,
-      options: (appsQuery.data ?? []).map((app) => ({ value: app.id, label: `${app.name}（${app.code}）` })),
+      options: activeRecords(appsQuery.data).map((app) => ({ value: app.id, label: `${app.name}（${app.code}）` })),
       hint: appsQuery.data?.length ? "treeCode 只在应用内唯一。" : "还没有启用的应用，请先到「应用管理」创建或启用。",
     },
     {

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { UserRef, useUserName } from "@/components/ui/user-ref";
+import { activeRecords } from "@/lib/active";
 import { useOpTypeOptions, useUserOptions } from "@/lib/queries";
 import type { AdmOpLogVo } from "@/lib/types";
 
@@ -17,11 +18,11 @@ export function OpLogsPage() {
   }, [opTypesQuery.data]);
 
   const opTypeOptions = useMemo(
-    () => (opTypesQuery.data ?? []).map((item) => ({ value: item.code, label: item.name })),
+    () => activeRecords(opTypesQuery.data).map((item) => ({ value: item.code, label: item.name })),
     [opTypesQuery.data],
   );
   const userOptions = useMemo(
-    () => (usersQuery.data ?? []).map((item) => ({ value: item.id, label: item.name })),
+    () => activeRecords(usersQuery.data).map((item) => ({ value: item.id, label: item.name })),
     [usersQuery.data],
   );
 

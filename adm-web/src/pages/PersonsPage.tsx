@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { activeRecords } from "@/lib/active";
 import type { AdmPersonVo, FormValues } from "@/lib/types";
 import {
   useAllPersonCodeTypeOptions,
@@ -81,7 +82,7 @@ export function PersonsPage() {
       key: "codeTypeId",
       label: "编码类型",
       filter: {
-        options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+        options: activeRecords(allCodeTypesQuery.data).map((type) => ({ value: type.id, label: type.name })),
       },
       className: "whitespace-nowrap",
       render: (row) =>

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { UserRef, useUserName } from "@/components/ui/user-ref";
+import { activeRecords } from "@/lib/active";
 import { useUserOptions } from "@/lib/queries";
 import type { AdmLockLogVo } from "@/lib/types";
 
@@ -9,7 +10,7 @@ export function LockLogsPage() {
   const userName = useUserName();
   const usersQuery = useUserOptions();
   const userOptions = useMemo(
-    () => (usersQuery.data ?? []).map((item) => ({ value: item.id, label: item.name })),
+    () => activeRecords(usersQuery.data).map((item) => ({ value: item.id, label: item.name })),
     [usersQuery.data],
   );
 
