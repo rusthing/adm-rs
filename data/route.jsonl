@@ -23,6 +23,9 @@
 {"m":"DELETE","p":"/adm/org-user","a":"authz","g":"001002004"}
 {"m":"DELETE","p":"/adm/org-user/sync/{id}","a":"authz","g":"001002004"}
 {"m":"DELETE","p":"/adm/org-user/{id}","a":"authz","g":"001002004"}
+{"m":"DELETE","p":"/adm/org-user-role","a":"authz","g":"001002005"}
+{"m":"DELETE","p":"/adm/org-user-role/sync/{id}","a":"authz","g":"001002005"}
+{"m":"DELETE","p":"/adm/org-user-role/{id}","a":"authz","g":"001002005"}
 {"m":"DELETE","p":"/adm/org/sync/{id}","a":"authz","g":"001002001"}
 {"m":"DELETE","p":"/adm/org/{id}","a":"authz","g":"001002001"}
 {"m":"DELETE","p":"/adm/perm","a":"authz","g":"001005007"}
@@ -261,6 +264,23 @@
 {"m":"GET","p":"/adm/org-user/search/page-ex","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/search/{id}","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/{id}","a":"authz","g":"001002004"}
+{"m":"GET","p":"/adm/org-user-role","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/count","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/ex/{id}","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/list","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/list-ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/page","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/page-ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/ex/{id}","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/list","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/list-ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/page","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/page-ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/{id}","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/{id}","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org/count","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/delete-preview/{id}","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/ex","a":"authz","g":"001002001"}
@@ -559,6 +579,8 @@
 {"m":"GET","p":"/adm/user/{id}","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/widget-data/{endpoint}","a":"authz","g":"001005013"}
 {"m":"GET","p":"/adm/my/app-access","a":"authn"}
+{"m":"GET","p":"/adm/swagger-ui","a":"authn"}
+{"m":"GET","p":"/adm/swagger-ui/{*rest}","a":"authn"}
 {"m":"POST","p":"/adm/app","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/reorder","a":"authz","g":"001005002"}
 {"m":"POST","p":"/adm/app/save","a":"authz","g":"001005002"}
@@ -602,6 +624,10 @@
 {"m":"POST","p":"/adm/org-user/save","a":"authz","g":"001002004"}
 {"m":"POST","p":"/adm/org-user/sync","a":"authz","g":"001002004"}
 {"m":"POST","p":"/adm/org-user/upsert","a":"authz","g":"001002004"}
+{"m":"POST","p":"/adm/org-user-role","a":"authz","g":"001002005"}
+{"m":"POST","p":"/adm/org-user-role/save","a":"authz","g":"001002005"}
+{"m":"POST","p":"/adm/org-user-role/sync","a":"authz","g":"001002005"}
+{"m":"POST","p":"/adm/org-user-role/upsert","a":"authz","g":"001002005"}
 {"m":"POST","p":"/adm/org/reorder","a":"authz","g":"001002001"}
 {"m":"POST","p":"/adm/org/save","a":"authz","g":"001002001"}
 {"m":"POST","p":"/adm/org/sync","a":"authz","g":"001002001"}
@@ -693,6 +719,7 @@
 {"m":"PUT","p":"/adm/org","a":"authz","g":"001002001"}
 {"m":"PUT","p":"/adm/org-type","a":"authz","g":"001006001"}
 {"m":"PUT","p":"/adm/org-user","a":"authz","g":"001002004"}
+{"m":"PUT","p":"/adm/org-user-role","a":"authz","g":"001002005"}
 {"m":"PUT","p":"/adm/perm","a":"authz","g":"001005007"}
 {"m":"PUT","p":"/adm/perm-group","a":"authz","g":"001005006"}
 {"m":"PUT","p":"/adm/person","a":"authz","g":"001002002"}
@@ -716,5 +743,3 @@
 {"m":"PUT","p":"/adm/app/{id}/access/shared-v2","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}","a":"authn"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}/credential","a":"authn"}
-{"m":"GET","p":"/adm/swagger-ui","a":"authn"}
-{"m":"GET","p":"/adm/swagger-ui/{*rest}","a":"authn"}

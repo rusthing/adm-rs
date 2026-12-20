@@ -16,6 +16,7 @@ pub mod adm_option_ctrl;
 pub mod adm_org_ctrl;
 pub mod adm_org_type_ctrl;
 pub mod adm_org_user_ctrl;
+pub mod adm_org_user_role_ctrl;
 pub mod adm_perm_ctrl;
 pub mod adm_perm_group_ctrl;
 pub mod adm_person_code_type_ctrl;

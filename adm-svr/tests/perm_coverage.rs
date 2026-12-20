@@ -601,6 +601,47 @@ fn perm_urns() -> Vec<PermUrn> {
         perm_id: 60,
         urn: shared_v2_urn.to_string(),
     });
+    // 组织岗位任职（adm_org_user_role）：权限点 id 由该迁移 `max(id)+1` 动态分配，
+    // 测试侧无法也不必知道具体 id（`data/perm.jsonl` 只落 subject+op_type），
+    // 这里只登记 URN，保证「接口 ↔ URN」仍严格双向相等。
+    let org_user_role = read_migration("20261220150000_add-org-user-role.sql");
+    for (perm_id, urn) in [
+        (0, "DELETE:/adm/org-user-role"),
+        (0, "DELETE:/adm/org-user-role/sync/{id}"),
+        (0, "DELETE:/adm/org-user-role/{id}"),
+        (0, "GET:/adm/org-user-role"),
+        (0, "GET:/adm/org-user-role/count"),
+        (0, "GET:/adm/org-user-role/ex"),
+        (0, "GET:/adm/org-user-role/ex/{id}"),
+        (0, "GET:/adm/org-user-role/list"),
+        (0, "GET:/adm/org-user-role/list-ex"),
+        (0, "GET:/adm/org-user-role/page"),
+        (0, "GET:/adm/org-user-role/page-ex"),
+        (0, "GET:/adm/org-user-role/search"),
+        (0, "GET:/adm/org-user-role/search/ex"),
+        (0, "GET:/adm/org-user-role/search/ex/{id}"),
+        (0, "GET:/adm/org-user-role/search/list"),
+        (0, "GET:/adm/org-user-role/search/list-ex"),
+        (0, "GET:/adm/org-user-role/search/page"),
+        (0, "GET:/adm/org-user-role/search/page-ex"),
+        (0, "GET:/adm/org-user-role/search/{id}"),
+        (0, "GET:/adm/org-user-role/{id}"),
+        (0, "POST:/adm/org-user-role"),
+        (0, "POST:/adm/org-user-role/save"),
+        (0, "POST:/adm/org-user-role/sync"),
+        (0, "POST:/adm/org-user-role/upsert"),
+        (0, "PUT:/adm/org-user-role"),
+    ] {
+        assert!(
+            org_user_role.contains(&format!("'{urn}'"))
+                && org_user_role.contains("where not exists"),
+            "组织岗位迁移缺少幂等 URN：{urn}"
+        );
+        urns.push(PermUrn {
+            perm_id,
+            urn: urn.to_string(),
+        });
+    }
     urns
 }
 
@@ -692,6 +733,7 @@ fn every_route_has_exact_permission_point() {
         ("POST", "/adm/auth/verify-audit-password"),
         ("POST", "/adm/auth/verify-password"),
         ("GET", "/adm/route-registry/inspect"),
+        ("GET", "/adm/route-registry/rows"),
         ("GET", "/adm/route-registry/authn-whitelist"),
         ("POST", "/adm/route-registry/authn-whitelist/disable"),
         ("POST", "/adm/route-registry/authn-whitelist/enable"),
@@ -726,8 +768,8 @@ fn every_route_has_exact_permission_point() {
 
     assert_eq!(
         urns.len(),
-        686,
-        "URN 数量应为 686（含应用访问认证与 shared-v2）"
+        711,
+        "URN 数量应为 711（含应用访问认证与 shared-v2）"
     );
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");

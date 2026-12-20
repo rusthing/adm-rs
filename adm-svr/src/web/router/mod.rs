@@ -17,6 +17,7 @@ mod adm_option_router;
 mod adm_org_router;
 mod adm_org_type_router;
 mod adm_org_user_router;
+mod adm_org_user_role_router;
 mod adm_perm_group_router;
 mod adm_perm_router;
 mod adm_person_code_type_router;

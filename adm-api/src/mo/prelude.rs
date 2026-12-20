@@ -16,6 +16,7 @@ pub use super::adm_option::Entity as AdmOption;
 pub use super::adm_org::Entity as AdmOrg;
 pub use super::adm_org_type::Entity as AdmOrgType;
 pub use super::adm_org_user::Entity as AdmOrgUser;
+pub use super::adm_org_user_role::Entity as AdmOrgUserRole;
 pub use super::adm_perm::Entity as AdmPerm;
 pub use super::adm_perm_group::Entity as AdmPermGroup;
 pub use super::adm_perm_urn::Entity as AdmPermUrn;

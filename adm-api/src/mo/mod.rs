@@ -19,6 +19,7 @@ pub mod adm_option;
 pub mod adm_org;
 pub mod adm_org_type;
 pub mod adm_org_user;
+pub mod adm_org_user_role;
 pub mod adm_perm;
 pub mod adm_perm_group;
 pub mod adm_perm_urn;
