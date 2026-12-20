@@ -290,7 +290,10 @@
       "profile": "components",
       "scope": "uiam-web",
       "remote": "uiam-web",
-      "port": 5183
+      "port": 5183,
+      "dropFiles": [
+        "src/components/ui/DicStatusTag.tsx"
+      ]
     }
   },
   "exceptions": [
