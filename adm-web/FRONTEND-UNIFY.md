@@ -150,7 +150,9 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 
 - ieh：数据源 / 任务 / 文件（`/page` → `search/page` + 列筛选，任务是 `group_code`）、
   运行记录（`records` 端点需后端改造后才能挂）。
-- jobx：`GroupsPage`；oss：`OverviewPage`；msg：`EntityPage` / `MessageTargetPage`。
+- jobx `GroupsPage`、oss `OverviewPage` 的「最近文件」：无分页器的全量快照，确认不挂。
+- msg：`EntityPage` 已有 `searchEndpoint` 开关（打开才走 `search/page`），
+  `MessageTargetPage` 待接线；msg 仓有他人未提交改动，排在其后。
 - pong：目标 / 运行记录 / 分组（聚合端点优先）。
 - syn：任务 / 幂等 / 错误分析 —— 后端是手写 SeaORM `svc.page`，要挂列筛选得先加
   `search/page`；`TasksPage` 目前还固定 `pageNum: 1`，缺分页器。
