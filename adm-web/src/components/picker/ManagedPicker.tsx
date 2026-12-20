@@ -57,6 +57,8 @@ export interface ManagedPickerProps<T> {
   allowClear?: boolean;
   /** 筛选栏等紧凑场景：触发框高 32px、字号 12px；默认仍为表单高度。 */
   compact?: boolean;
+  /** 面板内搜索框的提示词，按选择对象调整（如车辆用「搜索车牌号码」）。 */
+  searchPlaceholder?: string;
   className?: string;
   pageSize?: number;
   emptyText?: string;
@@ -112,6 +114,7 @@ export function ManagedPicker<T>({
   disabled = false,
   allowClear = true,
   compact = false,
+  searchPlaceholder = "搜索名称、编码或工号",
   className,
   pageSize = PAGE_SIZE,
   emptyText = "没有匹配的选项",
@@ -488,7 +491,7 @@ export function ManagedPicker<T>({
                       ref={searchRef}
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="搜索姓名、工号或登录名"
+                      placeholder={searchPlaceholder}
                       className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-muted/80"
                     />
                   </div>
