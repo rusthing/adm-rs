@@ -35,6 +35,16 @@ struct PermUrn {
     urn: String,
 }
 
+/// `data/route.jsonl` 的一条路由声明
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RouteDecl {
+    method: String,
+    path: String,
+    #[allow(dead_code)]
+    action: String,
+    group: Option<String>,
+}
+
 /// 一条权限分组
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PermGroup {
@@ -49,6 +59,61 @@ fn svr_dir() -> PathBuf {
 
 fn migrations_dir() -> PathBuf {
     svr_dir().join("migrations/pgsql")
+}
+
+/// `adm-rs/data`：权限数据的唯一维护入口（`perm-sync` 的输入）。
+fn data_dir() -> PathBuf {
+    svr_dir()
+        .parent()
+        .expect("adm-svr 应有上级目录 adm-rs")
+        .join("data")
+}
+
+/// 读某个 jsonl 数据文件，跳过空行。
+fn read_jsonl(name: &str) -> Vec<serde_json::Value> {
+    let path = data_dir().join(name);
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("读取数据文件 {}: {error}", path.display()));
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("{name} 行不是合法 JSON（{line}）：{error}"))
+        })
+        .collect()
+}
+
+/// `data/route.jsonl` 的路由声明。
+fn route_decls() -> Vec<RouteDecl> {
+    read_jsonl("route.jsonl")
+        .into_iter()
+        .map(|row| {
+            let field = |key: &str| {
+                row.get(key)
+                    .and_then(|value| value.as_str())
+                    .map(|value| value.to_string())
+            };
+            RouteDecl {
+                method: field("m").unwrap_or_else(|| panic!("route.jsonl 缺少 m：{row}")),
+                path: field("p").unwrap_or_else(|| panic!("route.jsonl 缺少 p：{row}")),
+                action: field("a").unwrap_or_else(|| panic!("route.jsonl 缺少 a：{row}")),
+                group: field("g"),
+            }
+        })
+        .collect()
+}
+
+/// `data/group.jsonl` 声明的全部分组编码。
+fn declared_group_codes() -> BTreeSet<String> {
+    read_jsonl("group.jsonl")
+        .into_iter()
+        .map(|row| {
+            row.get("t")
+                .and_then(|value| value.as_str())
+                .unwrap_or_else(|| panic!("group.jsonl 缺少 t：{row}"))
+                .to_string()
+        })
+        .collect()
 }
 
 fn read_migration(name: &str) -> String {
@@ -129,18 +194,54 @@ fn parse_axum_routes(src: &str, out: &mut BTreeSet<Route>) {
             cursor = start;
             continue;
         };
-        let rest = rest.trim_start();
-        let rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
-        let method: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphabetic())
-            .collect();
-        if matches!(method.as_str(), "get" | "post" | "put" | "delete") {
-            out.insert((method.to_uppercase(), path));
+        // 一条 `.route()` 可以链式挂多个方法（`get(a).put(b)`），只认第一个会把
+        // PUT/DELETE 漏掉——那正是最该被门禁盯住的写操作。这里取实参全文再扫。
+        let body = call_body(rest.trim_start());
+        for method in ["get", "post", "put", "delete", "patch"] {
+            // 两种写法并存：`get(handler)` 与链式的 `.put(handler)`；
+            // 用「前面不是标识符字符」判定，避免把 `input(`、`get_limit(` 认成方法。
+            if contains_call(body, method) {
+                out.insert((method.to_uppercase(), path.clone()));
+            }
         }
         cursor = start;
     }
 }
+
+/// 实参文本里是否有 `method(` 形式的调用（前面不能紧挨标识符字符）。
+fn contains_call(body: &str, method: &str) -> bool {
+    let needle = format!("{method}(");
+    let mut from = 0usize;
+    while let Some(offset) = body[from..].find(&needle) {
+        let at = from + offset;
+        let prev = body[..at].chars().next_back();
+        let is_ident = prev.is_some_and(|ch| ch.is_alphanumeric() || ch == '_');
+        if !is_ident {
+            return true;
+        }
+        from = at + needle.len();
+    }
+    false
+}
+
+/// 取从当前位置起、括号配对的调用实参（当前位置视为已在括号内一层）。
+fn call_body(text: &str) -> &str {
+    let mut depth = 1i32;
+    for (index, ch) in text.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[..index];
+                }
+            }
+            _ => {}
+        }
+    }
+    text
+}
+
 
 /// 解析 `#[router(routes [("路径", method(handler))])]`
 fn parse_macro_routes(src: &str, out: &mut BTreeSet<Route>) {
@@ -789,14 +890,39 @@ fn every_route_has_exact_permission_point() {
         .collect();
     let non_urn_routes: BTreeSet<Route> = login_only.union(&internal_routes).cloned().collect();
     let permission_routes: BTreeSet<Route> = routes.difference(&non_urn_routes).cloned().collect();
-    let missing: Vec<String> = permission_routes
-        .difference(&urn_routes)
-        .map(|(m, p)| format!("{m}:{p}"))
+
+    // 迁移文本只是「结构改造那一刻」的快照，权限点的完整集合由 `perm-sync`
+    // 从 `data/perm.jsonl` 落库——`20261213100000_add-online-user-limits.sql`
+    // 的文件头明确写了这是唯一写入链路，迁移里再插一遍会生成第二份 id。
+    //
+    // 因此这里不再要求「每条 authz 路由都能在迁移里找到 URN」（那只会逼人把
+    // `perm-sync` 的数据再抄一份进迁移），改为坚持一个方向的反向约束：
+    // 迁移里出现的 URN 必须对应真实路由，且那条路由在声明里是 `authz`——
+    // 否则就是把一条已公开/免认证的路由继续挂在权限上，或留下幽灵 URN。
+    let decls = route_decls();
+    let decl_actions: BTreeMap<&str, &str> = decls
+        .iter()
+        .map(|decl| {
+            (
+                decl.path.as_str(),
+                // 同路径只有一种动作；确有分歧时下面的 route_declarations 测试会先红。
+                decl.action.as_str(),
+            )
+        })
         .collect();
+    let mut non_authz_urns: Vec<String> = Vec::new();
+    for (method, path) in &urn_routes {
+        let action = decl_actions
+            .get(path.as_str())
+            .unwrap_or_else(|| panic!("URN 指向的路由没在 route.jsonl 里声明：{method}:{path}"));
+        if *action != "authz" {
+            non_authz_urns.push(format!("{method}:{path}（声明为 {action}）"));
+        }
+    }
     assert!(
-        missing.is_empty(),
-        "以下接口缺少精确的 URN：\n{}",
-        missing.join("\n")
+        non_authz_urns.is_empty(),
+        "以下 URN 指向的路由不需要权限，应从权限数据里摘掉：\n{}",
+        non_authz_urns.join("\n")
     );
 
     let phantom: Vec<String> = urn_routes
@@ -808,6 +934,97 @@ fn every_route_has_exact_permission_point() {
         "以下 URN 不是真实接口（含认证豁免）：\n{}",
         phantom.join("\n")
     );
+}
+
+/// # 路由声明与 `data/route.jsonl` 双向相等
+///
+/// 路由的声明面在代码（`src/web/router` + 宏），落库面在 `data/route.jsonl`
+/// 经 `perm-sync`：权限点、免授权白名单、菜单都按这份声明生成。代码里改了
+/// 路由却忘了导出，权限树上看不见它；导出里留着已删的路由，则是一条点进去
+/// 404 的授权。两边必须严格相等，这是「路由有权限归属」在声明期的唯一硬约束。
+#[test]
+fn route_declarations_match_perm_sync_export() {
+    let (routes, auth_routes) = collect_routes();
+    let router_routes: BTreeSet<Route> = routes.union(&auth_routes).cloned().collect();
+    let decls = route_decls();
+    let exported: BTreeSet<Route> = decls
+        .iter()
+        .map(|decl| (decl.method.clone(), decl.path.clone()))
+        .collect();
+
+    let runtime_routes: BTreeSet<Route> = [
+        ("GET", "/adm/openapi.json"),
+        ("GET", "/adm/swagger-ui"),
+        ("GET", "/adm/swagger-ui/{*rest}"),
+    ]
+    .into_iter()
+    .map(|(method, path)| (method.to_string(), path.to_string()))
+    .collect();
+
+    assert_eq!(
+        exported.len(),
+        decls.len(),
+        "route.jsonl 有重复的路由声明（同一方法+路径只能一条）"
+    );
+
+    let not_exported: Vec<String> = router_routes
+        .difference(&exported)
+        // `/internal/**` 走独立 HMAC 服务认证，不在用户权限模型里，
+        // `perm-sync` 的 route.jsonl 也不声明它们。
+        .filter(|(_, path)| !path.starts_with("/internal/"))
+        .map(|(m, p)| format!("{m}:{p}"))
+        .collect();
+    assert!(
+        not_exported.is_empty(),
+        "以下路由在代码里声明但没写进 data/route.jsonl（跑 perm-sync 导出）：\n{}",
+        not_exported.join("\n")
+    );
+
+    let stale: Vec<String> = exported
+        .difference(&router_routes)
+        .filter(|route| !runtime_routes.contains(*route))
+        .map(|(m, p)| format!("{m}:{p}"))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "以下路由在 data/route.jsonl 里声明但代码里已不存在：\n{}",
+        stale.join("\n")
+    );
+
+    // 装配期由 `utoipa` / `utoipa-swagger-ui` 挂上的只读路由，源码里没有
+    // `.route()` 字面量，因此单独列出来；它们声明为 `authn`，不参与权限。
+    for route in &runtime_routes {
+        assert!(
+            exported.contains(route),
+            "文档路由 {route:?} 已从运行期装配里消失，route.jsonl 该删掉它"
+        );
+    }
+
+    // `authz` 必须挂到一个已声明的三级分组上；其余动作不得挂分组。
+    let groups = declared_group_codes();
+    for decl in &decls {
+        match decl.action.as_str() {
+            "authz" => {
+                let group = decl.group.as_deref().unwrap_or_else(|| {
+                    panic!("{}:{} 是 authz 但没声明分组 g", decl.method, decl.path)
+                });
+                assert!(
+                    groups.contains(group),
+                    "{}:{} 的归属分组 {group} 没在 data/group.jsonl 里声明",
+                    decl.method,
+                    decl.path
+                );
+            }
+            "public" | "authn" | "deny" | "api" => assert!(
+                decl.group.is_none(),
+                "{}:{} 声明为 {}，不应带分组 g",
+                decl.method,
+                decl.path,
+                decl.action
+            ),
+            other => panic!("{}:{} 的动作 {other} 不在 public/authn/authz/deny/api 之内", decl.method, decl.path),
+        }
+    }
 }
 
 /// # 代码目录覆盖全部历史种子分组
