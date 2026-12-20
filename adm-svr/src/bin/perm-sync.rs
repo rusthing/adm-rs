@@ -2755,8 +2755,14 @@ async fn main() -> Result<()> {
 
     let datasets = load_dirs(&args.data_dirs)?;
     if let Some(only_app) = args.only_app.as_deref() {
-        if datasets.len() != 1 || datasets[0].apps.len() != 1 || datasets[0].apps[0].c != only_app {
-            bail!("--only-app 必须且只能匹配一个数据目录中的单个应用；期望 {only_app}");
+        // 增量发布的单位是**仓**，不是应用：一个仓完全可以服务多个应用
+        // （uiam 就是 gateway / api / settings 三个）。所以这里只要求
+        // 数据目录唯一，且 only_app 是该仓声明过的应用之一；同一个仓里
+        // 其余应用的组/权限/路由本来就随同一次发布一起生效，不该被切掉。
+        // 跨仓的保护仍然成立——`--only-app` 会跳过全局组/权限停用，
+        // 没提供数据目录的仓不会被这次发布误停。
+        if datasets.len() != 1 || !datasets[0].apps.iter().any(|app| app.c == only_app) {
+            bail!("--only-app 需要单个数据目录，且该目录须声明应用 {only_app}");
         }
     }
     let mut diff = Diff::default();
