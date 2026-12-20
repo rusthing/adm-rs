@@ -351,6 +351,20 @@ export interface AdmOrgUserVo extends AuditFields {
   userId: string;
 }
 
+/**
+ * 组织岗位任职：某人在某组织担任某岗位。
+ *
+ * OA 审批人（如部门主管）按这张表解析——`smw` 的 `org_leader` 取发起人所在组织
+ * 及其上级组织里担任该岗位的人，所以「组织」与「人」必须绑在一起，不能靠角色
+ * 范围推导。
+ */
+export interface AdmOrgUserRoleVo extends AuditFields {
+  id: string;
+  orgId: string;
+  userId: string;
+  roleId: string;
+}
+
 export interface AdmLoginLogVo extends AuditFields {
   id: string;
   userId?: string;

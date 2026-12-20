@@ -9,6 +9,7 @@ import { OnlineUsersPage } from "@/pages/OnlineUsersPage";
 import { OpLogsPage } from "@/pages/OpLogsPage";
 import { OrgTypesPage } from "@/pages/OrgTypesPage";
 import { OrgsPage } from "@/pages/OrgsPage";
+import { OrgUserRolesPage } from "@/pages/OrgUserRolesPage";
 import { PermissionGroupsPage } from "@/pages/PermissionGroupsPage";
 import { PermissionsPage } from "@/pages/PermissionsPage";
 import { PersonCodeTypesPage } from "@/pages/PersonCodeTypesPage";
@@ -33,6 +34,7 @@ export const PAGE_COMPONENTS: Record<string, ComponentType> = {
   users: UsersPage,
   orgs: OrgsPage,
   "org-types": OrgTypesPage,
+  "org-user-roles": OrgUserRolesPage,
   persons: PersonsPage,
   "person-code-types": PersonCodeTypesPage,
   "person-types": PersonTypesPage,
@@ -55,6 +57,7 @@ export const PAGE_PERMS: Record<string, string> = {
   users: "GET:/adm/user",
   orgs: "GET:/adm/org",
   "org-types": "GET:/adm/org-type",
+  "org-user-roles": "GET:/adm/org-user-role",
   persons: "GET:/adm/person",
   "person-code-types": "GET:/adm/person-code-type",
   "person-types": "GET:/adm/person-type",

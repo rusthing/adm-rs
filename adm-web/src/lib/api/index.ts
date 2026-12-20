@@ -28,6 +28,7 @@ import type {
   PageQuery,
   AdmOpTypeVo,
   AdmOrgTypeVo,
+  AdmOrgUserRoleVo,
   AdmOrgUserVo,
   AdmOrgVo,
   AdmPermGroupVo,
@@ -241,6 +242,7 @@ export const rolePermApi = crudApi<AdmRolePermVo>("/adm/role-perm");
 export const realmOrgApi = crudApi<AdmRealmOrgVo>("/adm/realm-org");
 export const realmUserApi = crudApi<AdmRealmUserVo>("/adm/realm-user");
 export const orgUserApi = crudApi<AdmOrgUserVo>("/adm/org-user");
+export const orgUserRoleApi = crudApi<AdmOrgUserRoleVo>("/adm/org-user-role");
 
 export interface LoginInput {
   account: string;
