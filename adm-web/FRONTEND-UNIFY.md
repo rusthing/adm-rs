@@ -145,6 +145,13 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
    `pageByGroup`、pong 目标的 `page-by-group`、ieh 运行记录的 `records`。挂上只会
    「显示条件但筛不动」，宁可先不挂。
 3. 要覆盖第 2 类，需要后端把这些端点也切成 `SearchParams` 驱动的 `search/page`。
+4. **单主体快照视图**（2026-12-20 补）：数据范围天然只有一个实例 / 一个定义版本 /
+   一次试算，条数在几十条以内、且服务端不提供跨库检索端点。代表：smw `HistoryTrail`
+   （`/smw/instance/{id}/history` 单实例轨迹）、`InstanceRuntimePanel`（`versionDetail`
+   版本快照）、`DefinitionTrialPanel`（`trial` 内存试算结果）、`OpsPage` 的巡检四表
+   （`/smw/inspection/page` 一次性扫描、每类硬上限 100）。前端本地过滤会让「翻页结果
+   失真」，后端加 `search` 又没有检索基数，这类视图**不挂列筛选**；需要按条件缩小范围
+   时，由上层的实例 / 定义 / 应用域筛选决定范围。
 
 ### 5.4 待办（按端列清）
 
@@ -157,8 +164,12 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 - syn：任务 / 幂等 / 错误分析 —— 后端是手写 SeaORM `svc.page`，要挂列筛选得先加
   `search/page`；`TasksPage` 目前还固定 `pageNum: 1`，缺分页器。
 - uiam：`api-catalog` 与 5 个 tab 的自定义端点。
-- smw：全站 DTO 端点（`appPage` / `definitions` / `instances` / `taskApi.page` 等），
-  与 syn 同因。
+- smw：**已全量铺开**（2026-12-20）。`smw-runtime` 新增 `ListSearch`（`Condition` +
+  `sorts` + `page/size`），`smw-svr/src/web/ctrl/list_search.rs` 是唯一翻译点
+  （`SearchParams::from_query` + `build_search_condition`）；instance / instance/mine /
+  definition / task / inbox / audit / job / command / delegate / endpoint 均已有
+  `search/page`，audit 保留 `before_ms + before_id` 游标语义。巡检四表与单主体快照
+  按 5.3 第 4 条不挂。
 
 ### 5.5 参数类型
 
