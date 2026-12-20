@@ -155,11 +155,20 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 
 ### 5.4 待办（按端列清）
 
-- ieh：数据源 / 任务 / 文件（`/page` → `search/page` + 列筛选，任务是 `group_code`）、
-  运行记录（`records` 端点需后端改造后才能挂）。
+- ieh：数据源 / 任务 / 文件（`/page` → `search/page` + 列筛选，任务是 `group_code`）。
+  运行记录页与行级错误面板**已完成**（2026-12-20）：分别走 `/ieh/run/search/page`、
+  `/ieh/run-error/search/page`，方向/状态/时间范围三个筛选控件下线改由表头承担；
+  行明细 `/ieh/run/rows` 只有物理分页、没有 search 变体，按 5.3 第 4 条不挂。
 - jobx `GroupsPage`、oss `OverviewPage` 的「最近文件」：无分页器的全量快照，确认不挂。
-- msg：`EntityPage` 已有 `searchEndpoint` 开关（打开才走 `search/page`），
-  `MessageTargetPage` 待接线；msg 仓有他人未提交改动，排在其后。
+- msg：`MessageTargetPage` **已完成**（2026-12-20，`message_id` / `target_category_id` 数值、
+  `target_id` / `match_labels` 文本）。`EntityPage` 走 `searchEndpoint` 开关，目前只有
+  配了 `searchEndpoint: true` 的实体挂得上，其余实体要等 msg-svr 补 `search/page`。
+- dbz：**dbz-svr 目前没有任何 `search/page` 路由**（`dead-letter` 的 `/page`、`/group/page`
+  与 `control-panel` 全是手写端点），要挂列筛选得先把这几支切成 `SearchParams` 驱动；
+  `kafka-broker` / `kafka-connect` / `sink-connector` 已是 search/page，不受影响。
+- syn：错误分析（`/syn/error-group/page`、`/syn/error-group/{id}/instance/page`、
+  `/syn/error-instance/{id}/event/page`）是聚合端点，需按 `SearchParams` 重写后挂；
+  任务 / 幂等已在上文完成。
 - pong：目标 / 运行记录 / 分组（聚合端点优先）。
 - syn：任务 / 幂等 / 错误分析 —— 后端是手写 SeaORM `svc.page`，要挂列筛选得先加
   `search/page`；`TasksPage` 目前还固定 `pageNum: 1`，缺分页器。
