@@ -1679,7 +1679,7 @@ export function UsersPage() {
               scope={orgScope}
               selected={activeOrg}
               onSelect={setOrgSelected}
-              className="lg:w-[224px] lg:shrink-0"
+              className="lg:w-full"
             />
           ) : undefined
         }
@@ -1689,7 +1689,7 @@ export function UsersPage() {
         // 删除收进「更多操作」菜单，但仍走 CrudPage 内置的审核口令 + 确认弹窗。
         canDelete={false}
         afterCreate={(values, created) => void afterCreate(values, created)}
-        rowActions={(row, helpers) => (
+        rowActions={(row) => (
           <>
             <Button size="sm" variant="ghost" onClick={() => void openRoles(row)}>
               <UserCog size={13} /> 角色
@@ -1699,42 +1699,44 @@ export function UsersPage() {
                 <LockOpen size={13} /> 解锁
               </Button>
             )}
-            <RowActionsMenu
-              items={[
-                {
-                  key: "limit",
-                  label: "设置上限",
-                  icon: Gauge,
-                  onSelect: () => setLimitTarget(row),
-                },
-                {
-                  key: "session-ttl",
-                  label: "会话有效期",
-                  icon: Clock,
-                  onSelect: () => setSessionTarget(row),
-                },
-                {
-                  key: "reset-password",
-                  label: "重置口令",
-                  icon: KeyRound,
-                  onSelect: () => void resetPassword(row),
-                },
-                {
-                  key: "remove-binding",
-                  label: "从领域/组织移除",
-                  icon: LogOut,
-                  onSelect: () => setRemoveTarget(row),
-                },
-                {
-                  key: "delete",
-                  label: "删除",
-                  icon: Trash2,
-                  danger: true,
-                  onSelect: () => void helpers.remove(row),
-                },
-              ]}
-            />
           </>
+        )}
+        rowMore={(row, helpers) => (
+          <RowActionsMenu
+            items={[
+              {
+                key: "limit",
+                label: "设置上限",
+                icon: Gauge,
+                onSelect: () => setLimitTarget(row),
+              },
+              {
+                key: "session-ttl",
+                label: "会话有效期",
+                icon: Clock,
+                onSelect: () => setSessionTarget(row),
+              },
+              {
+                key: "reset-password",
+                label: "重置口令",
+                icon: KeyRound,
+                onSelect: () => void resetPassword(row),
+              },
+              {
+                key: "remove-binding",
+                label: "从领域/组织移除",
+                icon: LogOut,
+                onSelect: () => setRemoveTarget(row),
+              },
+              {
+                key: "delete",
+                label: "删除",
+                icon: Trash2,
+                danger: true,
+                onSelect: () => void helpers.remove(row),
+              },
+            ]}
+        />
         )}
       />
 

@@ -254,7 +254,7 @@ export function AppsPage() {
       emptyDescription="种子带平台管理、各控制台与内置面板；老 admin-web 以「外部应用」登记。新建应用后，再到「菜单管理」给它建菜单树（外部应用不需要菜单）。"
       toForm={toForm}
       toPayload={toPayload}
-      rowActions={
+      rowMore={
         canReadAccess
           ? (row) => (
               <RowActionsMenu
