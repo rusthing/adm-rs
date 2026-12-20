@@ -95,3 +95,18 @@ export function resolveLoginReturn(raw: string | null | undefined): LoginReturnT
   }
   return { path, crossApp: false };
 }
+
+/**
+ * # 独立站的登录返回地址
+ *
+ * 各端 LoginPage 原来各写一份 `safeReturnUrl`（7 份几乎逐字相同，只在排版上漂移）。
+ * 只接受站内绝对路径：拒绝 `//host`、反斜杠变形、控制字符，避免登录页被当成开放重定向；
+ * 指回登录页自身的地址视为无效，统一回落到站点根。
+ */
+export function resolveSelfLoginReturn(raw?: string | null, fallback = "/"): string {
+  const safe = safeInternalPath(raw);
+  if (!safe) return fallback;
+  const pathname = safe.split(/[?#]/)[0];
+  if (!pathname || pathname === "/login" || pathname === "/login/") return fallback;
+  return safe;
+}

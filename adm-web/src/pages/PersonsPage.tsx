@@ -67,7 +67,7 @@ export function PersonsPage() {
       filter: true,
       className: "whitespace-nowrap",
       render: (row) => {
-        if (!row.code) return <span className="text-muted">—</span>;
+        if (!row.code) return <span className="text-muted">--</span>;
         const type = row.codeTypeId ? codeTypeName.get(row.codeTypeId) : undefined;
         return (
           <span className="inline-flex items-baseline gap-1.5">
@@ -105,7 +105,7 @@ export function PersonsPage() {
       className: "whitespace-nowrap",
       render: (row) =>
         row.personType === undefined ? (
-          <span className="text-muted">—</span>
+          <span className="text-muted">--</span>
         ) : (
           <span>{personTypeName.get(row.personType) ?? String(row.personType)}</span>
         ),
@@ -125,7 +125,7 @@ export function PersonsPage() {
             ))}
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <span className="text-muted">--</span>
         );
       },
     },
@@ -147,7 +147,7 @@ export function PersonsPage() {
             {maskIdCard(row.idCard)}
           </code>
         ) : (
-          <span className="text-muted">—</span>
+          <span className="text-muted">--</span>
         ),
     },
     { key: "remark", label: "备注", filter: true, truncate: true },

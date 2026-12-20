@@ -30,6 +30,7 @@
   "files": [
     "scripts/export-page-components.mjs",
     "scripts/frontend-kit.mjs",
+    "src/app-navigation.ts",
     "src/auth/AuthContext.tsx",
     "src/auth/RequireAuth.tsx",
     "src/auth/perm.test.ts",
@@ -64,6 +65,7 @@
     "src/components/layout/use-shell-apps.ts",
     "src/components/picker/ManagedPicker.tsx",
     "src/components/spec-column-filter.test.tsx",
+    "src/components/spec-table-sort.test.tsx",
     "src/components/table-types.ts",
     "src/components/ui/DicStatusTag.tsx",
     "src/components/ui/JsonEditor.tsx",
@@ -74,6 +76,7 @@
     "src/components/ui/TemplateEditor.tsx",
     "src/components/ui/accordion.tsx",
     "src/components/ui/audit-password.tsx",
+    "src/components/ui/compat.tree.test.ts",
     "src/components/ui/compat.tsx",
     "src/components/ui/date-range-picker.tsx",
     "src/components/ui/date-time-input.tsx",
@@ -103,10 +106,14 @@
     "src/lib/date-range.ts",
     "src/lib/dayjs.test.ts",
     "src/lib/dayjs.ts",
+    "src/lib/format.test.ts",
+    "src/lib/format.ts",
     "src/lib/http.ts",
     "src/lib/json.test.ts",
     "src/lib/json.ts",
     "src/lib/kit-scope.ts",
+    "src/lib/login-return.test.ts",
+    "src/lib/login-return.ts",
     "src/lib/perm-subject.ts",
     "src/lib/shell.test.ts",
     "src/lib/shell.ts",
@@ -283,7 +290,14 @@
       "remote": "ieh-web",
       "expose": "./ieh-app",
       "port": 5178,
-      "localOverrides": []
+      "localOverrides": [
+        {
+          "file": "src/app-navigation.ts",
+          "owner": "ieh-web",
+          "reason": "菜单历史路径兼容（run 与 run-error 共用 /runs）由本端注册，母版 nav 只留扩展点",
+          "review": "修改路由兼容或菜单解析逻辑时"
+        }
+      ]
     },
     "uiam": {
       "root": "uiam/uiam-web",
@@ -335,6 +349,7 @@
     "src/components/crud/table-prefs.ts",
     "src/components/picker/ManagedPicker.tsx",
     "src/components/spec-column-filter.test.tsx",
+    "src/components/spec-table-sort.test.tsx",
     "src/components/table-types.ts",
     "src/components/ui/DicStatusTag.tsx",
     "src/components/ui/JsonEditor.tsx",
@@ -342,6 +357,7 @@
     "src/components/ui/OptionButtons.tsx",
     "src/components/ui/accordion.tsx",
     "src/components/ui/audit-password.tsx",
+    "src/components/ui/compat.tree.test.ts",
     "src/components/ui/compat.tsx",
     "src/components/ui/date-range-picker.tsx",
     "src/components/ui/date-time-input.tsx",
@@ -361,8 +377,12 @@
     "src/lib/date-range.ts",
     "src/lib/dayjs.test.ts",
     "src/lib/dayjs.ts",
+    "src/lib/format.test.ts",
+    "src/lib/format.ts",
     "src/lib/json.ts",
     "src/lib/kit-scope.ts",
+    "src/lib/login-return.test.ts",
+    "src/lib/login-return.ts",
     "src/lib/utils.ts",
     "src/styles/spec-table.css"
   ]

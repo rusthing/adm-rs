@@ -467,7 +467,7 @@ export function MenusPage() {
             <Badge tone="violet">引用</Badge>
           </span>
         ) : (
-          <span className="text-ink-soft/50">—</span>
+          <span className="text-ink-soft/50">--</span>
         ),
     },
     {
