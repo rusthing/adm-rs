@@ -161,8 +161,12 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
   行明细 `/ieh/run/rows` 只有物理分页、没有 search 变体，按 5.3 第 4 条不挂。
 - jobx `GroupsPage`、oss `OverviewPage` 的「最近文件」：无分页器的全量快照，确认不挂。
 - msg：`MessageTargetPage` **已完成**（2026-12-20，`message_id` / `target_category_id` 数值、
-  `target_id` / `match_labels` 文本）。`EntityPage` 走 `searchEndpoint` 开关，目前只有
-  配了 `searchEndpoint: true` 的实体挂得上，其余实体要等 msg-svr 补 `search/page`。
+  `target_id` / `match_labels` 文本）。`EntityPage` 是「一个页面渲染 17 张表」，列由
+  `FieldConfig` 生成、字段上没有 filter 声明，所以即使打开 `searchEndpoint` 也只换端点、
+  不出漏斗；要挂需先给 `FieldConfig` 加 `filter` 能力并在列生成处透传（同时把
+  `searchable` 的顶部等宽筛选行下线）。msg-svr 侧 `delivery` / `delivery-target` /
+  `delivery-channel` / `delivery-channel-log` / `dead-letter` 五支已有 `search/page`，
+  其余实体还要后端补。
 - dbz：**dbz-svr 目前没有任何 `search/page` 路由**（`dead-letter` 的 `/page`、`/group/page`
   与 `control-panel` 全是手写端点），要挂列筛选得先把这几支切成 `SearchParams` 驱动；
   `kafka-broker` / `kafka-connect` / `sink-connector` 已是 search/page，不受影响。
