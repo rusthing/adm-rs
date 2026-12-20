@@ -952,14 +952,13 @@ fn route_declarations_match_perm_sync_export() {
         .map(|decl| (decl.method.clone(), decl.path.clone()))
         .collect();
 
-    let runtime_routes: BTreeSet<Route> = [
-        ("GET", "/adm/openapi.json"),
-        ("GET", "/adm/swagger-ui"),
-        ("GET", "/adm/swagger-ui/{*rest}"),
-    ]
-    .into_iter()
-    .map(|(method, path)| (method.to_string(), path.to_string()))
-    .collect();
+    // `utoipa` 在装配期挂的 OpenAPI 文档路由，源码里没有 `.route()` 字面量；
+    // `swagger-ui` 的两条路径由中间件按前缀拦截、不是注册路由，`perm-sync`
+    // 的代码路由清单里也没有它们，所以不进 `route.jsonl`。
+    let runtime_routes: BTreeSet<Route> = [("GET", "/adm/openapi.json")]
+        .into_iter()
+        .map(|(method, path)| (method.to_string(), path.to_string()))
+        .collect();
 
     assert_eq!(
         exported.len(),
