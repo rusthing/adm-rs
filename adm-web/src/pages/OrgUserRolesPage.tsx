@@ -4,6 +4,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import { activeRecords } from "@/lib/active";
+import { shortId } from "@/lib/utils";
 import type { AdmOrgUserRoleVo, AdmUserVo, FormValues } from "@/lib/types";
 import { useOrgOptions, useRoleOptions, useUserOptions } from "@/lib/queries";
 
@@ -59,6 +60,14 @@ export function OrgUserRolesPage() {
     {
       key: "orgId",
       label: "组织",
+      // 组织 / 岗位 / 在岗人都是实体外键列：筛选取的是列名（org_id / role_id / user_id），
+      // 选项带上层级全名，条件标签才认得出是哪个部门、哪个岗位。
+      filter: {
+        options: (orgsQuery.data ?? []).map((org) => ({
+          value: org.id,
+          label: org.fullName ?? org.name,
+        })),
+      },
       render: (row) => {
         const org = orgById.get(row.orgId);
         return (
@@ -74,14 +83,21 @@ export function OrgUserRolesPage() {
     {
       key: "roleId",
       label: "岗位",
+      filter: { options: roleOptions() },
       render: (row) => roleById.get(row.roleId)?.name ?? row.roleId,
     },
     {
       key: "userId",
       label: "在岗人",
+      filter: {
+        options: (usersQuery.data ?? []).map((user) => ({
+          value: user.id,
+          label: user.name ? `${user.name}（${shortId(user.id)}）` : shortId(user.id),
+        })),
+      },
       render: (row) => userById.get(row.userId)?.name ?? row.userId,
     },
-    { key: "updateMs", label: "更新时间", type: "datetime", sortable: true },
+    { key: "updateMs", label: "更新时间", type: "datetime", filter: true },
   ];
 
   const fields: CrudField[] = [

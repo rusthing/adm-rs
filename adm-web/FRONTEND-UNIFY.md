@@ -1,20 +1,25 @@
-# 前端统一现状与收敛路线（2026-12-19）
+# 前端统一现状与收敛路线（2026-12-19，2026-12-21 复核）
 
-> 范围：`rusthing` 下 12 个前端（adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh / dtw / smw），外加不在 kit 内的 uiam。
+> 范围：`rusthing` 下 13 个前端（adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh / dtw / smw / uiam）。
 > 判断标准只有一条：**同一个能力，全站只有一份实现**。同一件事有两份以上实现，就算未统一。
 
-## 1. 为什么 dtw-web、smw-web 没被统一
+## 1. 各端档位实况（以 `frontend-kit.json` 为准）
 
-不是漏做，是 `frontend-kit.json` 里它们本来就是另一个档位。
+13 端都已接入 kit，没有「不在 kit 内」的端了：dtw 的 20 处覆盖已全部回收（现在 0 覆盖，
+只在 `dropFiles` 里丢 crud 骨架的 15 个文件，因为它的列表是树 + 地图页、不用 `CrudPage`）；
+smw 已从 `contracts` 升到 `full`，antd 与 `@ant-design/icons` 已移除，UI 全部走 kit。
 
 | 端 | profile | localOverrides | dropFiles | 含义 |
 |---|---|---|---|---|
-| adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong | full（默认） | 0 | 0 | 全量同步母版 UI |
-| ieh | full | 2（`layout/nav.ts`、`nav.test.ts`） | 0 | 只剩导航图标差异 |
-| **dtw** | full | **20** | **19** | 文件同步，但外壳/认证/HTTP/基础件/品牌全被本端覆盖，且整包丢弃 crud 骨架 |
-| **smw** | **contracts** | 0 | 0 | 只同步契约（接口类型、HTTP 契约、依赖检查），UI 层自建 |
+| adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / smw | full（默认） | 0 | 0 | 全量同步母版 UI |
+| ieh | full | 1（`layout/nav.test.ts`） | 0 | 只剩导航图标相关测试差异 |
+| dtw | full | 0 | 15（`components/crud/` 骨架与其测试） | 文件同步，列表走 `SpecTable` 直连、不用 `CrudPage` |
+| uiam | components | 0 | 1 | 只同步共享元件；外壳/页面仍是本端遗产层，逐步迁移 |
 
-### 1.1 dtw：被 20 处覆盖 + 19 个丢弃挂住
+> 下面 §1.1 / §1.2 保留 2026-12-19 当时「为什么没统一」的记录，作为收口过程的依据；
+> 现状以上表为准。dtw 的第 2 步（换 `SpecTable`）与 smw 的第 6 步（去 antd）都已完成。
+
+### 1.1 dtw：被 20 处覆盖 + 19 个丢弃挂住（历史：已收回）
 
 覆盖清单（每条都有 reason/review 记录）：`auth/AuthContext.tsx`、`components/layout/{AppShell,nav,nav.test,use-shell-apps,CommandPalette}.tsx`、`components/ui/{OptionButtons,audit-password,overlay,primitives}.tsx`、`lib/{adm-api,auth-core,auth-storage,http,shell,utils}.ts`、`login/brands.tsx`、`pages/{ProfilePage,NotFoundPage}.tsx`、`scripts/export-page-components.mjs`。
 
@@ -22,7 +27,7 @@
 
 后果：dtw 的列表用的是自己 `ui/primitives.tsx` 里的 `Table` / `SortTh` / `TableWrap` / `TableToolGroup`，**手写 `<thead>`、`<tbody>`，粘性列偏移靠 `stickyLeftOffset` / `stickyRightOffset` / `actionWidth` 手算**。全端 16 处 `<Table>`，分布在 13 个页面。所以「换成 SpecTable」不是换一个 import，而是把每张表的 tbody 逐单元格 JSX 改写成 `columns[].render`——PersonsPage 一个 tbody 就 100+ 行。
 
-### 1.2 smw：只同步契约，UI 是另一套技术栈
+### 1.2 smw：只同步契约，UI 是另一套技术栈（历史：已升 full）
 
 - 依赖栈不同：`antd@6` + `@ant-design/icons` + `ConfigProvider(zhCN)`；**没有 lucide-react、没有 @tanstack/react-query**。
 - 列表用 antd `<Table>` + `Card`/`Space`/`Tag`，工具条是自建 `components/table/SmwTableTools.tsx` + `tablePrefs.ts` + `useSmwTablePrefs.tsx`，查询用自建 `components/query/useLiveQuery.ts`，表单用自建 `components/form/SchemaForm.tsx` + `lib/form-schema.ts`，外壳用自建 `layouts/AppLayout.tsx`，权限用自建 `auth/{PagePerm,PermButton,AuditPasswordInput}.tsx`。
@@ -124,8 +129,19 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 静默丢弃：**漏斗显示了、`total` 也没变**，看起来像「筛选没生效」。这是本轮之前 most 端列表
 「筛不动」的根因。
 
-字段名必须能被 `Column::from_str` 解析，即实体列名 `event_code`；写成 `eventCode` 会被
-`parse` 失败后静默跳过（同样不报错）。
+字段名必须能被 `Column::from_str` 解析。**correction（2026-12-21 实测）**：此前这里写「写成
+`eventCode` 会 parse 失败后静默跳过」，是错的。sea-orm 2.0.4 的派生
+`sea-orm-macros-2.0.4/src/derives/column.rs::impl_col_from_str` 生成的匹配臂是
+
+```rust
+#column_str_snake | #column_str_mixed | #column_name => Ok(#ident::#column_iden)
+```
+
+即「snake_case ｜ lowerCamelCase ｜ 显式 `column_name`」三种写法都认，`eventCode` 能解析到
+`EventCode` 列。真正会静默丢条件的只有两种：① 请求打到 `/page`（§5.1 第一段）；② 列名压根
+不存在（拼错、或字段属于关联表）。
+
+规范仍一律写 snake_case：与 SQL、后端 VO、日志、`ORDER BY` 对得上，拼错时评审更容易发现。
 
 ### 5.2 各端落地情况
 
@@ -142,8 +158,11 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 
 1. **没有分页器的全量快照**：看板卡片、树视图、抽屉内部预览表（`pagination={false}`）。
 2. **自定义聚合端点**：分页参数由业务自定、不解析字段运算符，例如 dcc 检查项的
-   `pageByGroup`、pong 目标的 `page-by-group`、ieh 运行记录的 `records`。挂上只会
-   「显示条件但筛不动」，宁可先不挂。
+   `pageByGroup`、pong 目标的 `page-by-group`、ieh 运行记录的 `records`、adm 的
+   `/adm/online-user/page`（在线会话来自缓存、不是数据库表，只有 `page/size` + 同名筛选
+   字段），以及 dbz `control-panel`、uiam `api-catalog`、dtw `/region/list` 这类快照端点。
+   挂上只会「显示条件但筛不动」，宁可先不挂；这些页面用工具条条件 + 本地过滤（数据量在
+   几十条以内）承担检索。
 3. 要覆盖第 2 类，需要后端把这些端点也切成 `SearchParams` 驱动的 `search/page`。
 4. **单主体快照视图**（2026-12-20 补）：数据范围天然只有一个实例 / 一个定义版本 /
    一次试算，条数在几十条以内、且服务端不提供跨库检索端点。代表：smw `HistoryTrail`
@@ -153,38 +172,91 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
    失真」，后端加 `search` 又没有检索基数，这类视图**不挂列筛选**；需要按条件缩小范围
    时，由上层的实例 / 定义 / 应用域筛选决定范围。
 
-### 5.4 待办（按端列清）
+### 5.4 各端剩余项（2026-12-21 全量复核后重写）
 
-- ieh：数据源 / 任务 / 文件（`/page` → `search/page` + 列筛选，任务是 `group_code`）。
-  运行记录页与行级错误面板**已完成**（2026-12-20）：分别走 `/ieh/run/search/page`、
-  `/ieh/run-error/search/page`，方向/状态/时间范围三个筛选控件下线改由表头承担；
-  行明细 `/ieh/run/rows` 只有物理分页、没有 search 变体，按 5.3 第 4 条不挂。
-- jobx `GroupsPage`、oss `OverviewPage` 的「最近文件」：无分页器的全量快照，确认不挂。
-- msg：`MessageTargetPage` **已完成**（2026-12-20，`message_id` / `target_category_id` 数值、
-  `target_id` / `match_labels` 文本）。`EntityPage` 是「一个页面渲染 17 张表」，列由
-  `FieldConfig` 生成、字段上没有 filter 声明，所以即使打开 `searchEndpoint` 也只换端点、
-  不出漏斗；要挂需先给 `FieldConfig` 加 `filter` 能力并在列生成处透传（同时把
-  `searchable` 的顶部等宽筛选行下线）。msg-svr 侧 `delivery` / `delivery-target` /
-  `delivery-channel` / `delivery-channel-log` / `dead-letter` 五支已有 `search/page`，
-  其余实体还要后端补。
-- dbz：**dbz-svr 目前没有任何 `search/page` 路由**（`dead-letter` 的 `/page`、`/group/page`
-  与 `control-panel` 全是手写端点），要挂列筛选得先把这几支切成 `SearchParams` 驱动；
-  `kafka-broker` / `kafka-connect` / `sink-connector` 已是 search/page，不受影响。
-- syn：错误分析（`/syn/error-group/page`、`/syn/error-group/{id}/instance/page`、
-  `/syn/error-instance/{id}/event/page`）是聚合端点，需按 `SearchParams` 重写后挂；
-  任务 / 幂等已在上文完成。
-- pong：目标 / 运行记录 / 分组（聚合端点优先）。
-- syn：任务 / 幂等 / 错误分析 —— 后端是手写 SeaORM `svc.page`，要挂列筛选得先加
-  `search/page`；`TasksPage` 目前还固定 `pageNum: 1`，缺分页器。
-- uiam：`api-catalog` 与 5 个 tab 的自定义端点。
-- smw：**已全量铺开**（2026-12-20）。`smw-runtime` 新增 `ListSearch`（`Condition` +
-  `sorts` + `page/size`），`smw-svr/src/web/ctrl/list_search.rs` 是唯一翻译点
-  （`SearchParams::from_query` + `build_search_condition`）；instance / instance/mine /
-  definition / task / inbox / audit / job / command / delegate / endpoint 均已有
-  `search/page`，audit 保留 `before_ms + before_id` 游标语义。巡检四表与单主体快照
-  按 5.3 第 4 条不挂。
+先给结论：**13 端的业务列表已经全部落在 `search/page` 上并挂了表头列筛选**，下表只剩少数
+「后端没有 search 变体」或「本来就该不挂」的位置。旧的待办条目（ieh 三页、syn 任务/幂等/错误
+分析、pong 目标/运行记录、uiam 五个 tab、dbz 无 search/page 路由）已全部完成，不再是待办。
+
+| 端 | 已完成（可核对端点） | 剩余 |
+|---|---|---|
+| adm / jobx / oss / dcc | `CrudPage` 内置 `searchPage` + 表头筛选 | jobx `GroupsPage`、oss `OverviewPage` 最近文件：无分页器快照，按 5.3-1 不挂 |
+| alarm | 8 个列表全走 `search/page`（`#[router(crud)]` 自动生成），筛选键为列名 | 无 |
+| dtw | 9 页全部 `searchPage`；`AlertsPage` 改为母版 `specColumnFilterParams` | 无 |
+| smw | instance / mine / definition / task / inbox / audit / job / command / delegate / endpoint 均有 `search/page`（`smw-svr/src/web/ctrl/list_search.rs` 是唯一翻译点，audit 保留 `before_ms + before_id` 游标） | 巡检四表、单主体快照按 5.3-4 不挂 |
+| ieh | 数据源 / 任务 / 文件 / 运行记录（`/ieh/run/search/page`）/ 行级错误（`/ieh/run-error/search/page`） | `/ieh/run/rows` 行明细只有物理分页，无 search 变体，按 5.3-4 不挂 |
+| syn | 任务 `/syn/task/search/page`、幂等 `/syn/idem/search/page`、错误分析 `/syn/error-group/search/page`、`/syn/error-group/search/{id}/instance/page`、`/syn/error-instance/search/{id}/event/page`、源运行 `/syn/source-run/search/page` | 数据源 / 投递：前端用 `/list` 全量快照 + 无分页器，按 5.3-1 不挂 |
+| dbz | kafka-broker / kafka-connect / sink-connector / source-connector（`#[router(crud)]`）+ dead-letter（显式 `search/page`） | `group/page` 与 control-panel 系列是手写端点，要挂筛选得先切 `SearchParams` |
+| pong | 目标 `/pong/target/search/page-by-group`、运行记录 `/pong/probe-run/search/page`，两页都用 `specColumnFilterParams` | 分组树按 5.3-1/4 不挂；`/pong/target/runs` 单目标快照不挂 |
+| uiam | 5 个 tab（监听器 / 路由 / 负载均衡 / 开放接口三张 / 发布历史）统一走 `lib/use-server-page.ts` → `search/page` | `api-catalog` 是全量清单、无分页器，按 5.3-1 不挂 |
+| msg | `MessageTargetPage` 已挂（`message_id` / `target_category_id` 数值、`target_id` / `match_labels` 文本）；msg-svr 侧 `delivery` / `delivery-target` / `delivery-channel` / `delivery-channel-log` / `dead-letter` 五支已有 `search/page` | `EntityPage` 一个页面渲染 17 张表，列由 `FieldConfig` 生成、字段上没有 filter 声明，即使打开 `searchEndpoint` 也只换端点不出漏斗；要挂先给 `FieldConfig` 加 `filter` 能力并在列生成处透传（同时把 `searchable` 的顶部等宽筛选行下线），其余实体还要后端补 |
 
 ### 5.5 参数类型
 
 各端 `api/client.ts` 的 `QueryParams` 统一为 `PageQuery`（`[key]: QueryValue`，值可为数组），
 否则枚举多选的 `字段-0/字段-1` 编译期就过不去；序列化统一走 kit `lib/http` 的 `toQueryString`。
+
+## 9. 本轮全量复核与整改（2026-12-21）
+
+做法：以 `frontend-kit.json` 的 `files` / `componentFiles` / `contractFiles` / `optionalFiles` /
+`dropFiles` 算出每个端「不受管的自有文件」，再对这些文件跑规则正则（裸 `<table>`、
+`window.confirm`、文字按钮「重置/更多/全部展开/全部收起」、原生 `datetime-local`、工具条
+`共 N 条`、`type="checkbox"`、`/page` 端点、整数枚举缺 `type:"number"`），最后逐条人工核对
+上下文排除误报。**只看函数名判断「筛选打到 `/page`」会误报**：必须解析
+`export const XxxApi = { … }` 块拿到方法→URL 映射才能定论。
+
+### 9.1 母版自身（adm-web）查出的问题
+
+| 文件 | 问题 | 处理 |
+|---|---|---|
+| `src/components/ui/primitives.tsx` | `ResetFiltersButton` 渲染成「图标 + 文字『重置』」，与自身 JSDoc 重复两段都写「只留图标」、与 TABLE-TOOLS §7-2 冲突 | 改 28×28 图标按钮（`RotateCcw` `size-3.5`），label 默认「重置关键字与筛选条件」，删重复注释 |
+| `src/pages/OrgUserRolesPage.tsx` | 组织 / 岗位 / 在岗人 / 更新时间四个实体列零列筛选 | 四列补 `filter`（orgsQuery `fullName ?? name`、`roleOptions()`、`name（shortId(id)）`、`updateMs` 加 `type:"datetime"`） |
+| `src/components/ui/row-actions-menu.tsx` | 只在 `componentFiles`，`full` 档端拿不到，规则 6/7 要求「更多」用它 | 纳入 `files`（kit 1.1.8 → 1.1.10，受管文件 114 个） |
+| `src/pages/PermissionsPage.tsx` | 删除按钮 `title` 与 `aria-label` 不一致 | 统一为「删除这条 URN」 |
+| `src/components/ui/overlay.tsx` | `ConfirmOptions` 不支持「勾选才可确认」 | 新增 `requireCheck?: string`，状态随 options 变化复位，参与 disabled 与 run 早退 |
+
+### 9.2 各端修正
+
+- alarm `pages/categories`：文字「全部展开/全部收起」→ `TreeExpandControls`（`allExpanded` /
+  `allCollapsed` 由 `expandableKeys` × `expandedKeys` 算），清 `ExpandOutlined/CompressOutlined`。
+- dtw `pages/AlertsPage`：删手写 `enumFirst`（枚举多选只取 `values[0]`、空值档不发参数）与
+  `buildAlertFilterParams` / `compactQuery`，改母版 `specColumnFilterParams(columns, columnFilters)`；
+  `hasFilters` 改 `Object.keys(columnFilters).length > 0`（SpecTable 清空是 delete 键）；
+  删重复实现 `lib/filters.ts` + `lib/filters.test.ts`。
+- dtw `pages/RegionsPage`、`pages/RegionRulesPage`：文字展开控件 → `TreeExpandControls`，
+  `expandableIds` 由 `allExpandableIds(baseTree)` memo 出来（Set）。
+- pong `pages/groups`：同上换 `TreeExpandControls`；`pages/targets` 与 `TargetForm`：原生
+  `datetime-local` → `DateTimeInput`（毫秒 `number | null`，`openSilence` 默认一小时后、
+  `setSeconds(0,0)`），删 `dic/index.ts`、`lib/format.ts` 各一份 `datetimeLocalToMs` /
+  `msToDatetimeLocal`。
+- smw `pages/AuditPage`：`<Input type="datetime-local">` → `DateTimeInput precision="datetime"`，
+  `QueryValues.before_ms` 改 `number | null`，去掉两处 `new Date().getTime()`。
+- syn `features/tasks/verdict/DecisionTable`：手写两个文字展开按钮 → `TreeExpandControls dense`，
+  `foldableIds` 取 `childIds.length > 0` 的行。
+- alarm `src/api/{alert,event-category,event-log,event-policy,policy-silence,send}.ts`：删掉
+  6 个仍指向 `/{crud}/page` 的 `page()` 方法（全端零调用，留着就是「按函数名选它 → 筛选
+  静默失效」的陷阱）；详情抽屉用的 `listByAlert`（`/page` + `_size` + `_orderBy`）保留，
+  它本来就不是列表检索。
+- dbz `pages/kafka-connector`：工具条 `共 {n} 个连接器（含未纳管）` 去掉总数（SpecTable 底部左下
+  已有「共 N 条」），只留说明。
+- uiam `components/ConfirmDialog`：重写为母版 `KitConfirmDialog` 的**适配器**（对外保留
+  `open/onCancel/onConfirm/requireCheck/busy`，内部映射 `options/onClose`、`busy → loading`），
+  16 个调用点零改动；`apps/ProfileApp`：文字「全部收起/全部展开」→ `TreeExpandControls dense`。
+
+### 9.3 判定为「不违规、不改」的项（附理由，避免下一轮重复报）
+
+矩阵编辑器 / 专用表格：syn `AssertEditor`、`MappingEditor`、`RuleMatrix`、`DecisionTable` 矩阵区、
+dtw `MapCalibrationModal`、uiam `ApiApp` 的 `table.tbl.catalog-schema`（抽屉内字段预览）。
+其余：`showTotal: total => 共 N 条` 与 SpecTable 默认文案同源不算重复；空态 `EmptyState` 里的
+「重置」是空态引导动作；dbz `kafka-connector` 是集群全量快照不需要列筛选；msg `EntityPage`
+缺 filter 能力是后端待办（见 5.4）；各端整数枚举列均已声明 `type:"number"`。
+uiam `shell/Desktop.tsx` 两处 `window.confirm` 是**外壳同步守卫**（`discardChanges` 必须同步
+返回布尔、`before-stop` 事件必须在同一 tick 里 `preventDefault`），换成 `useConfirm()` 会破坏
+语义，保留；页面级删除/退出确认已统一走 `ConfirmDialog`。
+
+### 9.4 kit 1.1.10 变更
+
+1. `ResetFiltersButton` 图标化（母版 `primitives.tsx`）。
+2. `src/components/ui/row-actions-menu.tsx` 升为受管文件，13 端同源。
+3. `ConfirmOptions.requireCheck`（母版 `overlay.tsx`），uiam 的 `ConfirmDialog` 适配器靠它兜住
+   「删库/强退」这类要勾选确认的动作。

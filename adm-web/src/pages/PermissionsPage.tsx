@@ -113,7 +113,7 @@ function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: str
               variant="ghost"
               size="md"
               aria-label="删除这条 URN"
-              title="删除"
+              title="删除这条 URN"
               onClick={() => commit(shown.filter((_, i) => i !== index))}
             >
               <X size={14} />
