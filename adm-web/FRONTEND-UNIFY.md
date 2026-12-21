@@ -264,3 +264,26 @@ uiam `shell/Desktop.tsx` 两处 `window.confirm` 是**外壳同步守卫**（`di
 2. `src/components/ui/row-actions-menu.tsx` 升为受管文件，13 端同源。
 3. `ConfirmOptions.requireCheck`（母版 `overlay.tsx`），uiam 的 `ConfirmDialog` 适配器靠它兜住
    「删库/强退」这类要勾选确认的动作。
+
+### 9.5 kit 1.1.11：`useAsync` 占位值引用必须稳定（2026-12-21 晚追加）
+
+线上实测 `alarm-web` 事件分类页直接白屏，控制台 `Minified React error #185`
+（Maximum update depth exceeded）。根因不在该页的渲染逻辑，而在 `useAsync`：
+
+```ts
+const data = local ? local.value : (query.data ?? initial);   // initial 是调用点的内联字面量
+```
+
+调用点几乎都写成 `useAsync(fetcher, deps, [], key)`。`[]` 每次渲染都是新数组，
+服务端数据到达前 `data` 的引用每帧都变；只要页面把 `data` 派生成 `useMemo` 再喂给
+`useEffect` 里的 `setState`，就形成「渲染 → 新引用 → setState → 再渲染」自激。
+
+修法（母版 `src/lib/useAsync.ts`，kit 1.1.11，13 端同步）：
+
+- 占位值冻结在首次渲染那一份：`const initialRef = useRef(initial)`，`data` 用
+  `query.data ?? initialRef.current`。占位本就没有「随渲染更新」的语义。
+- 页面侧再加一道：派生数组驱动的 `setState` 要按键集比较，键集没变就返回原引用
+  （`alarm-web/src/pages/categories/index.tsx` 已改）。
+
+**判定口径**：`useAsync` 的 `initial` 一律当静态占位看待，不要传「会随时间变化」的值；
+需要动态初值时应在拿到数据后由 `setData` 改写，而不是改 `initial`。
