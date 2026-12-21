@@ -189,7 +189,7 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 | dbz | kafka-broker / kafka-connect / sink-connector / source-connector（`#[router(crud)]`）+ dead-letter（显式 `search/page`） | `group/page` 与 control-panel 系列是手写端点，要挂筛选得先切 `SearchParams` |
 | pong | 目标 `/pong/target/search/page-by-group`、运行记录 `/pong/probe-run/search/page`，两页都用 `specColumnFilterParams` | 分组树按 5.3-1/4 不挂；`/pong/target/runs` 单目标快照不挂 |
 | uiam | 5 个 tab（监听器 / 路由 / 负载均衡 / 开放接口三张 / 发布历史）统一走 `lib/use-server-page.ts` → `search/page` | `api-catalog` 是全量清单、无分页器，按 5.3-1 不挂 |
-| msg | `MessageTargetPage` 已挂（`message_id` / `target_category_id` 数值、`target_id` / `match_labels` 文本）；msg-svr 侧 `delivery` / `delivery-target` / `delivery-channel` / `delivery-channel-log` / `dead-letter` 五支已有 `search/page` | `EntityPage` 一个页面渲染 17 张表，列由 `FieldConfig` 生成、字段上没有 filter 声明，即使打开 `searchEndpoint` 也只换端点不出漏斗；要挂先给 `FieldConfig` 加 `filter` 能力并在列生成处透传（同时把 `searchable` 的顶部等宽筛选行下线），其余实体还要后端补 |
+| msg | `MessageTargetPage` 已挂；`EntityPage` **也已挂**（2026-12-21 复核纠错：`defaultColumnFilter` 按 `field.kind` 自动推断漏斗，`text→ct`、`bool→布尔`、`dic/select→枚举`、`u64→number`、`ms→datetime`，列定义处 `...(columnFilter ? { filter } : {})`，参数由 `specColumnFilterParams(columnsRef.current, …)` 随分页请求下发，`searchEndpoint` 默认即 true → `/{entity}/search/page`）。msg-svr 12 支 `#[router(crud)]` 自动生成 `search/page`，`delivery` / `delivery-target` / `delivery-channel` / `delivery-channel-log` / `dead-letter` 是显式 `search/page` | 无（此前的「FieldConfig 缺 filter」判断是扫描器只看字面量 `filter:` 造成的误报，`ref` 外键与 `categoryCode` 子树列按 5.3 不挂） |
 
 ### 5.5 参数类型
 
@@ -247,6 +247,10 @@ dtw 20 处、ieh 2 处 `localOverrides` 全部清零，回归「超集 + app.con
 
 矩阵编辑器 / 专用表格：syn `AssertEditor`、`MappingEditor`、`RuleMatrix`、`DecisionTable` 矩阵区、
 dtw `MapCalibrationModal`、uiam `ApiApp` 的 `table.tbl.catalog-schema`（抽屉内字段预览）。
+
+扫描器口径提醒：判「有没有列筛选」不能只 grep 字面量 `filter:`——`msg EntityPage`、
+uiam `Tabs` 这类由元数据推导列的页面，漏斗是 `defaultColumnFilter` / `column-filter.ts`
+按 `kind` 算出来的，字面量扫描必然误报。
 其余：`showTotal: total => 共 N 条` 与 SpecTable 默认文案同源不算重复；空态 `EmptyState` 里的
 「重置」是空态引导动作；dbz `kafka-connector` 是集群全量快照不需要列筛选；msg `EntityPage`
 缺 filter 能力是后端待办（见 5.4）；各端整数枚举列均已声明 `type:"number"`。
