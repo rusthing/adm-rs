@@ -557,9 +557,10 @@ export function LoginLogsPage() {
           toForm={() => ({})}
           toPayload={() => ({})}
           footerPanel={
-            /* 「人员信息 + 会话操作」是左右两块并列结构，中间给可拖动隔离栏（规范 7），
-               宽度记在本机，双击复位、方向键微调。 */
-            <div className="flex shrink-0 flex-col gap-4 lg:h-[286px] lg:flex-row">
+            /* 列表与详情是上下两块结构、人员信息与会话操作是左右两块结构，两条隔离栏都要有
+               （规范 §7）：上下那条由 CrudPage 统一给（高度记在 adm-login-logs-footer-panel），
+               左右这条在这里给，宽度记在本机，双击复位、方向键微调。 */
+            <div className="flex h-full min-h-0 flex-col gap-4 lg:flex-row">
               <SplitPane
                 storageKey="adm-login-logs.split"
                 initial={300}

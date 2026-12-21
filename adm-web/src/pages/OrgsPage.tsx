@@ -420,6 +420,8 @@ export function OrgsPage() {
         options: activeRecords(allOrgTypesQuery.data).map((type) => ({ value: type.id, label: type.name })),
       },
       className: "whitespace-nowrap",
+      // 类型是字典列：按「表头 + 内容」实测宽度，不再均分剩余空间（规范 §6b）。
+      fitWidth: true,
       render: (row) =>
         row.orgTypeId ? (
           <span>{orgTypeName.get(row.orgTypeId) ?? shortId(row.orgTypeId)}</span>
@@ -434,8 +436,10 @@ export function OrgsPage() {
       filter: true,
       truncate: true,
       truncateClassName: "max-w-[180px]",
+      // 外部组织编号长度稳定，给固定宽度，避免自适应把剩余空间全塞给编码列。
+      width: 160,
     },
-    { key: "remark", label: "备注", filter: true, truncate: true },
+    { key: "remark", label: "备注", filter: true, truncate: true, width: 240 },
     { key: "enabled", label: "启用", filter: true, className: "whitespace-nowrap", toggle: {} },
   ];
 
