@@ -4,7 +4,7 @@ import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
-import { Button, EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
+import { EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
 import { TabBar } from "@/components/ui/tabs";
 import { useAuth } from "@/auth/AuthContext";
 import { activeRecords } from "@/lib/active";
@@ -18,6 +18,8 @@ import type {
   PageQuery,
 } from "@/lib/types";
 import { cn, formatMs, shortId } from "@/lib/utils";
+import { SpecTable } from "@/components/SpecTable";
+import { SplitPane } from "@/components/ui/split-pane";
 
 /** 进行中会话的联动窗口随当前时间向前扩展；已结束会话固定到登出时间。 */
 function sessionEndMs(row: AdmLoginLogVo): number {
@@ -195,15 +197,7 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
           </p>
         </div>
         {row?.userId && canRead && total > 0 && (
-          <div className="flex items-center gap-1.5 text-[11px] text-muted">
-            <Button size="xs" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              上一页
-            </Button>
-            <span className="tabular-nums">{page}/{pageCount} · {total} 条</span>
-            <Button size="xs" variant="ghost" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>
-              下一页
-            </Button>
-          </div>
+          <span className="text-[11px] tabular-nums text-muted">共 {total} 条 · 第 {page}/{pageCount} 页</span>
         )}
       </header>
 
@@ -223,28 +217,25 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
         ) : logs.length === 0 ? (
           <div className="py-7"><EmptyState title="该时段暂无操作审计" description="当前只记录口令校验等少量审计，普通增删改尚未全部写入操作日志。" /></div>
         ) : (
-          <table className="w-full min-w-[620px] border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-sunken">
-              <tr className="border-b border-line text-[11px] text-muted">
-                <th className="px-3 py-2 font-medium">操作时间</th>
-                <th className="px-3 py-2 font-medium">类型</th>
-                <th className="px-3 py-2 font-medium">操作</th>
-                <th className="px-3 py-2 font-medium">访问路径</th>
-                <th className="px-3 py-2 font-medium">备注</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((log: AdmOpLogVo) => (
-                <tr key={log.id} className="border-b border-line/70 text-[11.5px] last:border-b-0 hover:bg-row-hover">
-                  <td className="whitespace-nowrap px-3 py-2 text-ink-soft">{formatMs(log.createMs)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-ink-soft">{typeNames.get(log.opTypeCode) ?? log.opTypeCode}</td>
-                  <td className="max-w-[180px] truncate px-3 py-2 text-ink" title={log.opTitle}>{log.opTitle}</td>
-                  <td className="max-w-[230px] truncate px-3 py-2 font-mono text-[10.5px] text-muted" title={log.opUrn}>{log.opUrn}</td>
-                  <td className="max-w-[160px] truncate px-3 py-2 text-muted" title={log.remark}>{log.remark || "--"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <SpecTable<AdmOpLogVo>
+            pageKey="adm-login-session-ops"
+            minWidth={620}
+            sortable={false}
+            seq={false}
+            tools={["refresh"]}
+            columns={[
+              { title: "操作时间", dataIndex: "createMs", render: (_value, log) => <span className="text-ink-soft">{formatMs(log.createMs)}</span> },
+              { title: "类型", dataIndex: "opTypeCode", render: (_value, log) => <span className="text-ink-soft">{typeNames.get(log.opTypeCode) ?? log.opTypeCode}</span> },
+              { title: "操作", dataIndex: "opTitle", ellipsis: true, render: (_value, log) => <span className="text-ink">{log.opTitle}</span> },
+              { title: "访问路径", dataIndex: "opUrn", ellipsis: true, render: (_value, log) => <span className="font-mono text-[10.5px] text-muted">{log.opUrn}</span> },
+              { title: "备注", dataIndex: "remark", ellipsis: true, render: (_value, log) => <span className="text-muted">{log.remark || "--"}</span> },
+            ]}
+            dataSource={logs}
+            rowKey="id"
+            loading={query.isLoading}
+            onReload={() => void query.refetch()}
+            pagination={{ current: page, pageSize: OP_PAGE_SIZE, total, onChange: setPage }}
+          />
         )}
       </div>
     </section>
@@ -566,9 +557,20 @@ export function LoginLogsPage() {
           toForm={() => ({})}
           toPayload={() => ({})}
           footerPanel={
-            <div className="grid shrink-0 grid-cols-1 gap-4 lg:h-[286px] lg:grid-cols-[300px_minmax(0,1fr)]">
-              <UserPersonDetail row={selected} directory={directory} />
-              <SessionOps row={selected} canRead={canReadOps} />
+            /* 「人员信息 + 会话操作」是左右两块并列结构，中间给可拖动隔离栏（规范 7），
+               宽度记在本机，双击复位、方向键微调。 */
+            <div className="flex shrink-0 flex-col gap-4 lg:h-[286px] lg:flex-row">
+              <SplitPane
+                storageKey="adm-login-logs.split"
+                initial={300}
+                min={220}
+                max={480}
+                label="调整人员信息栏宽度"
+                className="gap-0"
+                firstClassName="pr-3"
+                first={<UserPersonDetail row={selected} directory={directory} />}
+                second={<SessionOps row={selected} canRead={canReadOps} />}
+              />
             </div>
           }
         />

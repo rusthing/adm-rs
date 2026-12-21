@@ -7,7 +7,6 @@ import {
   EmptyState,
   ErrorBlock,
   PageHeader,
-  Pagination,
   SearchInput,
   Select,
   Spinner,
@@ -18,7 +17,8 @@ import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
 import { onlineUserApi, opLogApi } from "@/lib/api";
 import type { AdmOnlineStatsVo, AdmOnlineUserVo, AdmOpLogVo } from "@/lib/types";
-import { cn, formatMs, shortId } from "@/lib/utils";
+import { SpecTable, type SpecColumn } from "@/components/SpecTable";
+import { formatMs, shortId } from "@/lib/utils";
 
 const CLIENT_TYPE_LABELS: Record<string, string> = {
   web: "浏览器",
@@ -103,7 +103,8 @@ function SessionOps({ sessionId, canRead }: { sessionId: string; canRead: boolea
   });
 
   if (!canRead) {
-    return (
+
+  return (
       <EmptyState
         title="无操作日志查看权限"
         description="如需查看这次登录产生的操作，请授予操作日志只读权限。"
@@ -612,6 +613,92 @@ export function OnlineUsersPage() {
     }
   };
 
+    /**
+   * 列定义：操作列（配置上限 / 强制下线）交给 SpecTable 定宽与右固定；
+   * 账号列两行展示，避免昵称与会话号各占一列把表格撑宽。
+   */
+  const onlineColumns: SpecColumn<AdmOnlineUserVo>[] = [
+    {
+      title: "账号",
+      dataIndex: "userName",
+      render: (_value, row) => (
+        <span className="flex flex-col leading-tight">
+          <span className="text-ink">{row.userName ?? "--"}</span>
+          <span className="text-[10.5px] text-muted">
+            {row.nickName ? `${row.nickName} · ` : ""}
+            {row.userId ? `#${shortId(row.userId)}` : "未知账号"}
+          </span>
+        </span>
+      ),
+    },
+    {
+      title: "客户端",
+      dataIndex: "clientType",
+      render: (_value, row) => <span className="text-ink-soft">{clientTypeLabel(row.clientType)}</span>,
+    },
+    {
+      title: "登录 IP",
+      dataIndex: "loginIp",
+      render: (_value, row) => <span className="font-mono text-[11px] text-ink-soft">{row.loginIp}</span>,
+    },
+    {
+      title: "登录时间",
+      dataIndex: "loginMs",
+      render: (_value, row) => <span className="text-ink-soft">{formatMs(row.loginMs)}</span>,
+    },
+    {
+      title: "最后活跃",
+      dataIndex: "lastActiveMs",
+      render: (_value, row) => <span className="text-ink-soft">{relative(Number(row.lastActiveMs), now)}</span>,
+    },
+    {
+      title: "空闲剩余",
+      dataIndex: "expireMs",
+      render: (_value, row) => {
+        const left = remaining(Number(row.expireMs), now);
+        return <Badge tone={left.tone}>{left.text}</Badge>;
+      },
+    },
+    {
+      title: "操作",
+      key: "__actions",
+      align: "right",
+      hideable: false,
+      render: (_value, row) => (
+        <span className="flex items-center justify-end gap-1">
+          {canEditLimit && row.userId && (
+            <button
+              type="button"
+              aria-label={`设置「${row.userName ?? row.loginIp}」的会话上限`}
+              title="设置会话上限"
+              onClick={(event) => {
+                event.stopPropagation();
+                setLimitUser(row);
+              }}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+            >
+              <Settings2 size={14} />
+            </button>
+          )}
+          {canKick && (
+            <button
+              type="button"
+              aria-label={`强制「${row.userName ?? row.loginIp}」下线`}
+              title="强制下线"
+              onClick={(event) => {
+                event.stopPropagation();
+                void kick(row);
+              }}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
+            >
+              <LogOut size={14} />
+            </button>
+          )}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -690,158 +777,71 @@ export function OnlineUsersPage() {
         </div>
       )}
 
-      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-panel">
-        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchInput
-            value={keywordDraft}
-            onChange={setKeywordDraft}
-            onEnter={applyKeyword}
-            onEscape={() => {
-              setKeywordDraft("");
-              setKeyword("");
-              setPage(1);
-            }}
-            placeholder="搜索账号 / 昵称 / 登录 IP / 会话 ID"
-            className="w-[280px]"
+      {query.isError && (
+        <div className="mb-3">
+          <ErrorBlock
+            title="在线会话加载失败"
+            error={query.error instanceof Error ? query.error : new Error("查询失败")}
+            onRetry={() => void query.refetch()}
           />
-          <Select
-            value={clientType}
-            onChange={(event) => {
-              setClientType(event.target.value);
-              setPage(1);
-            }}
-            className="h-8 w-[130px]"
-            aria-label="客户端类型"
-          >
-            <option value="">全部客户端</option>
-            {CLIENT_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-          <span className="ml-auto text-[11.5px] text-muted">
-            {query.isFetching ? "刷新中…" : ""}
-          </span>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left">
-              <thead className="sticky top-0 z-10 bg-sunken">
-                <tr className="border-b border-line text-[11px] text-muted">
-                  <th className="px-3 py-2 font-medium">账号</th>
-                  <th className="px-3 py-2 font-medium">客户端</th>
-                  <th className="px-3 py-2 font-medium">登录 IP</th>
-                  <th className="px-3 py-2 font-medium">登录时间</th>
-                  <th className="px-3 py-2 font-medium">最后活跃</th>
-                  <th className="px-3 py-2 font-medium">空闲剩余</th>
-                  <th className="px-3 py-2 text-right font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {query.isLoading || query.isError || rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="border-b border-line px-3 py-2">
-                      <div className="flex min-h-[240px] items-center justify-center">
-                        {query.isLoading ? (
-                          <Spinner label="在线会话加载中…" />
-                        ) : query.isError ? (
-                          <ErrorBlock
-                            title="在线会话加载失败"
-                            error={query.error instanceof Error ? query.error : new Error("查询失败")}
-                            onRetry={() => void query.refetch()}
-                          />
-                        ) : (
-                          <EmptyState
-                            title="当前没有在线会话"
-                            description={
-                              keyword || clientType
-                                ? "换个关键字或清空筛选再试。"
-                                : "有人登录后这里会出现他的会话，页面每 10 秒自动刷新。"
-                            }
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ) : rows.map((row) => {
-                  const left = remaining(Number(row.expireMs), now);
-                  return (
-                    <tr
-                      key={row.id}
-                      onClick={() => setSelected(row)}
-                      className={cn(
-                        "cursor-pointer border-b border-line/70 text-[12px] last:border-b-0 hover:bg-row-hover",
-                        selected?.id === row.id && "bg-accent-soft/40",
-                      )}
-                    >
-                      <td className="whitespace-nowrap px-3 py-2">
-                        <span className="flex flex-col leading-tight">
-                          <span className="text-ink">{row.userName ?? "--"}</span>
-                          <span className="text-[10.5px] text-muted">
-                            {row.nickName ? `${row.nickName} · ` : ""}
-                            {row.userId ? `#${shortId(row.userId)}` : "未知账号"}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-ink-soft">
-                        {clientTypeLabel(row.clientType)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-ink-soft">
-                        {row.loginIp}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-ink-soft">
-                        {formatMs(row.loginMs)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-ink-soft">
-                        {relative(Number(row.lastActiveMs), now)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2">
-                        <Badge tone={left.tone}>{left.text}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right">
-                        {canEditLimit && row.userId && (
-                          <button
-                            type="button"
-                            aria-label={`设置「${row.userName ?? row.loginIp}」的会话上限`}
-                            title="设置会话上限"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setLimitUser(row);
-                            }}
-                            className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
-                          >
-                            <Settings2 size={14} />
-                          </button>
-                        )}
-                        {canKick && (
-                          <button
-                            type="button"
-                            aria-label={`强制「${row.userName ?? row.loginIp}」下线`}
-                            title="强制下线"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void kick(row);
-                            }}
-                            className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
-                          >
-                            <LogOut size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
         </div>
+      )}
 
-        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-3 py-2">
-          <span className="text-[11px] text-muted">
-            {autoRefresh ? `每 ${REFRESH_MS / 1000} 秒自动刷新` : "自动刷新已关闭"}
-          </span>
-          <Pagination page={page} size={PAGE_SIZE} total={total} onChange={setPage} />
-        </footer>
+      {/* 列表统一走 SpecTable（规范：不得各页手写表格）：
+          序号与首列左固定、操作列右固定并按内容定宽、列名行固定、条件栏与工具栏同一行。 */}
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-line bg-surface shadow-panel">
+        <SpecTable<AdmOnlineUserVo>
+          pageKey="adm-online-users"
+          minWidth={860}
+          columns={onlineColumns}
+          dataSource={rows}
+          rowKey="id"
+          loading={query.isLoading}
+          sortable={false}
+          onReload={() => void query.refetch()}
+          toolbarRow="panel"
+          toolbarLeft={
+            <>
+              <SearchInput
+                value={keywordDraft}
+                onChange={setKeywordDraft}
+                onEnter={applyKeyword}
+                onEscape={() => {
+                  setKeywordDraft("");
+                  setKeyword("");
+                  setPage(1);
+                }}
+                placeholder="搜索账号 / 昵称 / 登录 IP / 会话 ID"
+                className="w-[280px]"
+              />
+              <Select
+                value={clientType}
+                onChange={(event) => {
+                  setClientType(event.target.value);
+                  setPage(1);
+                }}
+                className="h-8 w-[130px]"
+                aria-label="客户端类型"
+              >
+                <option value="">全部客户端</option>
+                {CLIENT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+              <span className="ml-auto text-[11.5px] text-muted">
+                {autoRefresh ? `每 ${REFRESH_MS / 1000} 秒自动刷新` : "自动刷新已关闭"}
+                {query.isFetching ? " · 刷新中…" : ""}
+              </span>
+            </>
+          }
+          pagination={{ current: page, pageSize: PAGE_SIZE, total, onChange: setPage }}
+          onRow={(row) => ({
+            onClick: () => setSelected(row),
+            className: selected?.id === row.id ? "bg-accent-soft/40" : undefined,
+          })}
+        />
       </section>
 
       <SessionDrawer
