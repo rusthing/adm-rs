@@ -655,6 +655,7 @@ export function RolesPage() {
     {
       key: "remark",
       label: "备注",
+      width: 240,
       filter: true,
       truncate: true,
       truncateClassName: "max-w-[320px] max-[1400px]:max-w-[180px]",

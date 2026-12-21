@@ -10,8 +10,8 @@ function optionalText(value: FormValues[string]): string | null {
 
 const columns: CrudColumn<AdmRealmVo>[] = [
   { key: "name", label: "领域", filter: true, render: (row) => <span className="font-medium text-ink">{row.name}</span> },
-  { key: "code", label: "编码", filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
-  { key: "remark", label: "备注", filter: true, truncate: true },
+  { key: "code", label: "编码", width: 160, filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
+  { key: "remark", label: "备注", width: 240, filter: true, truncate: true },
   { key: "enabled", label: "启用", filter: true, toggle: {} },
 ];
 
