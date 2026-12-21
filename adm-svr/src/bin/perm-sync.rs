@@ -50,6 +50,12 @@ struct Args {
     /// 跳过 Redis 快照写入（演练用）
     #[arg(long)]
     skip_snapshot: bool,
+    /// 不写库，只重算并发布 Redis 快照（运维修复用：库改过、要重新下发时）
+    ///
+    /// 默认只有 `--apply` 才会写 Redis：dry-run 不落任何变更，否则网关会被一份
+    /// 「没有对应库改动」的新版本号触发重载，版本号涨了而内容其实是旧的。
+    #[arg(long)]
+    republish_snapshot: bool,
     /// 把重算后的快照写到文件，便于迁移前后比对
     #[arg(long)]
     snapshot_out: Option<String>,
@@ -821,7 +827,6 @@ fn load_code_route_file(path: &str) -> Result<Vec<(String, String)>> {
 fn code_routes(
     datasets: &[Dataset],
     extra: &[String],
-    config: Option<&AppConfig>,
 ) -> Result<HashMap<String, Vec<(String, String)>>> {
     let mut map: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for item in extra {
@@ -834,21 +839,25 @@ fn code_routes(
     }
     // adm-svr 的代码清单由本进程直接收集，不需要外部文件。
     // 口径必须与 `contract_gate` 一致：业务路由（宏 + `declare_route`）+ 框架路由
-    // （`/{svc}/openapi.json`）+ 按配置声明的文档视图路由，否则会把自己上报的框架
-    // 路由误判成「数据声明了代码里不存在的路由」。
-    // 没有配置就不知道文档视图挂不挂，代码清单是不完整的，比下去只会产生假冲突；
-    // 静态模式因此不比 adm-svr，交给各仓 `contract_gate`（它按仓里的 toml 判）。
+    // （`/{svc}/openapi.json`）+ 契约面 UI 两条（`/{svc}/swagger-ui` 与其通配），
+    // 否则会把自己上报的框架路由误判成「数据声明了代码里不存在的路由」。
+    //
+    // UI 两条**不读部署配置**：声明是平台口径，挂不挂 UI 是部署选择（`openapi-ui`
+    // 在 KV 里，本进程读不到，读到缺省 `local` 就会把两条声明判成冲突——这正是
+    // 早前按配置声明导致 2 条假冲突的原因）。口径与 `check_route_declarations` 相同。
     let has_adm = datasets.iter().any(|dataset| dataset.svc == "adm-svr");
-    if has_adm && config.is_some() {
-        if let Some(config) = config {
-            robotech::web::declare_swagger_routes("adm", config.web.openapi_ui);
-        }
+    if has_adm {
         let mut specs: Vec<(String, String)> = robotech::web::collect_route_specs()
             .into_iter()
             .map(|spec| (spec.method.to_ascii_uppercase(), spec.template.to_string()))
             .collect();
         specs.extend(
             robotech::web::gateway_route_specs("adm")
+                .into_iter()
+                .map(|(method, template)| (method.to_ascii_uppercase(), template)),
+        );
+        specs.extend(
+            robotech::web::swagger_ui_specs("adm")
                 .into_iter()
                 .map(|(method, template)| (method.to_ascii_uppercase(), template)),
         );
@@ -2772,15 +2781,12 @@ async fn main() -> Result<()> {
 
     let group_names = group_name_map(&datasets);
 
-    // 静态模式没有配置，只能比「与配置无关」的代码路由：业务路由与框架的
-    // `/{svc}/openapi.json`。文档视图挂不挂由 `web.openapi-ui` 决定，静态阶段不判。
+    // 代码清单只看「代码事实」，与部署配置无关（见 `code_routes`），所以这里一次算完：
+    // 静态校验与落库前都走同一份清单，连契约面的两条 UI 路由一起比。
+    let code = code_routes(&datasets, &args.code_routes)?;
+    diff_code_routes(&datasets, &code, &mut diff);
+
     if args.check_only {
-        let code = code_routes(&datasets, &args.code_routes, None)?;
-        diff_code_routes(&datasets, &code, &mut diff);
-        diff.notes.push(
-            "静态模式无配置：跳过 adm-svr 的代码路由比对（含文档视图），由各仓 contract_gate 守"
-                .to_string(),
-        );
         print_diff(&diff, args.json)?;
         if diff.is_blocked() {
             bail!("静态校验发现冲突或代码有但数据未声明");
@@ -2817,16 +2823,14 @@ async fn main() -> Result<()> {
     robotech::db::setup_db_conn(app_config.db.clone(), &None)
         .await
         .map_err(|error| anyhow!("连接数据库失败：{error:?}"))?;
-    if !args.skip_snapshot {
+    let publish = args.apply || args.republish_snapshot;
+    if !args.skip_snapshot && publish {
         robotech::redis::setup_redis_conn(app_config.redis.clone(), &None)
             .await
             .map_err(|error| anyhow!("连接 Redis 失败：{error:?}"))?;
     }
 
-    // 有配置了，补一次带文档视图模式的代码比对（静态阶段已比过配置无关的部分）
-    let code = code_routes(&datasets, &args.code_routes, Some(&app_config))?;
-    diff_code_routes(&datasets, &code, &mut diff);
-
+    // 代码路由比对已在上面（静态阶段之前）完成；那份清单与配置无关，不再重比。
     let db =
         robotech::db::get_db_conn().map_err(|error| anyhow!("获取数据库连接失败：{error:?}"))?;
     let now = wheel_rs::time_utils::now_ms() as i64;
@@ -2882,8 +2886,8 @@ async fn main() -> Result<()> {
         );
     }
 
-    // 快照
-    if args.snapshot_out.is_some() || !args.skip_snapshot {
+    // 快照：写文件随时可做；写 Redis 只在 `--apply` / `--republish-snapshot` 时做
+    if args.snapshot_out.is_some() || (!args.skip_snapshot && publish) {
         let tx = db.begin().await?;
         let snapshot = build_snapshot(&tx, 0, now).await?;
         tx.rollback().await.ok();
@@ -2892,11 +2896,13 @@ async fn main() -> Result<()> {
                 .with_context(|| format!("写出快照 {path} 失败"))?;
             println!("快照已写出：{path}（checksum={}）", snapshot.checksum);
         }
-        if !args.skip_snapshot {
+        if !args.skip_snapshot && publish {
             let prefix = app_config.auth.authz_key_prefix.clone();
             let ttl = app_config.auth.authz_snapshot_ttl_secs.max(1);
             publish_snapshot(snapshot, &prefix, ttl).await?;
             println!("已刷新 Redis 权限快照");
+        } else {
+            println!("dry-run：未写 Redis 快照（落库请加 --apply）");
         }
     }
 
