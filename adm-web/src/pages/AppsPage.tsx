@@ -112,6 +112,7 @@ export function AppsPage() {
     {
       key: "homeUrl",
       label: "入口地址",
+      width: 280,
       filter: true,
       truncate: true,
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[130px]",
