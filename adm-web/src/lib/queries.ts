@@ -60,6 +60,7 @@ interface HasEnabled {
 interface TreeEntity extends HasEnabled {
   id: string;
   treeCode: string;
+  name: string;
 }
 
 /** 只留启用项；`pick` 必须是模块级函数，保证引用稳定、派生结果不随渲染抖动。 */
@@ -214,6 +215,43 @@ export function useRoleOptions(enabled = true) {
   });
   const groups = useAllRoleGroupOptions(enabled);
   return useActiveView(roles, inActiveGroup, groups.data ?? []);
+}
+
+/** 岗位角色分组的根节点名称：该分组（含子分组）下的启用角色就是岗位。 */
+export const POSITION_ROLE_GROUP_NAME = "岗位";
+
+/**
+ * 从启用角色里挑出岗位：角色分组树里根节点「岗位」及其子分组下的角色。
+ * 根分组不存在（或已停用，已被 `useRoleGroupOptions` 过滤）时返回空数组，
+ * 不退回「全部角色」，避免权限角色混进岗位候选。
+ */
+function positionRoles<T extends HasEnabled & { groupId: string }>(
+  roles: T[],
+  groups: TreeEntity[],
+): T[] {
+  const root = groups.find(
+    (group) => group.treeCode.length === 3 && group.name === POSITION_ROLE_GROUP_NAME,
+  );
+  if (!root) return [];
+  const groupIds = new Set(
+    groups
+      .filter((group) => {
+        const extra = group.treeCode.length - root.treeCode.length;
+        return extra >= 0 && extra % 3 === 0 && group.treeCode.startsWith(root.treeCode);
+      })
+      .map((group) => group.id),
+  );
+  return roles.filter((role) => groupIds.has(role.groupId));
+}
+
+/**
+ * 岗位角色（仅启用，且位于启用的「岗位」分组及其子分组下）：
+ * 组织岗位任职页的岗位下拉、筛选与表单选项都用这一份。
+ */
+export function usePositionRoleOptions(enabled = true) {
+  const roles = useRoleOptions(enabled);
+  const groups = useRoleGroupOptions(enabled);
+  return useActiveView(roles, positionRoles, groups.data ?? []);
 }
 
 /** 角色分组全量（含停用）：只给角色维护页的分组名称映射与表单当前值用。 */

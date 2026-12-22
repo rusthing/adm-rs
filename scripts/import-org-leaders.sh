@@ -67,13 +67,28 @@ select trim(l.org_code) as org_code, trim(l.user_name) as user_name,
 from _org_leaders l
 left join adm_org  o on o.code = trim(l.org_code)
 left join adm_user u on u.name = trim(l.user_name)
-left join adm_role r on r.name = coalesce(nullif(trim(l.role_name), ''), '部门主管');
+left join adm_role r
+       on r.name = coalesce(nullif(trim(l.role_name), ''), '部门主管')
+      and r.enabled
+      and r.group_id in (
+            select rg.id
+              from adm_role_group rg
+             where rg.enabled
+               and rg.tree_code like (
+                     select pg.tree_code
+                       from adm_role_group pg
+                      where length(pg.tree_code) = 3
+                        and pg.name = '岗位'
+                        and pg.enabled
+                      limit 1
+                   ) || '%'
+          );
 
 \echo '--- 解析失败（组织 / 用户 / 岗位对不上） ---'
 select org_code, user_name, role_name,
        case when org_id is null then '组织不存在'
             when user_id is null then '用户不存在'
-            else '岗位不存在' end as problem
+            else '岗位不存在（须为「岗位」分组下启用角色）' end as problem
 from _resolved where org_id is null or user_id is null or role_id is null;
 
 \echo '--- 已停用（能写进去，但派单时解析不到人） ---'
@@ -130,7 +145,22 @@ with r as (
   select r.*, o.id as org_id, u.id as user_id, ro.id as role_id
   from r left join adm_org o on o.code = r.org_code
          left join adm_user u on u.name = r.user_name
-         left join adm_role ro on ro.name = r.role_name
+         left join adm_role ro
+                on ro.name = r.role_name
+               and ro.enabled
+               and ro.group_id in (
+                     select rg.id
+                       from adm_role_group rg
+                      where rg.enabled
+                        and rg.tree_code like (
+                              select pg.tree_code
+                                from adm_role_group pg
+                               where length(pg.tree_code) = 3
+                                 and pg.name = '岗位'
+                                 and pg.enabled
+                               limit 1
+                            ) || '%'
+                   )
 )
 select
   (select count(*) from j where org_id is null or user_id is null or role_id is null) || '|' ||
@@ -178,7 +208,22 @@ select trim(l.org_code) as org_code, trim(l.user_name) as user_name,
 from _org_leaders l
 join adm_org  o on o.code = trim(l.org_code) and o.enabled
 join adm_user u on u.name = trim(l.user_name) and u.enabled
-join adm_role r on r.name = coalesce(nullif(trim(l.role_name), ''), '部门主管');
+join adm_role r
+  on r.name = coalesce(nullif(trim(l.role_name), ''), '部门主管')
+ and r.enabled
+ and r.group_id in (
+       select rg.id
+         from adm_role_group rg
+        where rg.enabled
+          and rg.tree_code like (
+                select pg.tree_code
+                  from adm_role_group pg
+                 where length(pg.tree_code) = 3
+                   and pg.name = '岗位'
+                   and pg.enabled
+                 limit 1
+              ) || '%'
+     );
 SQL
   if [ "$REPLACE" = "1" ]; then
     cat <<'SQL'

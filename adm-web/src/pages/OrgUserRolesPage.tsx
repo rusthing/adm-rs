@@ -3,10 +3,15 @@ import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
-import { activeRecords } from "@/lib/active";
 import { shortId } from "@/lib/utils";
 import type { AdmOrgUserRoleVo, AdmUserVo, FormValues } from "@/lib/types";
-import { useOrgOptions, useRoleOptions, useUserOptions } from "@/lib/queries";
+import {
+  POSITION_ROLE_GROUP_NAME,
+  useOrgOptions,
+  usePositionRoleOptions,
+  useRoleOptions,
+  useUserOptions,
+} from "@/lib/queries";
 
 /**
  * 组织岗位任职：某人在某组织担任某岗位。
@@ -16,12 +21,14 @@ import { useOrgOptions, useRoleOptions, useUserOptions } from "@/lib/queries";
  * 解析。因此这里维护的每条记录只对**那一个组织**生效：财务部主管只审财务部，
  * 不会因为持有「部门主管」角色就变成全公司所有部门的候选人。
  *
- * 岗位用 ADM 角色表达（如「部门主管」`role 6`），不再单设一套岗位字典：
- * 角色已经在管权限与菜单，再加一层岗位会和角色定义打架。
+ * 岗位用 ADM 角色表达，但只取「岗位」角色分组（含子分组）下的启用角色：
+ * 平台管理员 / 系统管理员 / 审计员这类权限角色不混进岗位候选，服务端写入时
+ * 也会校验 role_id 必须属于「岗位」分组。
  */
 export function OrgUserRolesPage() {
   const orgsQuery = useOrgOptions();
   const rolesQuery = useRoleOptions();
+  const positionRolesQuery = usePositionRoleOptions();
   const usersQuery = useUserOptions();
 
   const orgById = useMemo(
@@ -45,7 +52,10 @@ export function OrgUserRolesPage() {
     }));
 
   const roleOptions = () =>
-    activeRecords(rolesQuery.data).map((role) => ({ value: role.id, label: role.name }));
+    (positionRolesQuery.data ?? []).map((role) => ({ value: role.id, label: role.name }));
+  const positionHint = positionRolesQuery.data?.length
+    ? `只能选「${POSITION_ROLE_GROUP_NAME}」角色分组下的启用角色，例如「部门主管」；流程里的 org_leader 读的就是这个角色。`
+    : `「${POSITION_ROLE_GROUP_NAME}」角色分组下还没有启用的角色，请先到「角色管理」的「${POSITION_ROLE_GROUP_NAME}」分组里创建并启用。`;
 
   const personColumns: PickerColumn<AdmUserVo>[] = [
     { key: "name", label: "姓名", render: (row) => row.name },
@@ -116,7 +126,7 @@ export function OrgUserRolesPage() {
       type: "select",
       required: true,
       options: roleOptions,
-      hint: "用角色表达岗位，例如「部门主管」；流程里的 org_leader 读的就是这个角色。",
+      hint: positionHint,
     },
     {
       name: "userId",

@@ -22,7 +22,7 @@ GXLH025,张三,部门主管
 |---|---|---|
 | `org_code` | `adm_org.code` | 部门编号，唯一 |
 | `user_name` | `adm_user.name` | 用户名（`adm_user` 上唯一），不是手机号也不是昵称 |
-| `role_name` | `adm_role.name` | 岗位名，默认 `部门主管`（id 6） |
+| `role_name` | `adm_role.name` | 岗位名，只认角色分组「岗位」（含子分组）下的启用角色；默认 `部门主管`（迁移已确保存在，优先 id 6） |
 
 表头必须有；`#` 开头的行当注释跳过。
 
@@ -49,7 +49,8 @@ bash scripts/import-org-leaders.sh scripts/org-leaders.csv --apply --replace
 
 ## 体检会报什么
 
-- **解析失败**：`org_code` / `user_name` / `role_name` 在 adm 里查不到（含已停用的组织与用户）
+- **解析失败**：`org_code` / `user_name` / `role_name` 在 adm 里查不到（含已停用的组织、用户与角色；
+  岗位还必须是角色分组「岗位」下的角色，权限角色不会被当成岗位）
 - **多主管冲突**：同一组织已挂了别的 `部门主管` 行 —— 一个部门只能有一个现任主管，
   默认拒绝写入，避免出现「两个主管都收到审批」
 - **同一组织在 CSV 里出现多次**：直接报错，名单本身有歧义
@@ -63,5 +64,5 @@ bash scripts/import-org-leaders.sh scripts/org-leaders.csv --apply --replace
 ## 导入之后
 
 1. smw 侧无需改配置：`org_leader` 解析器直接读 `adm_org_user_role`，下一次派单即生效；
-2. 抽查：`select o.name, u.name, r.name from adm_org_user_role t join adm_org o on o.id=t.org_id join adm_user u on u.id=t.user_id join adm_role r on r.id=t.role_id where r.name='部门主管' order by o.tree_code;`
+2. 抽查：`select o.name, u.name, r.name from adm_org_user_role t join adm_org o on o.id=t.org_id join adm_user u on u.id=t.user_id join adm_role r on r.id=t.role_id join adm_role_group g on g.id=r.group_id where g.name='岗位' and r.name='部门主管' order by o.tree_code;`
 3. 用一张真实请假单走一遍「组织内某人发起 → 主管审批」，确认审批人落到本部门主管而不是别人。

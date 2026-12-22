@@ -674,7 +674,9 @@ export function RolesPage() {
         label: group.name,
         disabled: !activeGroupIds.has(group.id),
       })),
-      hint: groupsQuery.data?.length ? "角色按分组唯一（groupId + name）。" : "还没有启用的角色分组，请先到「角色分组」创建或启用。",
+      hint: groupsQuery.data?.length
+        ? "角色按分组唯一（groupId + name）。「岗位」分组下的角色用于组织岗位任职（如部门主管），按组织而非按账号分配；权限角色请放在其他分组。"
+        : "还没有启用的角色分组，请先到「角色分组」创建或启用。",
     },
     { name: "name", label: "名称", required: true, placeholder: "同一分组内唯一，1-50 字" },
     { name: "remark", label: "备注", type: "textarea", placeholder: "0-50 字" },
@@ -723,7 +725,7 @@ export function RolesPage() {
     <>
       <PageHeader
         title="角色管理"
-        subtitle="角色决定账号能做什么、能看哪些页面，按分组管理。"
+        subtitle="角色决定账号能做什么、能看哪些页面，按分组管理；「岗位」分组下的角色用于组织岗位任职（按组织分配在岗人）。"
       />
       <TabBar
         ariaLabel="角色管理视图"
