@@ -4,7 +4,6 @@ use crate::dto::{AdmRoleUserAddDto, AdmRoleUserModifyDto};
 use crate::mo::adm_org;
 use robotech::dao::DaoError;
 use robotech::macros::svc;
-use sea_orm::EntityTrait;
 use validator::ValidationError;
 
 /// # 角色用户服务
