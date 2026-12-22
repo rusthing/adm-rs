@@ -276,6 +276,16 @@ pong 315、ieh 327、syn 508、uiam 181 个用例）；13 端 `pnpm typecheck` �
 一致、源文件逐个 HTTP 200 且字节一致、入口 chunk gzip/br/zstd 协商正常，13 站均输出 `WEB_VERIFY_OK`。
 仍未做真实浏览器登录态 E2E。
 
+第七轮（重复总数徽标 / 加载失败态复核）复验：13 端 `kit:check` 与 `spec:lint` 仍全绿；本轮只
+改 dtw-rs / smw / jobx 三仓，三者 `typecheck` / `test` / `build` 通过（dtw 64 文件 564 用例、
+smw 62 文件 455 用例、jobx 35 文件 331 用例）。整改项：各分页列表工具条左侧的自定义总数徽标
+（`N 条 / 张卡 / 辆 / 人 / 个标签 / 个控制点` 等）统一删除，总数只由母版常驻块与分页栏出；
+控制点、点位设施、占用三页补齐 `SpecTable loading` 骨架与 `query.error` 失败态空态 + 重试；
+jobx cron 模板插入下拉由原生 `<select>` 改为母版 `Select`。三仓经 `deploy-all.sh --web-only`
++ `--deploy-web` 发布，三节点 MD5 一致、HTTP 200、压缩协商正常，均 `WEB_VERIFY_OK`。
+其余 10 端本轮未改动；树表快照底栏、看板分组统计胶囊、弹窗小表/编辑器/调试面板按既有豁免保留。
+仍未做真实浏览器登录态 E2E。
+
 ## 5. 已知边界 / 未做
 
 - **可见范围暂无管理界面**：三张 `adm_role_*_scope` 表目前只能通过初始化 SQL / 直接写库配置（种子里只给组织管理员角色配了领域 + 应用各一条），后端没有对应 CRUD 接口，前端也没有配置页；`/me` 只做只读下发与首页展示。若要在管理后台配置，需要补 3 组 DTO/VO/DAO/Svc/Ctrl/Router 与「角色 → 可见范围」配置页；组织轴因 `adm_org` 初始化为空，暂无种子数据。
