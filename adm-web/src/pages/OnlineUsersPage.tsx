@@ -6,6 +6,8 @@ import {
   Button,
   EmptyState,
   ErrorBlock,
+  IconButton,
+  Input,
   PageHeader,
   SearchInput,
   Select,
@@ -327,21 +329,21 @@ function LimitModal({
       <div className="space-y-3">
         <label className="block">
           <span className="mb-1 block text-[12px] text-muted">全局同时在线会话数</span>
-          <input
+          <Input
             value={total}
             onChange={(event) => setTotal(event.target.value.trim())}
             inputMode="numeric"
-            className="h-9 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+            className="h-9"
           />
           <span className="mt-1 block text-[11px] text-muted">所有账号合计；0 = 不限制</span>
         </label>
         <label className="block">
           <span className="mb-1 block text-[12px] text-muted">单账号同时在线会话数</span>
-          <input
+          <Input
             value={perUser}
             onChange={(event) => setPerUser(event.target.value.trim())}
             inputMode="numeric"
-            className="h-9 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+            className="h-9"
           />
           <span className="mt-1 block text-[11px] text-muted">
             超限顶掉最早会话，不拒绝登录；0 = 不限制
@@ -435,11 +437,11 @@ function UserLimitModal({
         <div className="space-y-2">
           <label className="block">
             <span className="mb-1 block text-[12px] text-muted">该账号同时在线会话数</span>
-            <input
+            <Input
               value={value}
               onChange={(event) => setValue(event.target.value.trim())}
               inputMode="numeric"
-              className="h-9 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+              className="h-9"
             />
             <span className="mt-1 block text-[11px] text-muted">
               超限顶掉该账号最早的会话；0 = 该账号不限制
@@ -667,32 +669,27 @@ export function OnlineUsersPage() {
       render: (_value, row) => (
         <span className="flex items-center justify-end gap-1">
           {canEditLimit && row.userId && (
-            <button
-              type="button"
-              aria-label={`设置「${row.userName ?? row.loginIp}」的会话上限`}
-              title="设置会话上限"
+            <IconButton
+              label={`设置「${row.userName ?? row.loginIp}」的会话上限`}
               onClick={(event) => {
                 event.stopPropagation();
                 setLimitUser(row);
               }}
-              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
             >
               <Settings2 size={14} />
-            </button>
+            </IconButton>
           )}
           {canKick && (
-            <button
-              type="button"
-              aria-label={`强制「${row.userName ?? row.loginIp}」下线`}
-              title="强制下线"
+            <IconButton
+              tone="danger"
+              label={`强制「${row.userName ?? row.loginIp}」下线`}
               onClick={(event) => {
                 event.stopPropagation();
                 void kick(row);
               }}
-              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
             >
               <LogOut size={14} />
-            </button>
+            </IconButton>
           )}
         </span>
       ),

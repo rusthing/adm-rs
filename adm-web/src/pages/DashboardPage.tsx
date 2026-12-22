@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { dashboardApi } from "@/lib/api";
 import { fetchWidget } from "@/lib/widget-fetch";
-import { Badge, EmptyState, PageHeader, Panel, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, EmptyState, PageHeader, Panel, Spinner } from "@/components/ui/primitives";
 import { WidgetRenderer } from "@/components/dashboard/WidgetRenderer";
 import { formatMs, shortId } from "@/lib/utils";
 import type { Authz, DashboardWidgetView } from "@/lib/types";
@@ -161,13 +161,9 @@ export function DashboardPage() {
                 <Settings2 size={14} /> 首页配置
               </Link>
             )}
-            <button
-              type="button"
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-sunken"
-              onClick={refreshAll}
-            >
-              <RefreshCw size={14} /> 刷新
-            </button>
+            <Button size="md" icon={<RefreshCw size={14} />} onClick={refreshAll}>
+              刷新
+            </Button>
           </>
         }
       />
@@ -199,13 +195,9 @@ export function DashboardPage() {
                 : "无法获取首页配置，请确认 adm-svr 已启动。"
             }
             action={
-              <button
-                type="button"
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-sunken"
-                onClick={() => void effectiveQuery.refetch()}
-              >
-                <RefreshCw size={14} /> 重试
-              </button>
+              <Button size="md" icon={<RefreshCw size={14} />} onClick={() => void effectiveQuery.refetch()}>
+                重试
+              </Button>
             }
           />
         </Panel>
