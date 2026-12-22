@@ -34,22 +34,78 @@
       }
     },
     "dtw": {
-      "live-map": { "owner": "dtw-owner+backend", "review": "perm-sync apply、角色授权及实时通道验收后，按实际查询资源改为真实 GET URN 或重新批准聚合例外。" },
-      "occupancy": { "owner": "dtw-owner+backend", "review": "区域占用查询授权完成后选择 occupancy GET URN，并验证允许/拒绝/回收。" },
-      "alerts": { "owner": "dtw-owner+alarm-backend", "review": "alarm 跨服务路由同步、apply 和角色授权后登记报警搜索 GET URN。" },
-      "locator-notify-logs": { "owner": "dtw-owner+backend", "review": "通知日志查询授权完成后改为 GET:/dtw/locator-notify-log/list 并删除例外。" },
-      "regions": { "owner": "dtw-owner+backend", "review": "区域及关联字典查询授权后改为 GET:/dtw/region/list，验证删除预检等依赖权限。" },
-      "region-tags": { "owner": "dtw-owner+backend", "review": "区域标签查询授权后改为 GET:/dtw/region-tag/list 并删除例外。" },
-      "region-rules": { "owner": "dtw-owner+backend", "review": "规则主列表及区域/选项依赖授权后登记真实 GET URN 或复核聚合例外。" },
-      "region-alarm-types": { "owner": "dtw-owner+backend", "review": "报警类型与选项查询授权后改为 GET:/dtw/region-alarm-type/list。" },
-      "vehicles": { "owner": "dtw-owner+backend", "review": "车辆及车型查询授权后改为 GET:/dtw/vehicle/list。" },
-      "control-points": { "owner": "dtw-owner+backend", "review": "控制点分组/列表与标定状态授权后确定主 GET URN 或保留双资源例外。" },
-      "stations": { "owner": "dtw-owner+backend", "review": "基站查询授权后改为 GET:/dtw/station/list。" },
-      "beacons": { "owner": "dtw-owner+backend", "review": "信标查询授权后改为 GET:/dtw/beacon/list。" },
-      "locators": { "owner": "dtw-owner+backend", "review": "定位卡列表及在线统计授权后改为 GET:/dtw/locator/list。" },
-      "locator-binds": { "owner": "dtw-owner+backend+adm-backend", "review": "跨服务依赖 URN 对账、apply 和授权后改为 GET:/dtw/locator-bind/list，并保留依赖清单。" },
-      "alarm-sim": { "owner": "dtw-owner+backend", "review": "模拟选项/状态与执行权限分别定义后，以真实 GET URN 和 POST 权限复核。" },
-      "position-sim": { "owner": "dtw-owner+backend", "review": "模拟状态、任务查询和启动权限明确后收紧页面门并完成授权测试。" }
+      "live-map": {
+        "owner": "dtw-owner+backend",
+        "review": "perm-sync apply、角色授权及实时通道验收后，按实际查询资源改为真实 GET URN 或重新批准聚合例外。"
+      },
+      "occupancy": {
+        "owner": "dtw-owner+backend",
+        "review": "区域占用查询授权完成后选择 occupancy GET URN，并验证允许/拒绝/回收。"
+      },
+      "alerts": {
+        "owner": "dtw-owner+alarm-backend",
+        "review": "alarm 跨服务路由同步、apply 和角色授权后登记报警搜索 GET URN。"
+      },
+      "locator-notify-logs": {
+        "owner": "dtw-owner+backend",
+        "review": "通知日志查询授权完成后改为 GET:/dtw/locator-notify-log/list 并删除例外。"
+      },
+      "regions": {
+        "owner": "dtw-owner+backend",
+        "review": "区域及关联字典查询授权后改为 GET:/dtw/region/list，验证删除预检等依赖权限。"
+      },
+      "region-tags": {
+        "owner": "dtw-owner+backend",
+        "review": "区域标签查询授权后改为 GET:/dtw/region-tag/list 并删除例外。"
+      },
+      "region-rules": {
+        "owner": "dtw-owner+backend",
+        "review": "规则主列表及区域/选项依赖授权后登记真实 GET URN 或复核聚合例外。"
+      },
+      "region-alarm-types": {
+        "owner": "dtw-owner+backend",
+        "review": "报警类型与选项查询授权后改为 GET:/dtw/region-alarm-type/list。"
+      },
+      "vehicles": {
+        "owner": "dtw-owner+backend",
+        "review": "车辆及车型查询授权后改为 GET:/dtw/vehicle/list。"
+      },
+      "control-points": {
+        "owner": "dtw-owner+backend",
+        "review": "控制点分组/列表与标定状态授权后确定主 GET URN 或保留双资源例外。"
+      },
+      "stations": {
+        "owner": "dtw-owner+backend",
+        "review": "基站查询授权后改为 GET:/dtw/station/list。"
+      },
+      "beacons": {
+        "owner": "dtw-owner+backend",
+        "review": "信标查询授权后改为 GET:/dtw/beacon/list。"
+      },
+      "locators": {
+        "owner": "dtw-owner+backend",
+        "review": "定位卡列表及在线统计授权后改为 GET:/dtw/locator/list。"
+      },
+      "locator-binds": {
+        "owner": "dtw-owner+backend+adm-backend",
+        "review": "跨服务依赖 URN 对账、apply 和授权后改为 GET:/dtw/locator-bind/list，并保留依赖清单。"
+      },
+      "alarm-sim": {
+        "owner": "dtw-owner+backend",
+        "review": "模拟选项/状态与执行权限分别定义后，以真实 GET URN 和 POST 权限复核。"
+      },
+      "position-sim": {
+        "owner": "dtw-owner+backend",
+        "review": "模拟状态、任务查询和启动权限明确后收紧页面门并完成授权测试。"
+      },
+      "locator-request-logs": {
+        "owner": "dtw-owner+backend",
+        "review": "设备请求日志查询授权完成后改为 GET:/dtw/locator-request-log/list（/search/page 作为筛选入口）并删除本例外。"
+      },
+      "persons": {
+        "owner": "dtw-owner+backend+adm-backend",
+        "review": "人员档案与 adm 人员类型/编码类型字典的跨服务 URN 对账、perm-sync apply 及角色授权完成后，登记主查询 GET:/dtw/person/search/page 并删除本例外。"
+      }
     },
     "syn": {
       "playground": {

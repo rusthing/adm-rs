@@ -1,4 +1,4 @@
-# 前端统一现状与收敛路线（2026-12-19，2026-12-21 复核）
+# 前端统一现状与收敛路线（2026-12-19，2026-12-22 复核）
 
 > 范围：`rusthing` 下 13 个前端（adm / jobx / syn / oss / msg / alarm / dbz / dcc / pong / ieh / dtw / smw / uiam）。
 > 判断标准只有一条：**同一个能力，全站只有一份实现**。同一件事有两份以上实现，就算未统一。
@@ -287,3 +287,57 @@ const data = local ? local.value : (query.data ?? initial);   // initial 是调�
 
 **判定口径**：`useAsync` 的 `initial` 一律当静态占位看待，不要传「会随时间变化」的值；
 需要动态初值时应在拿到数据后由 `setData` 改写，而不是改 `initial`。
+
+## 10. 2026-12-22：母版对《前端表格统一规范》的逐条回查
+
+这一轮把 `doc/前端表格统一规范.md` 从头逐条对照母版实现，改的是「母版自己没照规范做」的地方，
+改完经 kit 分发到 13 端。要点：
+
+### 10.1 z-index 层级回到规范（§2）
+
+`spec-table.css` 原来是 `.spec-sticky-left/right{z-index:2}`、`thead .spec-sticky-*{z-index:5}`，
+`.spec-th{z-index:3}`——压不住行内单元格，横向滚动时行内容会盖住固定列表头。现在严格按 §2：
+固定单元格 15 / 普通表头 20 / 固定列表头 40，`thead` 自身不设 `z-index`，`[data-compact-pins]` 同口径。
+
+### 10.2 密度改用变量、默认值回到 8px（§8）
+
+原实现用 Tailwind 的 `py-1 / py-0.5 / py-[1px]` 三档，实际是 4 / 2 / 2px，跟「默认 8 / 中等 6 / 紧凑 4」完全不符，
+且默认密度取的是 `small`（最紧）。现在 `.spec-table-root{--spec-row-py:8px}`，`SpecTable` 按密度写
+内联 `--spec-row-py`（8 / 6 / 4），`th` 与 `td` 共用同一个变量；`defaultTablePrefs()` 的默认密度改为 `default`。
+行高不再写死（旧的 `th{height:36px}`、`td{height:34px}` 会把内边距吃掉），改由 padding 决定。
+
+### 10.3 工具条顺序、面板与全屏（§3）
+
+- 顺序改为 **刷新 → 密度 → 列设置 → 全屏**；排序胶囊与「共 N 条」进右角常驻块，量词统一为「共 N 条」。
+- 密度下拉与列设置面板从 table 内部的绝对定位改成 `createPortal` 到 overlay 容器、`fixed z-[58]`、
+  右对齐、贴边 8px、下方空间不足且上方更大时向上翻；滚动/缩放时按 `panelTick` 重算位置。
+- 全屏 `z-[55] → z-[70]`，与面板、Toast 的层级不再打架。
+
+### 10.4 刷新语义（§3）
+
+`SpecTable` 新增 `refreshing`，刷新按钮在 `refreshing` 期间转圈并禁用；`onReload` 缺失时置灰不消失。
+`CrudPage` 已经把 `refreshing || (query.isFetching && !query.isLoading)` 传进来，页面侧不用再各自实现。
+
+### 10.5 列设置只列业务列、第一列锁定（§4）
+
+`hideable:false` 的结构列（序号、操作）不再出现在列设置里；首业务列强制可见并在面板里禁用勾选框；
+上下移按完整 key 序列换位但跳过结构列。结构列排序从一等公民降为「不可见、不可移」。
+
+### 10.6 三态不换表（§4.4）
+
+`LoginLogsPage` 原来按 `isLoading / isError / 空` 三个分支整表替换，表头与工具条会闪没；
+改成常驻 `SpecTable`，`loading` 交组件、`locale.emptyText` 用 `EmptyState`、失败在表格上方给 `ErrorBlock`。
+同一轮在 uiam `ReleasesTab`、pong `targets/runs` 也按这条收口。
+
+### 10.7 死代码清理
+
+- `ui/compat.tsx` 的 `Table`（第二套表格实现，`border-collapse: collapse` + `thead z-[1]`，全站零引用）已删。
+- 11 个端的 `styles.css` 里 `.crud-table-scroll[data-compact-pins] … position: static` 是吸顶回退补丁，已删。
+
+### 10.8 各端补齐的列表页缺陷
+
+- dtw：`ControlPoints` / `PointFacilities` / `Occupancy` 三页接 `onReload`；`registry.ts` 补两条权限例外台账。
+- pong：`targets` / `runs` 去掉与工具条重复的文字刷新按钮、去掉 `seq={false}`、去掉「共 N 个目标」自定义量词。
+- ieh：`RunErrorPanel` 的 `run_id` 不再 `Number(...)`，u64 主键在浏览器里全程字符串。
+- dbz：死信队列去掉「共 N 个问题组」。
+- uiam：`Listeners` / `Balancers` / `Routes` / `Releases` / `OpenApi` 全部接 `onReload`，`Releases` 去掉整表替换。

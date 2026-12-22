@@ -4,7 +4,7 @@ import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
-import { EmptyState, ErrorBlock, PageHeader, Spinner } from "@/components/ui/primitives";
+import { EmptyState, ErrorBlock, PageHeader } from "@/components/ui/primitives";
 import { TabBar } from "@/components/ui/tabs";
 import { useAuth } from "@/auth/AuthContext";
 import { activeRecords } from "@/lib/active";
@@ -210,13 +210,14 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
           <div className="py-7"><EmptyState title="未知账号" description="这条登录记录没有关联用户，无法按用户查询操作。" /></div>
         ) : !canRead ? (
           <div className="py-7"><EmptyState title="无操作日志查看权限" description="如需查看联动操作，请授予操作日志只读权限。" /></div>
-        ) : query.isLoading ? (
-          <div className="flex h-full min-h-[110px] items-center justify-center"><Spinner label="操作记录加载中…" /></div>
-        ) : query.isError ? (
-          <ErrorBlock title="操作记录加载失败" error={query.error instanceof Error ? query.error : new Error("查询失败")} onRetry={() => void query.refetch()} />
-        ) : logs.length === 0 ? (
-          <div className="py-7"><EmptyState title="该时段暂无操作审计" description="当前只记录口令校验等少量审计，普通增删改尚未全部写入操作日志。" /></div>
         ) : (
+          <>
+            {/* 规范 §4.4：加载中 / 空 / 失败都不许把整张表换掉，表头与工具条要一直在。 */}
+            {query.isError && (
+              <div className="px-3 pt-3">
+                <ErrorBlock title="操作记录加载失败" error={query.error instanceof Error ? query.error : new Error("查询失败")} onRetry={() => void query.refetch()} />
+              </div>
+            )}
           <SpecTable<AdmOpLogVo>
             pageKey="adm-login-session-ops"
             minWidth={620}
@@ -235,7 +236,15 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
             loading={query.isLoading}
             onReload={() => void query.refetch()}
             pagination={{ current: page, pageSize: OP_PAGE_SIZE, total, onChange: setPage }}
+            locale={{
+              emptyText: query.isError ? (
+                "请求失败，表头与工具条保留，可直接刷新重试"
+              ) : (
+                <EmptyState title="该时段暂无操作审计" description="当前只记录口令校验等少量审计，普通增删改尚未全部写入操作日志。" />
+              ),
+            }}
           />
+          </>
         )}
       </div>
     </section>
