@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "manifest": "node scripts/export-page-components.mjs adm",
     "kit:check": "node scripts/frontend-kit.mjs check --app adm",
+    "spec:lint": "node scripts/spec-lint.mjs",
     "audit:pages": "vitest run scripts/page-perm-exceptions.test.mjs && node scripts/audit-pages.mjs",
     "kit:sync": "node scripts/frontend-kit.mjs sync",
     "kit:approve": "node scripts/frontend-kit.mjs approve",
