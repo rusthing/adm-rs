@@ -42,8 +42,8 @@ use crate::dto::{
     AdmVerifyPasswordDto,
 };
 use crate::mo::{
-    adm_lock_log, adm_login_log, adm_op_log, adm_perm, adm_perm_urn, adm_role, adm_role_perm,
-    adm_role_user, adm_user,
+    adm_lock_log, adm_login_log, adm_menu_perm, adm_op_log, adm_perm, adm_perm_urn, adm_role,
+    adm_role_perm, adm_role_user, adm_user,
 };
 use crate::utils::{
     AdmPasswordUtils, AdmTokenUtils, get_login_fail_limit, get_login_lock_ms,
@@ -316,14 +316,12 @@ impl AdmAuthSvc {
         let pay_pswd_set = !user.pay_pswd.trim().is_empty();
 
         // 角色：先按 role_user 拿到角色 ID，再过滤启用的角色
-        let role_ids: Vec<i64> = adm_role_user::Entity::find()
+        let links: Vec<adm_role_user::Model> = adm_role_user::Entity::find()
             .filter(adm_role_user::Column::UserId.eq(user.id))
             .all(db.as_ref())
             .await
-            .map_err(robotech::dao::DaoError::parse_db_err)?
-            .into_iter()
-            .map(|link| link.role_id)
-            .collect();
+            .map_err(robotech::dao::DaoError::parse_db_err)?;
+        let role_ids: Vec<i64> = links.iter().map(|link| link.role_id).collect();
 
         let roles = if role_ids.is_empty() {
             Vec::new()
@@ -338,10 +336,21 @@ impl AdmAuthSvc {
                 .map_err(robotech::dao::DaoError::parse_db_err)?
         };
         let active_role_ids: Vec<i64> = roles.iter().map(|role| role.id).collect();
+        // 只有组织级角色绑定时，只能下发组织数据类权限点；全局配置权限不下发，
+        // 与 require_auth 的守卫保持同一口径，避免前端展示点了会 403 的按钮。
+        let org_scoped_only = !links.is_empty()
+            && !links
+                .iter()
+                .any(|link| link.org_id.is_none() && active_role_ids.contains(&link.role_id));
 
         // 菜单：role_menu 取菜单 ID，再按角色应用可见范围收窄。
         // 与首页 `menu.shortcuts` 共用同一份逻辑，避免 /me 把范围外的应用菜单下发到侧栏。
         let menus = super::AdmDashboardSvc::load_menus(&active_role_ids, db.as_ref()).await?;
+        let menus = if org_scoped_only {
+            filter_menus_for_org_scoped(menus, db.as_ref()).await?
+        } else {
+            menus
+        };
 
         // 权限：role_perm 取权限 ID，再过滤启用的
         let perm_ids: Vec<i64> = if active_role_ids.is_empty() {
@@ -367,6 +376,11 @@ impl AdmAuthSvc {
                 .all(db.as_ref())
                 .await
                 .map_err(robotech::dao::DaoError::parse_db_err)?
+                .into_iter()
+                .filter(|perm| {
+                    !org_scoped_only || crate::svc::subject_allowed_for_org_scoped(&perm.subject)
+                })
+                .collect()
         };
 
         // URN 在子表里：一条权限可以挂多条，按权限 id 分组后回填到 VO。
@@ -1420,6 +1434,73 @@ fn format_ms(ms: u64) -> String {
         // 超出 chrono 可表示范围（脏数据）：原样给时间戳，至少能排查
         None => format!("{ms}ms"),
     }
+}
+
+/// # 过滤组织级绑定用户的菜单
+///
+/// 只保留挂了「组织数据类」权限点的菜单（没挂权限点的纯容器保留），以及这些菜单
+/// 在同一应用内的祖先节点；全局配置类菜单不下发，避免前端展示点进去必 403 的入口。
+async fn filter_menus_for_org_scoped(
+    menus: Vec<super::NavMenu>,
+    db: &sea_orm::DatabaseConnection,
+) -> Result<Vec<super::NavMenu>, SvcError> {
+    if menus.is_empty() {
+        return Ok(menus);
+    }
+    let menu_ids: Vec<i64> = menus.iter().map(|nav| nav.menu.id).collect();
+    let links = adm_menu_perm::Entity::find()
+        .filter(adm_menu_perm::Column::MenuId.is_in(menu_ids))
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?;
+    if links.is_empty() {
+        return Ok(menus);
+    }
+    let perm_ids: Vec<i64> = links
+        .iter()
+        .map(|link| link.perm_id)
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    let allowed_perm_ids: std::collections::HashSet<i64> = adm_perm::Entity::find()
+        .filter(adm_perm::Column::Id.is_in(perm_ids))
+        .all(db)
+        .await
+        .map_err(robotech::dao::DaoError::parse_db_err)?
+        .into_iter()
+        .filter(|perm| super::subject_allowed_for_org_scoped(&perm.subject))
+        .map(|perm| perm.id)
+        .collect();
+    let mut perms_by_menu: std::collections::HashMap<i64, Vec<i64>> =
+        std::collections::HashMap::new();
+    for link in links {
+        perms_by_menu.entry(link.menu_id).or_default().push(link.perm_id);
+    }
+    let direct_allowed: std::collections::HashSet<i64> = menus
+        .iter()
+        .filter(|nav| match perms_by_menu.get(&nav.menu.id) {
+            // 没挂权限点的菜单（纯容器/入口）保留，由祖先规则决定是否出现
+            None => true,
+            Some(perm_ids) => perm_ids.iter().any(|id| allowed_perm_ids.contains(id)),
+        })
+        .map(|nav| nav.menu.id)
+        .collect();
+    let allowed_nodes: Vec<(i64, String)> = menus
+        .iter()
+        .filter(|nav| direct_allowed.contains(&nav.menu.id))
+        .map(|nav| (nav.menu.app_id, nav.menu.tree_code.clone()))
+        .collect();
+    Ok(menus
+        .into_iter()
+        .filter(|nav| {
+            direct_allowed.contains(&nav.menu.id)
+                || allowed_nodes.iter().any(|(app_id, tree_code)| {
+                    *app_id == nav.menu.app_id
+                        && tree_code.starts_with(&nav.menu.tree_code)
+                        && (tree_code.len() - nav.menu.tree_code.len()) % 3 == 0
+                })
+        })
+        .collect())
 }
 
 #[cfg(test)]

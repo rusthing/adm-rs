@@ -34,7 +34,8 @@
 use crate::config::{AuthzMode, authz_mode};
 use crate::cst::{ADM_CODE_FORBIDDEN, ADM_CODE_TOKEN_INVALID};
 use crate::svc::{
-    AdmScopeCtx, AuthzDecision, decide, load_perm_ids, load_scope_ctx, request_urn, with_scope,
+    AdmScopeCtx, AuthzDecision, decide, load_perm_ids, load_scope_ctx, request_urn,
+    subject_allowed_for_org_scoped, with_scope,
 };
 use crate::utils::perm_registry;
 use axum::extract::{MatchedPath, Request};
@@ -105,6 +106,17 @@ pub async fn require_auth(mut request: Request, next: Next) -> Response {
     };
 
     let mode = authz_mode();
+    // 只有组织级角色绑定的用户是「组织内管理员」：全局配置类接口一律拒绝，
+    // 与 authz 模式无关，否则 authz=off 时等于可以给自己加全局绑定或改角色权限。
+    if ctx.org_scoped_only {
+        let matched = request.extensions().get::<MatchedPath>().cloned();
+        if let Some(matched) = matched {
+            let urn = request_urn(request.method(), matched.as_str());
+            if let Some(response) = deny_global_config_for_org_scoped(&urn, &ctx) {
+                return response;
+            }
+        }
+    }
     if mode != AuthzMode::Off {
         // `&Request` 不是 Send（axum 的 Body 不 Sync），跨 await 不能借它；
         // 先把要用的两样取出来
@@ -156,6 +168,38 @@ fn unauthorized(detail: &str) -> Response {
         ),
     )
         .into_response()
+}
+
+/// # 组织级绑定访问全局配置接口：直接拒绝
+///
+/// 只有组织级绑定的用户没有任何全局绑定，角色 / 权限 / 菜单 / 应用 / 日志等全局配置
+/// 接口与组织范围无关，放行等于可以给自己加全局绑定或改角色权限，因此无论 authz
+/// 模式都直接拒绝。不受控接口（登录、`/me` 等）与组织数据类主体不在此列。
+fn deny_global_config_for_org_scoped(urn: &str, ctx: &AdmScopeCtx) -> Option<Response> {
+    let Some(registry) = perm_registry() else {
+        tracing::error!("[adm] 权限点总表尚未装配，组织级绑定请求 {urn} 拒绝");
+        return Some(forbidden(urn, "访问全局配置"));
+    };
+    let Some(perm_id) = registry.by_urn(urn) else {
+        return None;
+    };
+    let Some(perm) = registry.by_id(perm_id) else {
+        return None;
+    };
+    if subject_allowed_for_org_scoped(&perm.subject) {
+        return None;
+    }
+    let action = perm.action_label();
+    tracing::warn!(
+        target: "adm::authz",
+        user_id = ctx.user_id,
+        urn = %urn,
+        perm_id = perm.id,
+        perm = %perm.name,
+        action = %action,
+        "组织级角色绑定不能访问全局配置接口，已拒绝"
+    );
+    Some(forbidden(urn, &action))
 }
 
 /// # 接口级授权：受控接口但没有权限点时，按模式记日志或拒绝

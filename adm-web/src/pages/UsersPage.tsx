@@ -50,7 +50,7 @@ import {
   useRoleOptions,
   useUserOptions,
 } from "@/lib/queries";
-import { formatMs, shortId } from "@/lib/utils";
+import { formatMs, shortId, cn } from "@/lib/utils";
 import {
   Clock,
   Gauge,
@@ -58,14 +58,22 @@ import {
   LockOpen,
   LogOut,
   Plus,
+  ShieldCheck,
   Trash2,
   UserCog,
+  X,
 } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
   // 空串显式传 null：ModifyDto 的 Option<String> 用 Some(None) 表达清空
   return text ? text : null;
+}
+
+/** 一个角色在当前用户上的生效范围草稿：全局，或指定若干组织（含子树）。 */
+interface RoleScopeDraft {
+  global: boolean;
+  orgIds: string[];
 }
 
 function UserRolesDrawer({
@@ -81,6 +89,10 @@ function UserRolesDrawer({
   const toast = useToast();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [scopes, setScopes] = useState<Map<string, RoleScopeDraft>>(new Map());
+  const [pickerRole, setPickerRole] = useState<string | null>(null);
+  const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
+  const [pickerKeyword, setPickerKeyword] = useState("");
   const [saving, setSaving] = useState(false);
 
   const bindingsQuery = useQuery({
@@ -90,25 +102,59 @@ function UserRolesDrawer({
   });
   const rolesQuery = useRoleOptions(open);
   const groupsQuery = useRoleGroupOptions(open);
+  const orgsQuery = useOrgOptions(open);
 
-  // 切换用户时先清空勾选，避免沿用上一位用户的状态。
+  // 切换用户时先清空勾选与范围草稿，避免沿用上一位用户的状态。
   useEffect(() => {
     setSelected(new Set());
+    setScopes(new Map());
+    setPickerRole(null);
   }, [user?.id]);
 
   useEffect(() => {
     if (!bindingsQuery.data) return;
-    setSelected(new Set(bindingsQuery.data.map((binding) => binding.roleId)));
+    const nextSelected = new Set<string>();
+    const nextScopes = new Map<string, RoleScopeDraft>();
+    for (const binding of bindingsQuery.data) {
+      nextSelected.add(binding.roleId);
+      const current = nextScopes.get(binding.roleId) ?? { global: false, orgIds: [] };
+      if (!binding.orgId) {
+        // 全局绑定优先于同角色的组织绑定，界面上只展示全局
+        current.global = true;
+        current.orgIds = [];
+      } else if (!current.global && !current.orgIds.includes(binding.orgId)) {
+        current.orgIds.push(binding.orgId);
+      }
+      nextScopes.set(binding.roleId, current);
+    }
+    setSelected(nextSelected);
+    setScopes(nextScopes);
   }, [bindingsQuery.data]);
 
   const roles = rolesQuery.data ?? [];
   const bindings = bindingsQuery.data ?? [];
+  const orgs = useMemo(
+    () => [...(orgsQuery.data ?? [])].sort((a, b) => a.treeCode.localeCompare(b.treeCode)),
+    [orgsQuery.data],
+  );
+  const orgById = useMemo(() => new Map(orgs.map((org) => [org.id, org])), [orgs]);
+  const selectedRoles = useMemo(() => roles.filter((role) => selected.has(role.id)), [roles, selected]);
 
   const toggle = (roleId: string) => {
+    const willSelect = !selected.has(roleId);
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(roleId)) next.delete(roleId);
-      else next.add(roleId);
+      if (willSelect) next.add(roleId);
+      else next.delete(roleId);
+      return next;
+    });
+    setScopes((current) => {
+      const next = new Map(current);
+      if (willSelect) {
+        if (!next.has(roleId)) next.set(roleId, { global: true, orgIds: [] });
+      } else {
+        next.delete(roleId);
+      }
       return next;
     });
   };
@@ -123,17 +169,94 @@ function UserRolesDrawer({
       }
       return next;
     });
+    setScopes((current) => {
+      const next = new Map(current);
+      for (const id of ids) {
+        if (checked) {
+          if (!next.has(id)) next.set(id, { global: true, orgIds: [] });
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
   };
+
+  const setScopeMode = (roleId: string, global: boolean) => {
+    setScopes((current) => {
+      const next = new Map(current);
+      const existing = next.get(roleId) ?? { global: true, orgIds: [] };
+      next.set(roleId, global ? { global: true, orgIds: [] } : { global: false, orgIds: existing.orgIds });
+      return next;
+    });
+  };
+
+  const removeOrg = (roleId: string, orgId: string) => {
+    setScopes((current) => {
+      const next = new Map(current);
+      const existing = next.get(roleId) ?? { global: false, orgIds: [] };
+      next.set(roleId, { global: false, orgIds: existing.orgIds.filter((id) => id !== orgId) });
+      return next;
+    });
+  };
+
+  const openPicker = (roleId: string) => {
+    const existing = scopes.get(roleId);
+    setPickerRole(roleId);
+    setPickerSelected(new Set(existing?.orgIds ?? []));
+    setPickerKeyword("");
+  };
+
+  const applyPicker = () => {
+    if (!pickerRole) return;
+    setScopes((current) => {
+      const next = new Map(current);
+      next.set(pickerRole, { global: false, orgIds: [...pickerSelected] });
+      return next;
+    });
+    setPickerRole(null);
+  };
+
+  const pickerOrgs = useMemo(() => {
+    const keyword = pickerKeyword.trim().toLowerCase();
+    if (!keyword) return orgs;
+    return orgs.filter((org) =>
+      [org.name, org.fullName, org.code].filter(Boolean).some((text) => text!.toLowerCase().includes(keyword)),
+    );
+  }, [orgs, pickerKeyword]);
 
   const save = async () => {
     if (!user) return;
+    const desired: { roleId: string; orgId: string | null }[] = [];
+    for (const roleId of selected) {
+      const scope = scopes.get(roleId) ?? { global: true, orgIds: [] };
+      if (scope.global) {
+        desired.push({ roleId, orgId: null });
+      } else if (scope.orgIds.length === 0) {
+        const role = roles.find((item) => item.id === roleId);
+        toast.error(`角色「${role?.name ?? roleId}」指定了组织范围，请至少选择一个组织`);
+        return;
+      } else {
+        for (const orgId of scope.orgIds) desired.push({ roleId, orgId });
+      }
+    }
+    const keyOf = (binding: { roleId: string; orgId?: string | null }) =>
+      `${binding.roleId}:${binding.orgId ?? ""}`;
+    const existingKeys = new Set(bindings.map(keyOf));
+    const desiredKeys = new Set(desired.map(keyOf));
+    const added = desired.filter((binding) => !existingKeys.has(keyOf(binding)));
+    const removed = bindings.filter((binding) => !desiredKeys.has(keyOf(binding)));
+    if (added.length === 0 && removed.length === 0) {
+      toast.success("角色绑定没有变化");
+      onClose();
+      return;
+    }
     setSaving(true);
     try {
-      const originalIds = new Set(bindings.map((binding) => binding.roleId));
-      const added = [...selected].filter((roleId) => !originalIds.has(roleId));
-      const removed = bindings.filter((binding) => !selected.has(binding.roleId));
       await Promise.all([
-        ...added.map((roleId) => roleUserApi.add({ userId: user.id, roleId })),
+        ...added.map((binding) =>
+          roleUserApi.add({ userId: user.id, roleId: binding.roleId, orgId: binding.orgId }),
+        ),
         ...removed.map((binding) => roleUserApi.remove(binding.id)),
       ]);
       toast.success(`已更新「${user.name}」的角色（新增 ${added.length}，移除 ${removed.length}）`);
@@ -150,51 +273,215 @@ function UserRolesDrawer({
     }
   };
 
+  const pickerRoleName = roles.find((role) => role.id === pickerRole)?.name ?? "";
+
   return (
-    <Drawer
+    <>
+      <Drawer
       open={open}
       onClose={onClose}
       title={`分配角色 · ${user?.name ?? ""}`}
-      description="左侧选角色分组，右侧勾选该组及其下级的角色；保存时只提交改动。"
+      description="勾选角色后可在下方指定生效组织（不指定即全局）；保存时只提交改动。"
       width="w-full max-w-[880px]"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             取消
           </Button>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || bindingsQuery.isLoading || rolesQuery.isLoading}>
+          <Button
+            variant="primary"
+            onClick={() => void save()}
+            disabled={
+              saving ||
+              bindingsQuery.isLoading ||
+              rolesQuery.isLoading ||
+              groupsQuery.isLoading ||
+              orgsQuery.isLoading
+            }
+          >
             {saving ? "保存中…" : `保存（${selected.size} 个角色）`}
           </Button>
         </>
       }
     >
-      {bindingsQuery.isLoading || rolesQuery.isLoading || groupsQuery.isLoading ? (
+      {bindingsQuery.isLoading || rolesQuery.isLoading || groupsQuery.isLoading || orgsQuery.isLoading ? (
         <Spinner />
       ) : roles.length === 0 ? (
         <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
           还没有角色数据。请先到「角色管理」创建角色，再回来分配。
         </div>
       ) : (
-        <LinkedGroupSelector
-          groups={groupsQuery.data ?? []}
-          items={roles}
-          selectedIds={selected}
-          onToggle={toggle}
-          onSetMany={setMany}
-          renderItem={(role) => (
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              {role.name}
-              <code className="font-mono text-[10.5px] text-muted">{role.sortOrder}</code>
-            </span>
-          )}
-          leftTitle="角色分组"
-          rightTitle="角色"
-          leftHint="勾选分组即勾选它和所有子分组下的角色；点名称只切换右侧展示范围。"
-          rightHint="选中分组以下按真实层级展开；没有子分组时直接平铺角色。"
-          emptyText="该分组下暂无角色。"
-        />
+        <>
+          <LinkedGroupSelector
+            groups={groupsQuery.data ?? []}
+            items={roles}
+            selectedIds={selected}
+            onToggle={toggle}
+            onSetMany={setMany}
+            renderItem={(role) => {
+              const scope = scopes.get(role.id);
+              const scopeLabel = !selected.has(role.id)
+                ? null
+                : !scope || scope.global
+                  ? "全局"
+                  : scope.orgIds.length > 0
+                    ? `${scope.orgIds.length} 个组织`
+                    : "待选组织";
+              return (
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  {role.name}
+                  <code className="font-mono text-[10.5px] text-muted">{role.sortOrder}</code>
+                  {scopeLabel ? (
+                    <span className="rounded-full border border-line bg-sunken px-1.5 text-[10.5px] text-muted">
+                      {scopeLabel}
+                    </span>
+                  ) : null}
+                </span>
+              );
+            }}
+            leftTitle="角色分组"
+            rightTitle="角色"
+            leftHint="勾选分组即勾选它和所有子分组下的角色；点名称只切换右侧展示范围。"
+            rightHint="选中分组以下按真实层级展开；没有子分组时直接平铺角色。"
+            emptyText="该分组下暂无角色。"
+          />
+          {selectedRoles.length > 0 ? (
+            <div className="mt-3 flex max-h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2 text-[12.5px] font-semibold text-ink">
+                <ShieldCheck size={13} className="text-muted" /> 角色生效组织
+                <span className="ml-auto text-[11px] font-normal text-muted">
+                  不指定组织即全局生效；指定后只在该组织及其子树生效
+                </span>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
+                {selectedRoles.map((role) => {
+                  const scope = scopes.get(role.id) ?? { global: true, orgIds: [] };
+                  return (
+                    <div key={role.id} className="rounded-lg border border-line/80 px-2.5 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[12.5px] font-medium text-ink">{role.name}</span>
+                        <div className="ml-auto inline-flex overflow-hidden rounded-md border border-line text-[11.5px]">
+                          <button
+                            type="button"
+                            onClick={() => setScopeMode(role.id, true)}
+                            className={cn(
+                              "px-2 py-0.5 transition-colors",
+                              scope.global ? "bg-accent text-white" : "bg-surface text-ink-soft hover:bg-row-hover",
+                            )}
+                          >
+                            全局
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setScopeMode(role.id, false)}
+                            className={cn(
+                              "border-l border-line px-2 py-0.5 transition-colors",
+                              !scope.global ? "bg-accent text-white" : "bg-surface text-ink-soft hover:bg-row-hover",
+                            )}
+                          >
+                            指定组织
+                          </button>
+                        </div>
+                      </div>
+                      {scope.global ? (
+                        <p className="mt-1 text-[11.5px] text-muted">不限组织，角色在全部组织生效。</p>
+                      ) : (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {scope.orgIds.length === 0 ? (
+                            <span className="text-[11.5px] text-warn">还没有选择组织</span>
+                          ) : (
+                            scope.orgIds.map((orgId) => {
+                              const org = orgById.get(orgId);
+                              return (
+                                <span
+                                  key={orgId}
+                                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11.5px] text-ink-soft"
+                                >
+                                  {org?.fullName ?? org?.name ?? orgId}
+                                  <button
+                                    type="button"
+                                    onClick={() => removeOrg(role.id, orgId)}
+                                    className="text-muted hover:text-danger"
+                                    aria-label="移除组织"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </span>
+                              );
+                            })
+                          )}
+                          <Button variant="ghost" size="sm" onClick={() => openPicker(role.id)}>
+                            选择组织
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
-    </Drawer>
+      </Drawer>
+        <Modal
+          open={Boolean(pickerRole)}
+          onClose={() => setPickerRole(null)}
+          title={`选择生效组织 · ${pickerRoleName}`}
+          description="可多选；绑定对该组织及其所有子部门生效。"
+          width="max-w-[560px]"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setPickerRole(null)}>
+                取消
+              </Button>
+              <Button variant="primary" onClick={applyPicker}>
+                确定（已选 {pickerSelected.size}）
+              </Button>
+            </>
+          }
+        >
+          <div className="flex min-h-0 flex-col gap-2">
+            <Input
+              value={pickerKeyword}
+              onChange={(event) => setPickerKeyword(event.target.value)}
+              placeholder="搜索组织名称或编码"
+            />
+            <div className="max-h-[360px] overflow-y-auto rounded-lg border border-line p-1">
+              {pickerOrgs.length === 0 ? (
+                <p className="px-2 py-6 text-center text-[12px] text-muted">没有匹配的组织。</p>
+              ) : (
+                pickerOrgs.map((org) => (
+                  <Checkbox
+                    key={org.id}
+                    checked={pickerSelected.has(org.id)}
+                    onChange={(checked) =>
+                      setPickerSelected((current) => {
+                        const next = new Set(current);
+                        if (checked) next.add(org.id);
+                        else next.delete(org.id);
+                        return next;
+                      })
+                    }
+                    className="w-full rounded-md px-2 py-1.5 hover:bg-row-hover"
+                    label={
+                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span
+                          className="truncate text-[12.5px] text-ink-soft"
+                          style={{ paddingLeft: `${Math.max(0, Math.floor(org.treeCode.length / 3) - 1) * 14}px` }}
+                        >
+                          {org.name}
+                        </span>
+                        <span className="ml-auto truncate text-[10.5px] text-muted">{org.fullName}</span>
+                      </span>
+                    }
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </Modal>
+    </>
   );
 }
 

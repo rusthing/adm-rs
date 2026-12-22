@@ -8,6 +8,18 @@
 //! | `adm_role_org_scope`   | 能看哪些组织（含子孙组织） |
 //! | `adm_role_app_scope`   | 无菜单应用能进哪些；菜单应用由角色菜单授权推导 |
 //!
+//! ## 角色绑定的组织范围
+//!
+//! `adm_role_user.org_id` 把「用户 × 角色」这条绑定本身收窄到某个组织（含子树）：
+//!
+//! - 为空 = 全局绑定，沿用角色级三条轴；
+//! - 非空 = 该绑定只在该组织子树内生效，优先于角色的 `adm_role_org_scope`；
+//! - 多个绑定取并集；只要有一个全局绑定，组织轴就按全局口径计算（仍受角色级范围约束）。
+//!
+//! 只有组织级绑定（没有任何全局绑定）的用户属于「组织内管理员」：只能使用组织数据类
+//! 权限点（[`ORG_SCOPED_PERM_SUBJECTS`]），角色 / 权限 / 菜单 / 应用等全局配置接口
+//! 一律拒绝——否则拿着系统管理员角色就能给自己加全局绑定或改角色权限，范围形同虚设。
+//!
 //! ## 白名单语义
 //!
 //! - 领域、组织轴：角色在该轴没有行 ⇒ 不限制；配了行 ⇒ 只看配置范围。
@@ -25,9 +37,9 @@
 //! 没有上下文的后台任务（启动装配、登录链路）一律视为不受限。
 
 use crate::mo::{
-    adm_app, adm_menu, adm_org, adm_org_user, adm_person, adm_realm, adm_realm_org, adm_realm_user,
-    adm_role, adm_role_app_scope, adm_role_menu, adm_role_org_scope, adm_role_realm_scope,
-    adm_role_user, adm_user,
+    adm_app, adm_menu, adm_org, adm_org_user, adm_org_user_role, adm_person, adm_realm,
+    adm_realm_org, adm_realm_user, adm_role, adm_role_app_scope, adm_role_menu,
+    adm_role_org_scope, adm_role_realm_scope, adm_role_user, adm_user,
 };
 use robotech::dao::{DaoError, DataScope};
 use robotech::db::get_db_conn;
@@ -35,6 +47,18 @@ use robotech::svc::SvcError;
 use sea_orm::{ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter};
 use std::collections::HashSet;
 use std::future::Future;
+
+/// 仅持有组织级角色绑定的用户可以使用的权限主体。
+///
+/// 这些主体的数据表受组织范围过滤（`adm_org` / `adm_user` / `adm_person` /
+/// `adm_org_user` / `adm_org_user_role`），其余主体（角色、权限、菜单、应用、
+/// 领域、系统配置、日志……）属于全局配置，只允许全局绑定访问。
+pub const ORG_SCOPED_PERM_SUBJECTS: &[&str] = &["组织", "人员", "用户", "组织成员", "组织岗位"];
+
+/// 权限主体是否允许组织级绑定使用。
+pub fn subject_allowed_for_org_scoped(subject: &str) -> bool {
+    ORG_SCOPED_PERM_SUBJECTS.contains(&subject)
+}
 
 tokio::task_local! {
     /// 请求级数据范围上下文；未设置时视为不受限（后台任务 / 登录链路）
@@ -62,6 +86,9 @@ pub struct AdmScopeCtx {
     pub user_id: u64,
     /// 启用中的角色；没有角色时为空。接口级授权按它查权限绑定
     pub role_ids: Vec<i64>,
+    /// 是否只有组织级角色绑定（没有任何启用的全局绑定）。
+    /// `true` 时只能使用组织数据类权限点，全局配置接口一律拒绝。
+    pub org_scoped_only: bool,
     pub sets: AdmScopeSets,
 }
 
@@ -90,24 +117,26 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
     let db = get_db_conn()?;
     let conn = db.as_ref();
 
-    let role_ids: Vec<i64> = adm_role_user::Entity::find()
+    let links: Vec<adm_role_user::Model> = adm_role_user::Entity::find()
         .filter(adm_role_user::Column::UserId.eq(user_id as i64))
         .all(conn)
         .await
-        .map_err(DaoError::parse_db_err)?
-        .into_iter()
-        .map(|link| link.role_id)
-        .collect();
-    if role_ids.is_empty() {
+        .map_err(DaoError::parse_db_err)?;
+    if links.is_empty() {
         return Ok(AdmScopeCtx {
             user_id,
-            role_ids,
+            role_ids: Vec::new(),
+            org_scoped_only: false,
             sets: AdmScopeSets {
                 app_ids: Some(vec![-1]),
                 ..Default::default()
             },
         });
     }
+
+    let mut role_ids: Vec<i64> = links.iter().map(|link| link.role_id).collect();
+    role_ids.sort_unstable();
+    role_ids.dedup();
 
     // 停用角色的授权不生效
     let active_role_ids: Vec<i64> = adm_role::Entity::find()
@@ -123,12 +152,21 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         return Ok(AdmScopeCtx {
             user_id,
             role_ids: active_role_ids,
+            org_scoped_only: false,
             sets: AdmScopeSets {
                 app_ids: Some(vec![-1]),
                 ..Default::default()
             },
         });
     }
+
+    // 只保留启用角色上的绑定：停用角色的绑定不参与范围计算
+    let active_links: Vec<&adm_role_user::Model> = links
+        .iter()
+        .filter(|link| active_role_ids.contains(&link.role_id))
+        .collect();
+    let has_global_binding = active_links.iter().any(|link| link.org_id.is_none());
+    let org_scoped_only = !active_links.is_empty() && !has_global_binding;
 
     let realm_ids: Vec<i64> = adm_role_realm_scope::Entity::find()
         .filter(adm_role_realm_scope::Column::RoleId.is_in(active_role_ids.clone()))
@@ -138,14 +176,14 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         .into_iter()
         .map(|row| row.realm_id)
         .collect();
-    let org_roots: Vec<i64> = adm_role_org_scope::Entity::find()
+    let role_org_rows: Vec<adm_role_org_scope::Model> = adm_role_org_scope::Entity::find()
         .filter(adm_role_org_scope::Column::RoleId.is_in(active_role_ids.clone()))
         .all(conn)
         .await
-        .map_err(DaoError::parse_db_err)?
-        .into_iter()
-        .map(|row| row.org_id)
-        .collect();
+        .map_err(DaoError::parse_db_err)?;
+
+    // 组织轴：按绑定聚合（见 `resolve_binding_org_roots` 的注释）
+    let (org_roots, org_unrestricted) = resolve_binding_org_roots(&active_links, &role_org_rows);
     let app_ids = resolve_visible_app_ids(&active_role_ids, conn).await?;
 
     let mut sets = AdmScopeSets {
@@ -155,10 +193,11 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
         ..Default::default()
     };
     // 一条范围都没配 ⇒ 全量可见，后面的查询都不必再打
-    if realm_ids.is_empty() && org_roots.is_empty() {
+    if realm_ids.is_empty() && org_roots.is_empty() && org_unrestricted {
         return Ok(AdmScopeCtx {
             user_id,
             role_ids: active_role_ids,
+            org_scoped_only,
             sets,
         });
     }
@@ -243,8 +282,42 @@ pub async fn load_scope_ctx(user_id: u64) -> Result<AdmScopeCtx, SvcError> {
     Ok(AdmScopeCtx {
         user_id,
         role_ids: active_role_ids,
+        org_scoped_only,
         sets,
     })
+}
+
+/// # 按角色绑定聚合组织根
+///
+/// * 组织级绑定 → 该组织子树，优先于角色的 `adm_role_org_scope`；
+/// * 全局绑定 → 角色的 `adm_role_org_scope`，没配行则组织轴不受限。
+///
+/// 多个绑定取并集；只要有一条全局绑定且其角色没配组织范围，整体就不受限。
+/// 返回 `(组织根, 是否不受限)`，由调用方展开子树并叠加领域轴。
+fn resolve_binding_org_roots(
+    links: &[&adm_role_user::Model],
+    role_org_rows: &[adm_role_org_scope::Model],
+) -> (Vec<i64>, bool) {
+    let mut roots = Vec::new();
+    let mut unrestricted = false;
+    for link in links {
+        if let Some(org_id) = link.org_id {
+            roots.push(org_id);
+            continue;
+        }
+        let mut has_role_scope = false;
+        for row in role_org_rows
+            .iter()
+            .filter(|row| row.role_id == link.role_id)
+        {
+            roots.push(row.org_id);
+            has_role_scope = true;
+        }
+        if !has_role_scope {
+            unrestricted = true;
+        }
+    }
+    (roots, unrestricted)
 }
 
 /// 合并两类来源并排序：菜单应用只认菜单推导，手工范围只认无菜单应用。
@@ -401,6 +474,10 @@ impl DataScope for AdmDataScope {
                 .org_ids
                 .as_ref()
                 .map(|ids| only(adm_org_user::Column::OrgId.is_in(ids.clone()))),
+            "adm_org_user_role" => sets
+                .org_ids
+                .as_ref()
+                .map(|ids| only(adm_org_user_role::Column::OrgId.is_in(ids.clone()))),
             "adm_user" => sets
                 .user_ids
                 .as_ref()
@@ -424,6 +501,56 @@ impl DataScope for AdmDataScope {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binding_org_scope_overrides_role_scope_and_global_binding_is_unrestricted() {
+        let link = |role_id: i64, org_id: Option<i64>| adm_role_user::Model {
+            role_id,
+            org_id,
+            ..Default::default()
+        };
+        let role_scope = |role_id: i64, org_id: i64| adm_role_org_scope::Model {
+            role_id,
+            org_id,
+            ..Default::default()
+        };
+        let role_scopes = vec![role_scope(2, 20)];
+
+        // 全局绑定走角色级组织范围
+        let global = link(2, None);
+        assert_eq!(
+            resolve_binding_org_roots(&[&global], &role_scopes),
+            (vec![20], false)
+        );
+
+        // 组织级绑定优先于角色级范围
+        let scoped = link(2, Some(10));
+        assert_eq!(
+            resolve_binding_org_roots(&[&scoped], &role_scopes),
+            (vec![10], false)
+        );
+
+        // 全局绑定没配角色级范围 ⇒ 组织轴不受限
+        let other = link(3, None);
+        assert_eq!(
+            resolve_binding_org_roots(&[&other], &role_scopes),
+            (vec![], true)
+        );
+
+        // 多个绑定取并集；只要有一个全局无范围的绑定，整体不受限
+        assert_eq!(
+            resolve_binding_org_roots(&[&scoped, &other], &role_scopes),
+            (vec![10], true)
+        );
+    }
+
+    #[test]
+    fn only_org_data_subjects_are_allowed_for_org_scoped_bindings() {
+        assert!(subject_allowed_for_org_scoped("组织"));
+        assert!(subject_allowed_for_org_scoped("组织岗位"));
+        assert!(!subject_allowed_for_org_scoped("角色"));
+        assert!(!subject_allowed_for_org_scoped("权限"));
+    }
 
     #[test]
     fn subtree_matches_self_and_descendants_only() {
@@ -466,6 +593,7 @@ mod tests {
         let ctx = AdmScopeCtx {
             user_id: 1,
             role_ids: vec![2],
+            org_scoped_only: false,
             sets: AdmScopeSets {
                 app_ids: Some(vec![-1]),
                 ..Default::default()

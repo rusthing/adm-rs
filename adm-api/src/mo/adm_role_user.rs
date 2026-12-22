@@ -9,14 +9,21 @@ use serde::{Deserialize, Serialize};
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false, unique)]
     pub id: i64,
-    #[sea_orm(unique_key = "ak_user_id_and_role_id_adm_role_user")]
     pub user_id: i64,
-    #[sea_orm(unique_key = "ak_user_id_and_role_id_adm_role_user")]
     pub role_id: i64,
+    pub org_id: Option<i64>,
     pub creater_id: i64,
     pub create_ms: i64,
     pub updater_id: i64,
     pub update_ms: i64,
+    #[sea_orm(
+        belongs_to,
+        from = "org_id",
+        to = "id",
+        on_update = "Restrict",
+        on_delete = "Restrict"
+    )]
+    pub adm_org: BelongsTo<Option<super::adm_org::Entity>>,
     #[sea_orm(
         belongs_to,
         from = "role_id",

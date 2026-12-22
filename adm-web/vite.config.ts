@@ -28,6 +28,9 @@ export default defineConfig(({ mode }) => {
       // 联邦只暴露一个页面级模块；独立站照常 createRoot，两者共用 AppRoutes。
       federation({
         name: "adm-web",
+        // 不生成 @mf-types 类型包：同一 workspace 内各端直接引用源码类型，运行时不消费该 zip；
+        // 而构建容器里没有 zip 命令，插件会留下 0 字节 @mf-types.zip 并把 mf-manifest 指向它。
+        dts: false,
         filename: "remoteEntry.js",
         exposes: { "./adm-app": "./src/federation/AdmFederatedApp.tsx" },
         shared: {

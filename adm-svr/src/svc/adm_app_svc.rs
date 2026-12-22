@@ -139,6 +139,7 @@ mod tests {
         AdmScopeCtx {
             user_id: 1,
             role_ids: vec![2],
+            org_scoped_only: false,
             sets: AdmScopeSets {
                 app_ids,
                 ..Default::default()

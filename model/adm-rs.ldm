@@ -9046,10 +9046,10 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:Code>role_user</a:Code>
 <a:CreationDate>1793511869</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色用户
-角色与用户的多对多授权关系</a:Comment>
+角色与用户的多对多授权关系；org_id 为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o309">
@@ -9063,20 +9063,6 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:GlobalObjectID/>
 <c:Identifier.Attributes>
 <o:EntityAttribute Ref="o310"/>
-</c:Identifier.Attributes>
-</o:Identifier>
-<o:Identifier Id="o311">
-<a:ObjectID>98F7C6D1-6864-4357-BAEE-637F3C413B42</a:ObjectID>
-<a:Name>角色与用户</a:Name>
-<a:Code>user_id_and_role_id</a:Code>
-<a:CreationDate>1793521240</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793521273</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Identifier.Attributes>
-<o:EntityAttribute Ref="o312"/>
-<o:EntityAttribute Ref="o313"/>
 </c:Identifier.Attributes>
 </o:Identifier>
 </c:Identifiers>
@@ -9104,10 +9090,10 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:Code>user_id</a:Code>
 <a:CreationDate>1793511925</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>用户 ID
-关联 user；(user_id, role_id) 唯一（AK）</a:Comment>
+关联 user；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
 <a:DataType>LI</a:DataType>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
@@ -9119,14 +9105,28 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:Code>role_id</a:Code>
 <a:CreationDate>1793511927</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色 ID
-关联 role；(user_id, role_id) 唯一（AK）</a:Comment>
+关联 role；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
 <a:DataType>LI</a:DataType>
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
 <a:AutoMigrated>1</a:AutoMigrated>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o9641">
+<a:ObjectID>899861e4-fed5-4c9b-bd14-f88908770bb0</a:ObjectID>
+<a:Name>组织ID</a:Name>
+<a:Code>org_id</a:Code>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>组织 ID
+关联 org；为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效
+@unique 同一用户同一角色：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
+<a:DataType>LI</a:DataType>
+<a:GlobalObjectID/>
 </o:EntityAttribute>
 <o:EntityAttribute Id="o314">
 <a:ObjectID>4297F629-3BFE-424C-A77E-58F5181A5F48</a:ObjectID>
@@ -15600,6 +15600,43 @@ false 时该凭证不参与上游认证，历史记录保留</a:Comment>
 </c:Joins>
 <c:ParentIdentifier>
 <o:Identifier Ref="o297"/>
+</c:ParentIdentifier>
+</o:Relationship>
+<o:Relationship Id="o9642">
+<a:ObjectID>9c1c6d4f-4634-4414-b453-a258239b8daa</a:ObjectID>
+<a:Name>role_user_org</a:Name>
+<a:Code>role_user_org</a:Code>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Entity1ToEntity2RoleCardinality>0,n</a:Entity1ToEntity2RoleCardinality>
+<a:Entity2ToEntity1RoleCardinality>0,1</a:Entity2ToEntity1RoleCardinality>
+<c:Object1>
+<o:Entity Ref="o60"/>
+</c:Object1>
+<c:Object2>
+<o:Entity Ref="o33"/>
+</c:Object2>
+<c:Joins>
+<o:RelationshipJoin Id="o9643">
+<a:ObjectID>559ecd74-3f0d-4913-b7e2-18ffd00dae0a</a:ObjectID>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Object1>
+<o:EntityAttribute Ref="o167"/>
+</c:Object1>
+<c:Object2>
+<o:EntityAttribute Ref="o9641"/>
+</c:Object2>
+</o:RelationshipJoin>
+</c:Joins>
+<c:ParentIdentifier>
+<o:Identifier Ref="o166"/>
 </c:ParentIdentifier>
 </o:Relationship>
 <o:Relationship Id="o133">

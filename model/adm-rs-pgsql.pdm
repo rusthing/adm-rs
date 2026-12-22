@@ -15752,10 +15752,10 @@ DAT 1793541529</a:History>
 <a:Code>adm_role_user</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色用户
-角色与用户的多对多授权关系</a:Comment>
+角色与用户的多对多授权关系；org_id 为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效</a:Comment>
 <a:History>ORG {42B36F36-BD2E-49BE-B3BA-99D929411599}
 DAT 1793541529</a:History>
 <a:GlobalObjectID/>
@@ -15784,10 +15784,10 @@ DAT 1793541529</a:History>
 <a:Code>user_id</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>用户 ID
-关联 user；(user_id, role_id) 唯一（AK）</a:Comment>
+关联 user；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
 <a:History>ORG {6C89D912-8B58-4915-BBFE-9DDA47B12F02}
 DAT 1793541529</a:History>
 <a:DataType>INT8</a:DataType>
@@ -15801,15 +15801,32 @@ DAT 1793541529</a:History>
 <a:Code>role_id</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1794218241</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>角色 ID
-关联 role；(user_id, role_id) 唯一（AK）</a:Comment>
+关联 role；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
 <a:History>ORG {EE5B5EFA-8521-434D-AA64-9F76C0A46CE2}
 DAT 1793541529</a:History>
 <a:DataType>INT8</a:DataType>
 <a:Length>8</a:Length>
 <a:Column.Mandatory>1</a:Column.Mandatory>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o9641">
+<a:ObjectID>899861e4-fed5-4c9b-bd14-f88908770bb0</a:ObjectID>
+<a:Name>组织ID</a:Name>
+<a:Code>org_id</a:Code>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>组织 ID
+关联 org；为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效
+@unique 同一用户同一角色：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）</a:Comment>
+<a:History>ORG {899861e4-fed5-4c9b-bd14-f88908770bb0}
+DAT 1797927027</a:History>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
 <a:GlobalObjectID/>
 </o:Column>
 <o:Column Id="o400">
@@ -15897,22 +15914,6 @@ DAT 1793541529</a:History>
 <a:GlobalObjectID/>
 <c:Key.Columns>
 <o:Column Ref="o397"/>
-</c:Key.Columns>
-</o:Key>
-<o:Key Id="o405">
-<a:ObjectID>8859ABFF-F8CC-4E0F-B9B4-BDF6C29B1DF2</a:ObjectID>
-<a:Name>角色与用户</a:Name>
-<a:Code>user_id_and_role_id</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:History>ORG {98F7C6D1-6864-4357-BAEE-637F3C413B42}
-DAT 1793541529</a:History>
-<a:GlobalObjectID/>
-<c:Key.Columns>
-<o:Column Ref="o398"/>
-<o:Column Ref="o399"/>
 </c:Key.Columns>
 </o:Key>
 </c:Keys>
@@ -16005,46 +16006,31 @@ DAT 1793541529</a:History>
 </o:IndexColumn>
 </c:IndexColumns>
 </o:Index>
-<o:Index Id="o412">
-<a:ObjectID>3AA4DFAC-1867-4893-A401-C86CEA16CD7D</a:ObjectID>
-<a:Name>adm_role_user_AK</a:Name>
-<a:Code>adm_role_user_AK</a:Code>
-<a:CreationDate>1793541529</a:CreationDate>
+<o:Index Id="o9644">
+<a:ObjectID>1f0a6d7c-4c5e-4a1c-9f9e-3f4c2b8a7d11</a:ObjectID>
+<a:Name>role_user_org_FK</a:Name>
+<a:Code>role_user_org_FK</a:Code>
+<a:CreationDate>1797927027</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
-<a:Unique>1</a:Unique>
 <c:LinkedObject>
-<o:Key Ref="o405"/>
+<o:Reference Ref="o9642"/>
 </c:LinkedObject>
 <c:IndexColumns>
-<o:IndexColumn Id="o413">
-<a:ObjectID>EE0A609E-2A10-474F-86BB-6E371493FCC9</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
+<o:IndexColumn Id="o9645">
+<a:ObjectID>2b7e8c9d-5d6f-4b2d-8a0f-4a5d3c9b8e22</a:ObjectID>
+<a:CreationDate>1797927027</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
+<a:ModificationDate>1797927027</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
 <a:GlobalObjectID/>
 <c:Column>
-<o:Column Ref="o398"/>
+<o:Column Ref="o9641"/>
 </c:Column>
 <c:Elements>
-<o:Column Ref="o398"/>
-</c:Elements>
-</o:IndexColumn>
-<o:IndexColumn Id="o414">
-<a:ObjectID>7CA41521-D451-44E7-83CF-14EF860D2998</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Column>
-<o:Column Ref="o399"/>
-</c:Column>
-<c:Elements>
-<o:Column Ref="o399"/>
+<o:Column Ref="o9641"/>
 </c:Elements>
 </o:IndexColumn>
 </c:IndexColumns>
@@ -25237,6 +25223,46 @@ DAT 1793541529</a:History>
 </c:Object1>
 <c:Object2>
 <o:Column Ref="o399"/>
+</c:Object2>
+</o:ReferenceJoin>
+</c:Joins>
+</o:Reference>
+<o:Reference Id="o9642">
+<a:ObjectID>9c1c6d4f-4634-4414-b453-a258239b8daa</a:ObjectID>
+<a:Name>role_user_org</a:Name>
+<a:Code>role_user_org</a:Code>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:History>ORG {9c1c6d4f-4634-4414-b453-a258239b8daa}</a:History>
+<a:GlobalObjectID/>
+<a:Cardinality>0..*</a:Cardinality>
+<a:UpdateConstraint>1</a:UpdateConstraint>
+<a:DeleteConstraint>1</a:DeleteConstraint>
+<c:ParentTable>
+<o:Table Ref="o34"/>
+</c:ParentTable>
+<c:ChildTable>
+<o:Table Ref="o61"/>
+</c:ChildTable>
+<c:ParentKey>
+<o:Key Ref="o185"/>
+</c:ParentKey>
+<c:Joins>
+<o:ReferenceJoin Id="o9643">
+<a:ObjectID>559ecd74-3f0d-4913-b7e2-18ffd00dae0a</a:ObjectID>
+<a:CreationDate>1797927027</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1797927027</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:History>ORG {559ecd74-3f0d-4913-b7e2-18ffd00dae0a}</a:History>
+<a:GlobalObjectID/>
+<c:Object1>
+<o:Column Ref="o173"/>
+</c:Object1>
+<c:Object2>
+<o:Column Ref="o9641"/>
 </c:Object2>
 </o:ReferenceJoin>
 </c:Joins>

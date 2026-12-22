@@ -308,6 +308,8 @@ export interface AdmRoleUserVo extends AuditFields {
   id: string;
   userId: string;
   roleId: string;
+  /** 生效组织；为空表示全局角色绑定（不限组织），非空表示仅在该组织及其子树内生效 */
+  orgId?: string | null;
 }
 
 export interface AdmRoleMenuVo extends AuditFields {

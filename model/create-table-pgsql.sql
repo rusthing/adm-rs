@@ -2649,17 +2649,17 @@ create table adm_role_user (
    id                   INT8                 not null,
    user_id              INT8                 not null,
    role_id              INT8                 not null,
+   org_id               INT8                 null,
    creater_id           INT8                 not null,
    create_ms            INT8                 not null,
    updater_id           INT8                 not null,
    update_ms            INT8                 not null,
-   constraint PK_ADM_ROLE_USER primary key (id),
-   constraint AK_USER_ID_AND_ROLE_ID_ADM_ROLE_USER unique (user_id, role_id)
+   constraint PK_ADM_ROLE_USER primary key (id)
 );
 
 comment on table adm_role_user is
 '角色用户
-角色与用户的多对多授权关系';
+角色与用户的多对多授权关系；org_id 为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效';
 
 comment on column adm_role_user.id is
 '主键
@@ -2667,11 +2667,16 @@ comment on column adm_role_user.id is
 
 comment on column adm_role_user.user_id is
 '用户 ID
-关联 user；(user_id, role_id) 唯一（AK）';
+关联 user；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）';
 
 comment on column adm_role_user.role_id is
 '角色 ID
-关联 role；(user_id, role_id) 唯一（AK）';
+关联 role；(user_id, role_id, org_id) 组合唯一：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）';
+
+comment on column adm_role_user.org_id is
+'组织 ID
+关联 org；为空表示全局角色绑定（不限组织），非空表示该角色绑定仅在该组织及其子树内生效
+@unique 同一用户同一角色：全局绑定最多一个（org_id IS NULL），同一组织绑定最多一个（org_id IS NOT NULL）';
 
 comment on column adm_role_user.creater_id is
 '创建人 ID
@@ -2710,6 +2715,13 @@ user_id
 /*==============================================================*/
 create  index Relationship_17_FK on adm_role_user (
 role_id
+);
+
+/*==============================================================*/
+/* Index: role_user_org_FK                                      */
+/*==============================================================*/
+create  index role_user_org_FK on adm_role_user (
+org_id
 );
 
 /*==============================================================*/
@@ -3643,6 +3655,11 @@ alter table adm_role_user
 alter table adm_role_user
    add constraint fk_role_id__from__adm_role foreign key (role_id)
       references adm_role (id)
+      on delete restrict on update restrict;
+
+alter table adm_role_user
+   add constraint fk_org_id__from__adm_org foreign key (org_id)
+      references adm_org (id)
       on delete restrict on update restrict;
 
 alter table adm_user
