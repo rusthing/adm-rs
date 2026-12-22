@@ -192,6 +192,32 @@ canCreate                    // 当前账号是否可新建
 
 **同步范围**：PowerDesigner `.ldm/.ldb/.pdm/.pdb`（3 实体/表 + 6 关系 + 默认图符号）、`model/create-table-pgsql.sql` 与运行时建表迁移、`20261103113000_role_scope.sql`、RBAC/首页种子、SeaORM 实体与 `mo` 出口、`/me` 下发、首页 widget 文案、全仓旧口径文案（「本轮只下发、不强制过滤」「当前为全局数据」「数据范围标记」）一并改掉；`adm-api/src/dic/data_scope.rs` 标注为骨架期遗留字典（无字段引用），避免与框架 `DataScope` trait 混淆。
 
+### 2.10 第六轮：全端规范复核 + 新增 spec-lint 门禁（kit 1.1.13）
+
+第六轮不再只看母版，而是把 13 个前端逐一按规范机械回查，并把能判定的条款做成了可执行门禁
+`scripts/spec-lint.mjs`（随 kit 分发到各端，`pnpm spec:lint`）。
+
+母版根因（影响全部 13 端）：`crud/filters.ts` 的 `precision` 默认 `"date"`，`*_ms` 字段不写
+`precision` 就把「查 10:30 之后」放大成整天。新增导出 `datePrecisionOf()`：显式声明优先，
+否则 `/_ms$/` 一律 `datetime`；`buildFilterParams`、`CrudPage` 控件精度与 `updateFilter`
+校验三处统一改用它，`filters.test.ts` 改为 datetime 语义并补三组用例。
+
+各端确认的违规与修法：
+
+| 端 | 问题 | 修法 |
+| --- | --- | --- |
+| jobx | QueryClient `staleTime: 5s`、`refetchOnWindowFocus: true` | 改 `10s` / `false`（main 与 FederatedApp 两处） |
+| dtw | `RegionRuleEditor` 用 `Number(subjectId)` 校验 u64 | 改 `/^[1-9]\d*$/` 字符串校验，避免 >2^53 静默改值 |
+| syn | 5 处自绘表格 `border-collapse` | 改 `border-separate border-spacing-0`，行线由 `td` 承担 |
+| uiam | `Desktop` 两处 `window.confirm`；`DiffView` `border-collapse` | 改 kit `useConfirm()`（`App` 补挂 `ConfirmProvider`，停止编辑事件改为同步 `preventDefault` 后确认再重放）；表格改 `border-separate` |
+| alarm/dbz/dcc/pong | `dayjs` 直接依赖已无用（`src` 全走 `@/lib/dayjs`） | 删依赖并更新 lockfile |
+| msg | `tests/validation.test.ts` 用 `node --test` 跑不通（Node 不解析 `@/lib` 别名） | 迁到 `src/utils/validation.test.ts` 用 Vitest |
+| dcc | check-items 三个 `.test.mjs` 走 `node --experimental-strip-types --test` | 统一到 Vitest（include 增加 `.mjs`） |
+
+产物层：联邦插件关掉 `dts`（各端 `vite.config.ts`）。构建容器没有 `zip`，开 DTS 会留下
+0 字节 `@mf-types.zip` 并被 `mf-manifest.json` 指向，发布核对按 HTTP + 字节比对直接
+`HTTP_FAIL`；各端类型取 workspace 源码，不需要该包。关掉后单端产物从 128 个文件降到 29 个。
+
 ## 3. 问题清单与状态
 
 | 问题 | 状态 | 关键位置 |
@@ -242,6 +268,13 @@ canCreate                    // 当前账号是否可新建
 第五轮（三表拆分 + 强制过滤）复验：`robotech-rs` 与 `adm-rs` 的 `cargo check --workspace --offline`、`adm-rs cargo check --workspace --all-targets --offline` 通过；`pnpm typecheck` / `pnpm test` / `pnpm build` 通过；PowerDesigner 四个模型文件 XML 合法、对象 Id 唯一、`Ref` 无悬空引用；两份初始化 DDL 新增块逐字一致。仍未做真实数据库迁移执行与浏览器 E2E。
 
 第一轮另曾做过真实链路实测（`adm-svr` 9007 + Vite 5181，登录、用户搜索、首页 6 张 widget、配置页 6 条配置均正常）；**第二、三、四轮只做了静态验证**，未重启后端做浏览器实测，也未在真实数据库上跑迁移。
+
+第六轮（全端规范复核）复验：13 端 `pnpm kit:check` 与 `pnpm spec:lint` 全绿；13 端 `pnpm test`
+全通过（adm 359、jobx 331、dtw 525、smw 455、oss 317、msg 321、alarm 334、dbz 318、dcc 352、
+pong 315、ieh 327、syn 508、uiam 181 个用例）；13 端 `pnpm typecheck` 与 `pnpm build` 通过；
+各端经 `deploy-all.sh --web-only` + `--deploy-web` 发布到 gateway01/02/03，三节点逐文件 MD5
+一致、源文件逐个 HTTP 200 且字节一致、入口 chunk gzip/br/zstd 协商正常，13 站均输出 `WEB_VERIFY_OK`。
+仍未做真实浏览器登录态 E2E。
 
 ## 5. 已知边界 / 未做
 
