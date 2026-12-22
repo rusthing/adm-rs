@@ -182,7 +182,6 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
   }, [opTypesQuery.data]);
 
   const total = Number(query.data?.total ?? 0);
-  const pageCount = Math.max(1, Math.ceil(total / OP_PAGE_SIZE));
   const logs = query.data?.list ?? [];
 
   return (
@@ -196,9 +195,6 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
               : "历史会话没有会话号，按同一用户与登录/结束时间关联；重叠会话可能出现相同记录。"}
           </p>
         </div>
-        {row?.userId && canRead && total > 0 && (
-          <span className="text-[11px] tabular-nums text-muted">共 {total} 条 · 第 {page}/{pageCount} 页</span>
-        )}
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto">
