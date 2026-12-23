@@ -1380,6 +1380,8 @@ export function UsersPage() {
   const [generated, setGenerated] = useState<AdmInitPasswordVo | null>(null);
   /** 统计卡选中桶：null=全部；与领域 / 组织收窄条件叠加，走服务端筛选。 */
   const [statBucket, setStatBucket] = useState<"on" | "off" | "locked" | null>(null);
+  /** CrudPage 回传的当前活跃筛选条件（关键字 / 条件行 / 列筛选 / 分组），供逐桶 count 同源叠加。 */
+  const [statFilters, setStatFilters] = useState<PageQuery>({});
   const personsQuery = usePersonOptions();
 
   /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
@@ -1566,15 +1568,17 @@ export function UsersPage() {
     [scopeQuery, statCondition],
   );
 
-  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄），数字同源。 */
+  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄 + 当前关键字 / 列筛选 / 分组），数字同源。 */
+  const statFiltersKey = JSON.stringify(statFilters);
   const statCounts = useQuery({
-    queryKey: ["user", "stat-counts", scopeKey],
+    queryKey: ["user", "stat-counts", scopeKey, statFiltersKey],
     queryFn: async () => {
+      const base = { ...scopeQuery, ...statFilters };
       const [all, on, off, locked] = await Promise.all([
-        userApi.count({ ...scopeQuery }),
-        userApi.count({ ...scopeQuery, enabled: true }),
-        userApi.count({ ...scopeQuery, enabled: false }),
-        userApi.count({ ...scopeQuery, locked: true }),
+        userApi.count({ ...base }),
+        userApi.count({ ...base, enabled: true }),
+        userApi.count({ ...base, enabled: false }),
+        userApi.count({ ...base, locked: true }),
       ]);
       return { all, on, off, locked };
     },
@@ -2041,6 +2045,7 @@ export function UsersPage() {
         extraQuery={extraQuery}
         statCards={statCards}
         onResetFilters={() => setStatBucket(null)}
+        onStatFiltersChange={setStatFilters}
         tabs={
           showRealmTabs
             ? {
