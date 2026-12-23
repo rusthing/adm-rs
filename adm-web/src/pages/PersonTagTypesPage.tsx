@@ -1,6 +1,8 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmPersonTagTypeVo, FormValues } from "@/lib/types";
+import { Tag, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -45,6 +47,39 @@ const fields: CrudField[] = [
  * 只影响后续建档时可选的口径。
  */
 export function PersonTagTypesPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/person-tag-type",
+    storageKey: "adm-person-tag-types-stats",
+    title: "人员标签概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部类型",
+        query: {},
+        icon: <Tag size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用标签类型",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用标签类型",
+      },
+    ],
+  });
   const toForm = (row: AdmPersonTagTypeVo): FormValues => ({
     code: row.code,
     name: row.name,
@@ -72,6 +107,10 @@ export function PersonTagTypesPage() {
       emptyDescription="还没有人员标签类型。先建几个常用口径，维护人员标签时才有统一分类可选。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

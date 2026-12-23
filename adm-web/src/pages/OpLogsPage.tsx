@@ -1,12 +1,55 @@
 import { useMemo } from "react";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { UserRef, useUserName } from "@/components/ui/user-ref";
 import { activeRecords } from "@/lib/active";
 import { useOpTypeOptions, useUserOptions } from "@/lib/queries";
 import type { AdmOpLogVo } from "@/lib/types";
+import { CalendarDays, CalendarRange, History } from "lucide-react";
+
+function startOfTodayMs(): number {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return now.getTime();
+}
 
 export function OpLogsPage() {
+  const todayMs = startOfTodayMs();
+  const weekAgoMs = todayMs - 6 * 24 * 60 * 60 * 1000;
+  const stats = useCrudStatCards({
+    prefix: "/adm/op-log",
+    storageKey: "adm-op-logs-stats",
+    title: "操作日志概览",
+    unit: "条",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部操作",
+        query: {},
+        icon: <History size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "today",
+        label: "今日操作",
+        query: { "create_ms-op": "ge", "create_ms-0": todayMs },
+        icon: <CalendarDays size={20} />,
+        accent: "success",
+        footer: "点击只看今天的操作记录",
+      },
+      {
+        key: "week",
+        label: "近 7 天",
+        query: { "create_ms-op": "ge", "create_ms-0": weekAgoMs },
+        icon: <CalendarRange size={20} />,
+        accent: "warn",
+        footer: "点击只看近 7 天的操作记录",
+      },
+    ],
+  });
   const opTypesQuery = useOpTypeOptions();
   const usersQuery = useUserOptions();
   const userName = useUserName();
@@ -86,6 +129,10 @@ export function OpLogsPage() {
       emptyDescription="还没有操作记录。完成一次新增 / 修改 / 删除后这里会出现一条。"
       toForm={() => ({})}
       toPayload={() => ({})}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

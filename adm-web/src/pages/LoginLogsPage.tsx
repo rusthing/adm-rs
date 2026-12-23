@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
+import { Activity, AlertTriangle, Ban, CheckCircle2, History, KeyRound, Lock } from "lucide-react";
 import { subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import { EmptyState, ErrorBlock, PageHeader } from "@/components/ui/primitives";
@@ -274,9 +276,11 @@ const LOGIN_LOG_TABS: { value: LoginLogTab; label: string }[] = [
 function LoginFailLogsTable({
   userById,
   personById,
+  stats,
 }: {
   userById: Map<string, AdmLoginUserDirectory["users"][number]>;
   personById: Map<string, AdmLoginUserDirectory["persons"][number]>;
+  stats: ReturnType<typeof useCrudStatCards>;
 }) {
   const columns: CrudColumn<AdmLoginFailLogVo>[] = [
     { key: "loginMs", label: "尝试时间", type: "datetime", filter: true, className: "whitespace-nowrap" },
@@ -345,6 +349,9 @@ function LoginFailLogsTable({
       prefix="/adm/login-fail-log"
       tableId="login-fail-log"
       columns={columns}
+      extraQuery={stats.extraQuery}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
       fields={[]}
       itemLabel={(row) => row.id}
       defaultOrderBy="login_ms:desc"
@@ -487,6 +494,81 @@ export function LoginLogsPage() {
 
   const selectedUserId = userId;
   const extraQuery = useMemo<PageQuery>(() => ({ user_id: selectedUserId || undefined }), [selectedUserId]);
+  const stats = useCrudStatCards({
+    prefix: "/adm/login-log",
+    storageKey: "adm-login-logs-stats",
+    title: "登录会话概览",
+    unit: "条",
+    cols: "sm:grid-cols-3",
+    scopeQuery: extraQuery,
+    buckets: [
+      {
+        key: "all",
+        label: "全部会话",
+        query: {},
+        icon: <History size={20} />,
+        clickable: false,
+        footer: "当前用户可见范围",
+      },
+      {
+        key: "active",
+        label: "未结束",
+        query: { "logout_ms-op": "nl" },
+        icon: <Activity size={20} />,
+        accent: "warn",
+        footer: "点击只看未结束会话",
+      },
+      {
+        key: "ended",
+        label: "已结束",
+        query: { "logout_ms-op": "nn" },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看已结束会话",
+      },
+    ],
+  });
+  const failStats = useCrudStatCards({
+    prefix: "/adm/login-fail-log",
+    storageKey: "adm-login-fail-logs-stats",
+    title: "失败尝试概览",
+    unit: "条",
+    cols: "sm:grid-cols-2 lg:grid-cols-4",
+    buckets: [
+      {
+        key: "all",
+        label: "全部失败",
+        query: {},
+        icon: <AlertTriangle size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "bad_credentials",
+        label: "账号或口令错误",
+        query: { fail_reason: "bad_credentials" },
+        icon: <KeyRound size={20} />,
+        accent: "warn",
+        footer: "点击只看账号或口令错误",
+      },
+      {
+        key: "locked",
+        label: "账号锁定",
+        query: { fail_reason: "locked" },
+        icon: <Lock size={20} />,
+        accent: "danger",
+        footer: "点击只看账号锁定",
+      },
+      {
+        key: "disabled",
+        label: "账号停用",
+        query: { fail_reason: "disabled" },
+        icon: <Ban size={20} />,
+        accent: "danger",
+        footer: "点击只看账号停用",
+      },
+    ],
+  });
   const users = directory?.users ?? [];
 
   return (
@@ -495,6 +577,7 @@ export function LoginLogsPage() {
         title="登录日志"
         subtitle="成功会话可联动查看账号人员与操作审计；失败尝试单独记录账号不存在、口令错误、锁定等结果。「未结束」不等于当前在线。"
       />
+      {activeTab === "success" ? stats.statCards : failStats.statCards}
       <TabBar
         ariaLabel="登录日志类型"
         className="mb-4"
@@ -512,7 +595,9 @@ export function LoginLogsPage() {
           fields={[]}
           itemLabel={(row) => row.id}
           defaultOrderBy="login_ms:desc"
-          extraQuery={extraQuery}
+          extraQuery={stats.extraQuery}
+          onStatFiltersChange={stats.onStatFiltersChange}
+          onResetFilters={stats.onResetFilters}
           selectedRowId={selected?.id ?? null}
           onRowSelect={setSelected}
           filterBarExtra={
@@ -583,7 +668,7 @@ export function LoginLogsPage() {
       </div>
 
       <div className={cn("min-h-0 flex-1 flex-col", activeTab === "failure" ? "flex" : "hidden")}>
-        <LoginFailLogsTable userById={userById} personById={personById} />
+        <LoginFailLogsTable userById={userById} personById={personById} stats={failStats} />
       </div>
     </div>
   );

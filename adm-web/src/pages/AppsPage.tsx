@@ -2,11 +2,13 @@ import { useState } from "react";
 import { KeyRound } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { AppAccessDrawer } from "@/components/apps/AppAccessDrawer";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { Badge } from "@/components/ui/primitives";
 import { useAuth } from "@/auth/AuthContext";
 import type { AdmAppVo, FormValues } from "@/lib/types";
+import { AppWindow, CheckCircle2, XCircle } from "lucide-react";
 
 /**
  * 端类型（`adm_app.client_type`）。
@@ -64,6 +66,39 @@ function optionalText(value: FormValues[string]): string | null {
  * 改了就找不到对应窗口。
  */
 export function AppsPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/app",
+    storageKey: "adm-apps-stats",
+    title: "应用概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部应用",
+        query: {},
+        icon: <AppWindow size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用应用",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用应用",
+      },
+    ],
+  });
   const { hasPerm } = useAuth();
   const canReadAccess = hasPerm("GET:/adm/app/{id}/access");
   const [accessApp, setAccessApp] = useState<AdmAppVo | null>(null);
@@ -255,6 +290,10 @@ export function AppsPage() {
       emptyDescription="种子带平台管理、各控制台与内置面板；老 admin-web 以「外部应用」登记。新建应用后，再到「菜单管理」给它建菜单树（外部应用不需要菜单）。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
       rowMore={
         canReadAccess
           ? (row) => (

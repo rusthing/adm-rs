@@ -1,6 +1,8 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmPersonCodeTypeVo, FormValues } from "@/lib/types";
+import { Tags, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -30,6 +32,39 @@ const fields: CrudField[] = [
  * 一个人员最多挂一个编码类型；(code_type_id, code) 唯一。
  */
 export function PersonCodeTypesPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/person-code-type",
+    storageKey: "adm-person-code-types-stats",
+    title: "编码类型概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部类型",
+        query: {},
+        icon: <Tags size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用编码类型",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用编码类型",
+      },
+    ],
+  });
   const toForm = (row: AdmPersonCodeTypeVo): FormValues => ({
     name: row.name,
     remark: row.remark ?? "",
@@ -55,6 +90,10 @@ export function PersonCodeTypesPage() {
       emptyDescription="还没有编码类型。先建「工号」这类类型，人员建档时才能填编号。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

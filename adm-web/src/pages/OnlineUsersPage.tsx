@@ -9,6 +9,7 @@ import {
   IconButton,
   Input,
   PageHeader,
+  ResetFiltersButton,
   SearchInput,
   Select,
   Spinner,
@@ -849,6 +850,15 @@ export function OnlineUsersPage() {
                   </option>
                 ))}
               </Select>
+              <ResetFiltersButton
+                onReset={() => {
+                  setKeywordDraft("");
+                  setKeyword("");
+                  setClientType("");
+                  setPage(1);
+                }}
+                disabled={!keywordDraft.trim() && !keyword && !clientType}
+              />
               <span className="ml-auto text-[11.5px] text-muted">
                 {autoRefresh ? `每 ${REFRESH_MS / 1000} 秒自动刷新` : "自动刷新已关闭"}
                 {query.isFetching ? " · 刷新中…" : ""}

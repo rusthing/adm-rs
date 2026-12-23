@@ -4,6 +4,8 @@ import { activeRecords } from "@/lib/active";
 import { roleApi, roleAppScopeApi, roleMenuApi, rolePermApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
+import type { PageQuery } from "@/lib/api-types";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { LinkedMenuSelector } from "@/components/crud/linked-menu";
 import { treeGroupQuery } from "@/components/crud/scope";
@@ -25,7 +27,7 @@ import {
   useRoleGroupOptions,
 } from "@/lib/queries";
 import { cn, shortId } from "@/lib/utils";
-import { AppWindow, Menu as MenuIcon, ShieldCheck } from "lucide-react";
+import { AppWindow, CheckCircle2, Menu as MenuIcon, ShieldCheck, UsersRound, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -615,6 +617,41 @@ const ROLES_TABS: { value: RolesTab; label: string }[] = [
 export function RolesPage() {
   const toast = useToast();
   const [tab, setTab] = useState<RolesTab>("roles");
+  const [scopeQuery, setScopeQuery] = useState<PageQuery>({});
+  const stats = useCrudStatCards({
+    prefix: "/adm/role",
+    storageKey: "adm-roles-stats",
+    title: "角色概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    scopeQuery,
+    buckets: [
+      {
+        key: "all",
+        label: "全部角色",
+        query: {},
+        icon: <UsersRound size={20} />,
+        clickable: false,
+        footer: "当前分组可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用角色",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用角色",
+      },
+    ],
+  });
   const [permRole, setPermRole] = useState<AdmRoleVo | null>(null);
   const [menuRole, setMenuRole] = useState<AdmRoleVo | null>(null);
   const [appRole, setAppRole] = useState<AdmRoleVo | null>(null);
@@ -727,6 +764,7 @@ export function RolesPage() {
         title="角色管理"
         subtitle="角色决定账号能做什么、能看哪些页面，按分组管理；「岗位」分组下的角色用于组织岗位任职（按组织分配在岗人）。"
       />
+      {tab === "roles" && stats.statCards}
       <TabBar
         ariaLabel="角色管理视图"
         className="mb-4 "
@@ -741,6 +779,10 @@ export function RolesPage() {
         showHeader={false}
         prefix="/adm/role"
         columns={columns}
+        extraQuery={stats.extraQuery}
+        onStatFiltersChange={stats.onStatFiltersChange}
+        onResetFilters={stats.onResetFilters}
+        onScopeChange={setScopeQuery}
         fields={fields}
         itemLabel={(row) => row.name}
         defaultOrderBy="sort_order:asc"

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
 import { shortId } from "@/lib/utils";
@@ -12,6 +13,7 @@ import {
   useRoleOptions,
   useUserOptions,
 } from "@/lib/queries";
+import { Briefcase, UsersRound } from "lucide-react";
 
 /**
  * 组织岗位任职：某人在某组织担任某岗位。
@@ -65,6 +67,32 @@ export function OrgUserRolesPage() {
       render: (row) => <span className="text-muted">{row.id}</span>,
     },
   ];
+
+  const stats = useCrudStatCards({
+    prefix: "/adm/org-user-role",
+    storageKey: "adm-org-user-roles-stats",
+    title: "组织岗位概览",
+    unit: "条",
+    cols: "sm:grid-cols-3 lg:grid-cols-4",
+    buckets: [
+      {
+        key: "all",
+        label: "全部任职",
+        query: {},
+        icon: <UsersRound size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      ...(positionRolesQuery.data ?? []).map((role) => ({
+        key: `role:${role.id}`,
+        label: role.name,
+        query: { role_id: role.id },
+        icon: <Briefcase size={20} />,
+        accent: "success" as const,
+        footer: `点击只看「${role.name}」任职`,
+      })),
+    ],
+  });
 
   const columns: CrudColumn<AdmOrgUserRoleVo>[] = [
     {
@@ -184,6 +212,10 @@ export function OrgUserRolesPage() {
       emptyDescription="还没有配置。先给每个部门配上「部门主管」，流程里的主管审批才有人可派。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

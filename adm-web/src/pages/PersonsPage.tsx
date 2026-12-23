@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { activeRecords } from "@/lib/active";
 import type { AdmPersonVo, FormValues } from "@/lib/types";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/lib/queries";
 import { joinTags, shortId, splitTags } from "@/lib/utils";
 import { Badge } from "@/components/ui/primitives";
+import { UserRound, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -35,6 +37,39 @@ function maskIdCard(value: string | undefined): string {
  * 账号在「用户管理」里建，通过 user.person_id 回指。编码取决于所选的编码类型（工号 / 学号）。
  */
 export function PersonsPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/person",
+    storageKey: "adm-persons-stats",
+    title: "人员档案概览",
+    unit: "人",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部人员",
+        query: {},
+        icon: <UserRound size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用人员",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用人员",
+      },
+    ],
+  });
   // 表单下拉只列启用类型；列表的「编码 / 人员类型」列用全量翻名称，
   // 类型停用后已有人员行仍要能显示出类型名，而不是一串短 ID。
   const allCodeTypesQuery = useAllPersonCodeTypeOptions();
@@ -270,6 +305,10 @@ export function PersonsPage() {
       emptyDescription="还没有人员档案。先录人员，再在「用户管理」里给他建登录账号。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

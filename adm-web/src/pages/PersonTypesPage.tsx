@@ -1,6 +1,8 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmPersonTypeVo, FormValues } from "@/lib/types";
+import { Users, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -47,6 +49,39 @@ const fields: CrudField[] = [
  * 人员档案只存字典 value，不存主键。
  */
 export function PersonTypesPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/person-type",
+    storageKey: "adm-person-types-stats",
+    title: "人员类型概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部类型",
+        query: {},
+        icon: <Users size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用人员类型",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用人员类型",
+      },
+    ],
+  });
   const toForm = (row: AdmPersonTypeVo): FormValues => ({
     value: String(row.value),
     code: row.code,
@@ -75,6 +110,10 @@ export function PersonTypesPage() {
       emptyDescription="还没有人员类型。人员建档时可以从这里维护的类型里选择归属。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

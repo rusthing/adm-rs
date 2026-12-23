@@ -2,9 +2,11 @@ import { useMemo } from "react";
 import { Plus } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { Badge, Button } from "@/components/ui/primitives";
 import type { AdmPermGroupVo, FormValues } from "@/lib/types";
 import { usePermGroupOptions, usePermOptions } from "@/lib/queries";
+import { KeyRound, CheckCircle2, XCircle } from "lucide-react";
 
 /** 四层语义固定：平台 → 菜单一级 → 主体 → 操作类型；更深的自建层级不写死名称。 */
 const LEVEL_META = [
@@ -25,6 +27,39 @@ function optionalText(value: FormValues[string]): string | null {
  * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
  */
 export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean }) {
+  const stats = useCrudStatCards({
+    prefix: "/adm/perm-group",
+    storageKey: "adm-perm-groups-stats",
+    title: "权限分组概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部分组",
+        query: {},
+        icon: <KeyRound size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用分组",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用分组",
+      },
+    ],
+  });
   const groupsQuery = usePermGroupOptions();
   const permsQuery = usePermOptions();
 
@@ -165,6 +200,10 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
       }
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

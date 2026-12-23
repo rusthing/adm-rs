@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, RefreshCw } from "lucide-react";
+import { Download, Eye, EyeOff, ListTree, Plus, RefreshCw, XCircle } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { PAGE_COMPONENTS } from "@/pages/registry";
 import { ICON_NAMES } from "@/components/layout/nav";
 import { Badge, Button, Checkbox, Field, Select } from "@/components/ui/primitives";
@@ -351,6 +352,49 @@ export function MenusPage() {
     [activeApp],
   );
 
+  const stats = useCrudStatCards({
+    prefix: "/adm/menu",
+    storageKey: "adm-menus-stats",
+    title: "菜单概览",
+    unit: "个",
+    cols: "sm:grid-cols-2 lg:grid-cols-4",
+    scopeQuery: extraQuery,
+    buckets: [
+      {
+        key: "all",
+        label: "全部菜单",
+        query: {},
+        icon: <ListTree size={20} />,
+        clickable: false,
+        footer: "当前应用可见范围",
+      },
+      {
+        key: "visible",
+        label: "显示",
+        query: { visible: true },
+        icon: <Eye size={20} />,
+        accent: "success",
+        footer: "点击只看显示菜单",
+      },
+      {
+        key: "hidden",
+        label: "隐藏",
+        query: { visible: false },
+        icon: <EyeOff size={20} />,
+        accent: "warn",
+        footer: "点击只看隐藏菜单",
+      },
+      {
+        key: "disabled",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用菜单",
+      },
+    ],
+  });
+
   const appName = useMemo(() => {
     const map = new Map<string, string>();
     for (const app of allAppsQuery.data ?? []) map.set(app.id, app.name);
@@ -612,7 +656,10 @@ export function MenusPage() {
             <Download size={14} /> 从应用引入
           </Button>
         }
-        extraQuery={extraQuery}
+        extraQuery={stats.extraQuery}
+        statCards={stats.statCards}
+        onStatFiltersChange={stats.onStatFiltersChange}
+        onResetFilters={stats.onResetFilters}
         createDefaults={activeApp ? { appId: activeApp } : undefined}
         tabs={
           showAppTabs

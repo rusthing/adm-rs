@@ -1,12 +1,47 @@
 import { useMemo } from "react";
 import type { CrudColumn } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { UserRef, useUserName } from "@/components/ui/user-ref";
 import { activeRecords } from "@/lib/active";
 import { useUserOptions } from "@/lib/queries";
 import type { AdmLockLogVo } from "@/lib/types";
+import { History, Lock, LockOpen } from "lucide-react";
 
 export function LockLogsPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/lock-log",
+    storageKey: "adm-lock-logs-stats",
+    title: "锁定记录概览",
+    unit: "条",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部记录",
+        query: {},
+        icon: <History size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "locked",
+        label: "锁定中",
+        query: { "unlock_ms-op": "nl" },
+        icon: <Lock size={20} />,
+        accent: "danger",
+        footer: "点击只看尚未解锁的记录",
+      },
+      {
+        key: "unlocked",
+        label: "已解锁",
+        query: { "unlock_ms-op": "nn" },
+        icon: <LockOpen size={20} />,
+        accent: "success",
+        footer: "点击只看已经解锁的记录",
+      },
+    ],
+  });
   const userName = useUserName();
   const usersQuery = useUserOptions();
   const userOptions = useMemo(
@@ -57,6 +92,10 @@ export function LockLogsPage() {
       emptyDescription="还没有锁定记录。连续登录失败触发锁定后这里会出现一条。"
       toForm={() => ({})}
       toPayload={() => ({})}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

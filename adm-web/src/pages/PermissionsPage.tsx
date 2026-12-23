@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardPaste, Plus, X } from "lucide-react";
+import { CheckCircle2, ClipboardPaste, Plus, Shield, X, XCircle } from "lucide-react";
 import { activeRecords } from "@/lib/active";
 import { opTypeApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
+import type { PageQuery } from "@/lib/api-types";
 import { Button, Input, PageHeader, Switch, Textarea } from "@/components/ui/primitives";
 import { TabBar } from "@/components/ui/tabs";
 import { treeGroupQuery } from "@/components/crud/scope";
@@ -181,6 +183,41 @@ const PERMS_TABS: { value: PermsTab; label: string }[] = [
 
 export function PermissionsPage() {
   const [tab, setTab] = useState<PermsTab>("perms");
+  const [scopeQuery, setScopeQuery] = useState<PageQuery>({});
+  const stats = useCrudStatCards({
+    prefix: "/adm/perm",
+    storageKey: "adm-perms-stats",
+    title: "权限概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    scopeQuery,
+    buckets: [
+      {
+        key: "all",
+        label: "全部权限",
+        query: {},
+        icon: <Shield size={20} />,
+        clickable: false,
+        footer: "当前分组可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用权限",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用权限",
+      },
+    ],
+  });
   // 左侧分组栏只列启用分组；表单下拉与主体校验要用全量——编辑一条挂在停用分组下的权限时，
   // 当前分组要作为「已停用」的当前值保留，否则 Select 会静默丢值。
   const groupsQuery = usePermGroupOptions();
@@ -386,6 +423,7 @@ export function PermissionsPage() {
         title="权限管理"
         subtitle="权限点由一个名称和对应的操作组成，左侧按分组切换查看。"
       />
+      {tab === "perms" && stats.statCards}
       <TabBar
         ariaLabel="权限管理视图"
         className="mb-4 "
@@ -400,6 +438,10 @@ export function PermissionsPage() {
         showHeader={false}
         prefix="/adm/perm"
       columns={columns}
+      extraQuery={stats.extraQuery}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
+      onScopeChange={setScopeQuery}
       fields={fields}
       itemLabel={(row) => row.name}
       defaultOrderBy="sort_order:asc"

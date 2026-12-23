@@ -1,6 +1,8 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmRealmVo, FormValues } from "@/lib/types";
+import { Globe2, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -22,6 +24,39 @@ const fields: CrudField[] = [
 ];
 
 export function RealmsPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/realm",
+    storageKey: "adm-realms-stats",
+    title: "领域概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部领域",
+        query: {},
+        icon: <Globe2 size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用领域",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用领域",
+      },
+    ],
+  });
   const toForm = (row: AdmRealmVo): FormValues => ({
     code: row.code,
     name: row.name,
@@ -48,6 +83,10 @@ export function RealmsPage() {
       emptyDescription="种子只带一个「平台」领域（platform）。用户与组织要按数据域隔离时，再在这里补建领域。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

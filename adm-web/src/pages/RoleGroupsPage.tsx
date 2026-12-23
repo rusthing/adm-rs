@@ -1,9 +1,11 @@
 import { Plus } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { Button } from "@/components/ui/primitives";
 import type { AdmRoleGroupVo, FormValues } from "@/lib/types";
 import { useRoleGroupOptions } from "@/lib/queries";
+import { FolderTree, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -16,6 +18,39 @@ function optionalText(value: FormValues[string]): string | null {
  * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
  */
 export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
+  const stats = useCrudStatCards({
+    prefix: "/adm/role-group",
+    storageKey: "adm-role-groups-stats",
+    title: "角色分组概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部分组",
+        query: {},
+        icon: <FolderTree size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用分组",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用分组",
+      },
+    ],
+  });
   const groupsQuery = useRoleGroupOptions();
 
   /** 全局一棵树，父分组列出全部节点；treeCode 由服务端按 parentCode 生成。 */
@@ -106,6 +141,10 @@ export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
       }
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }

@@ -1,8 +1,9 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Building2, CheckCircle2, Plus, XCircle } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
 import type { PickerColumn } from "@/components/picker/ManagedPicker";
@@ -405,6 +406,41 @@ export function OrgsPage() {
     },
   ];
 
+  const stats = useCrudStatCards({
+    prefix: "/adm/org",
+    storageKey: "adm-orgs-stats",
+    title: "组织概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    scopeQuery: extraQuery,
+    buckets: [
+      {
+        key: "all",
+        label: "全部组织",
+        query: {},
+        icon: <Building2 size={20} />,
+        clickable: false,
+        footer: "当前领域可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用组织",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用组织",
+      },
+    ],
+  });
+
   const columns: CrudColumn<AdmOrgVo>[] = [
     {
       key: "name",
@@ -587,7 +623,10 @@ export function OrgsPage() {
       itemLabel={(row) => row.name}
       defaultOrderBy="tree_code:asc"
       sortable={{ kind: "tree", treeCode: (row) => row.treeCode }}
-      extraQuery={extraQuery}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
       tabs={
         showRealmTabs
           ? {

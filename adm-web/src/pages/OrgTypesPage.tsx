@@ -1,6 +1,8 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmOrgTypeVo, FormValues } from "@/lib/types";
+import { Building2, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -45,6 +47,39 @@ const fields: CrudField[] = [
  * 类型本身不参与鉴权，也不与领域绑定。
  */
 export function OrgTypesPage() {
+  const stats = useCrudStatCards({
+    prefix: "/adm/org-type",
+    storageKey: "adm-org-types-stats",
+    title: "组织类型概览",
+    unit: "个",
+    cols: "sm:grid-cols-3",
+    buckets: [
+      {
+        key: "all",
+        label: "全部类型",
+        query: {},
+        icon: <Building2 size={20} />,
+        clickable: false,
+        footer: "当前列表可见范围",
+      },
+      {
+        key: "on",
+        label: "启用",
+        query: { enabled: true },
+        icon: <CheckCircle2 size={20} />,
+        accent: "success",
+        footer: "点击只看启用组织类型",
+      },
+      {
+        key: "off",
+        label: "停用",
+        query: { enabled: false },
+        icon: <XCircle size={20} />,
+        accent: "danger",
+        footer: "点击只看停用组织类型",
+      },
+    ],
+  });
   const toForm = (row: AdmOrgTypeVo): FormValues => ({
     code: row.code,
     name: row.name,
@@ -72,6 +107,10 @@ export function OrgTypesPage() {
       emptyDescription="还没有组织类型。先建几个常用类型，组织建档时才有分类可选。"
       toForm={toForm}
       toPayload={toPayload}
+      extraQuery={stats.extraQuery}
+      statCards={stats.statCards}
+      onStatFiltersChange={stats.onStatFiltersChange}
+      onResetFilters={stats.onResetFilters}
     />
   );
 }
