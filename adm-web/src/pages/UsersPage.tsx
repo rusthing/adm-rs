@@ -1380,8 +1380,11 @@ export function UsersPage() {
   const [generated, setGenerated] = useState<AdmInitPasswordVo | null>(null);
   /** 统计卡选中桶：null=全部；与领域 / 组织收窄条件叠加，走服务端筛选。 */
   const [statBucket, setStatBucket] = useState<"on" | "off" | "locked" | null>(null);
-  /** CrudPage 回传的当前活跃筛选条件（关键字 / 条件行 / 列筛选 / 分组），供逐桶 count 同源叠加。 */
-  const [statFilters, setStatFilters] = useState<PageQuery>({});
+  /**
+   * CrudPage 回传的当前活跃筛选条件（含 extraQuery=领域/组织收窄+选中桶，再加关键字/条件行/列筛选/分组），
+   * 供逐桶 count 同源叠加；null=尚未回传，先不发计数请求，避免先打一轮无条件数再打一轮。
+   */
+  const [statFilters, setStatFilters] = useState<PageQuery | null>(null);
   const personsQuery = usePersonOptions();
 
   /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
@@ -1568,13 +1571,16 @@ export function UsersPage() {
     [scopeQuery, statCondition],
   );
 
-  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄 + 当前关键字 / 列筛选 / 分组 + 选中桶），数字同源。 */
+  /**
+   * 逐桶服务端计数：与列表同口径（statFilters 已含 extraQuery=领域/组织收窄+选中桶，再叠加
+   * 当前关键字/条件行/列筛选/分组）。只以 statFilters 一份条件为 key：此前并列 scopeKey 会在
+   * 切领域时先按新 scope 发一轮、再按回传的 statFilters 发一轮，同一个数打两遍请求。
+   */
   const statFiltersKey = JSON.stringify(statFilters);
-  const statConditionKey = JSON.stringify(statCondition);
   const statCounts = useQuery({
-    queryKey: ["user", "stat-counts", scopeKey, statFiltersKey, statConditionKey],
+    queryKey: ["user", "stat-counts", statFiltersKey],
     queryFn: async () => {
-      const base = { ...scopeQuery, ...statFilters, ...statCondition };
+      const base = { ...(statFilters ?? {}) };
       const [all, on, off, locked] = await Promise.all([
         userApi.count({ ...base }),
         userApi.count({ ...base, enabled: true }),
@@ -1583,6 +1589,7 @@ export function UsersPage() {
       ]);
       return { all, on, off, locked };
     },
+    enabled: statFilters !== null,
     staleTime: 5_000,
   });
   const counts = statCounts.data;
