@@ -19,6 +19,8 @@ import {
   Input,
   Select,
   Spinner,
+  StatCard,
+  StatCardRow,
 } from "@/components/ui/primitives";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
@@ -55,12 +57,15 @@ import {
   Clock,
   Gauge,
   KeyRound,
+  Lock,
   LockOpen,
   LogOut,
   Plus,
   ShieldCheck,
   Trash2,
   UserCog,
+  Users,
+  UserX,
   X,
 } from "lucide-react";
 
@@ -1373,6 +1378,8 @@ export function UsersPage() {
   const [removeTarget, setRemoveTarget] = useState<AdmUserVo | null>(null);
   const [ruleOpen, setRuleOpen] = useState(false);
   const [generated, setGenerated] = useState<AdmInitPasswordVo | null>(null);
+  /** 统计卡选中桶：null=全部；与领域 / 组织收窄条件叠加，走服务端筛选。 */
+  const [statBucket, setStatBucket] = useState<"on" | "off" | "locked" | null>(null);
   const personsQuery = usePersonOptions();
 
   /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
@@ -1530,14 +1537,95 @@ export function UsersPage() {
     );
   }, [activeOrg, activeRealm, orgs, orgUserBindings.data]);
 
-  /** 领域与组织同时选中时取交集，折成 `id` 的 is_in 条件。 */
-  const extraQuery = useMemo<PageQuery>(() => {
+  /** 领域与组织同时选中时取交集，折成 `id` 的 is_in 条件。不含统计卡桶条件，列表与逐桶计数复用。 */
+  const scopeQuery = useMemo<PageQuery>(() => {
     let ids: string[] | null = null;
     if (realmUserIds && orgUserIds) ids = [...realmUserIds].filter((id) => orgUserIds.has(id));
     else if (realmUserIds) ids = [...realmUserIds];
     else if (orgUserIds) ids = [...orgUserIds];
     return ids ? idInQuery(ids) : {};
   }, [realmUserIds, orgUserIds]);
+  const scopeKey = JSON.stringify(scopeQuery);
+
+  /** 统计卡选中桶 → 列表 / 计数查询条件。 */
+  const statCondition = useMemo<PageQuery>(() => {
+    switch (statBucket) {
+      case "on":
+        return { enabled: true };
+      case "off":
+        return { enabled: false };
+      case "locked":
+        return { locked: true };
+      default:
+        return {};
+    }
+  }, [statBucket]);
+
+  const extraQuery = useMemo<PageQuery>(
+    () => ({ ...scopeQuery, ...statCondition }),
+    [scopeQuery, statCondition],
+  );
+
+  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄），数字同源。 */
+  const statCounts = useQuery({
+    queryKey: ["user", "stat-counts", scopeKey],
+    queryFn: async () => {
+      const [all, on, off, locked] = await Promise.all([
+        userApi.count({ ...scopeQuery }),
+        userApi.count({ ...scopeQuery, enabled: true }),
+        userApi.count({ ...scopeQuery, enabled: false }),
+        userApi.count({ ...scopeQuery, locked: true }),
+      ]);
+      return { all, on, off, locked };
+    },
+    staleTime: 5_000,
+  });
+  const counts = statCounts.data;
+
+  const toggleBucket = (bucket: "on" | "off" | "locked") =>
+    setStatBucket((prev) => (prev === bucket ? null : bucket));
+
+  const statCards = (
+    <StatCardRow storageKey="adm-users-stats" title="账号概览" cols="sm:grid-cols-2 lg:grid-cols-4">
+      <StatCard
+        label="全部账号"
+        value={counts?.all ?? "--"}
+        suffix="个"
+        icon={<Users size={15} />}
+        footer="当前领域 / 组织可见范围"
+      />
+      <StatCard
+        label="启用"
+        value={counts?.on ?? "--"}
+        suffix="个"
+        icon={<ShieldCheck size={15} />}
+        accent="success"
+        active={statBucket === "on"}
+        onPress={() => toggleBucket("on")}
+        footer={statBucket === "on" ? "筛选中 · 再点一次取消" : "点击只看启用账号"}
+      />
+      <StatCard
+        label="停用"
+        value={counts?.off ?? "--"}
+        suffix="个"
+        icon={<UserX size={15} />}
+        accent="danger"
+        active={statBucket === "off"}
+        onPress={() => toggleBucket("off")}
+        footer={statBucket === "off" ? "筛选中 · 再点一次取消" : "点击只看停用账号"}
+      />
+      <StatCard
+        label="已锁定"
+        value={counts?.locked ?? "--"}
+        suffix="个"
+        icon={<Lock size={15} />}
+        accent="warn"
+        active={statBucket === "locked"}
+        onPress={() => toggleBucket("locked")}
+        footer={statBucket === "locked" ? "筛选中 · 再点一次取消" : "点击只看锁定账号"}
+      />
+    </StatCardRow>
+  );
 
   const columns: CrudColumn<AdmUserVo>[] = [
     {
@@ -1951,6 +2039,8 @@ export function UsersPage() {
         }
         searchPlaceholder="搜索登录名 / 昵称 / 手机号 / 邮箱 / 身份证 / 实名 / 备注"
         extraQuery={extraQuery}
+        statCards={statCards}
+        onResetFilters={() => setStatBucket(null)}
         tabs={
           showRealmTabs
             ? {
