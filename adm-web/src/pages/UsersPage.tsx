@@ -1586,6 +1586,23 @@ export function UsersPage() {
   });
   const counts = statCounts.data;
 
+  /** 分母：全范围无条件总数（仅领域 / 组织收窄，不叠加当前筛选），不随关键字 / 列筛选 / 分组收窄。 */
+  const statTotals = useQuery({
+    queryKey: ["user", "stat-totals", scopeKey],
+    queryFn: async () => {
+      const base = { ...scopeQuery };
+      const [all, on, off, locked] = await Promise.all([
+        userApi.count({ ...base }),
+        userApi.count({ ...base, enabled: true }),
+        userApi.count({ ...base, enabled: false }),
+        userApi.count({ ...base, locked: true }),
+      ]);
+      return { all, on, off, locked };
+    },
+    staleTime: 30_000,
+  });
+  const totals = statTotals.data;
+
   const toggleBucket = (bucket: "on" | "off" | "locked") =>
     setStatBucket((prev) => (prev === bucket ? null : bucket));
 
@@ -1594,6 +1611,7 @@ export function UsersPage() {
       <StatCard
         label="全部账号"
         value={counts?.all ?? "--"}
+        denominator={totals?.all}
         suffix="个"
         icon={<Users size={15} />}
         footer="当前领域 / 组织可见范围"
@@ -1601,6 +1619,7 @@ export function UsersPage() {
       <StatCard
         label="启用"
         value={counts?.on ?? "--"}
+        denominator={totals?.on}
         suffix="个"
         icon={<ShieldCheck size={15} />}
         accent="success"
@@ -1611,6 +1630,7 @@ export function UsersPage() {
       <StatCard
         label="停用"
         value={counts?.off ?? "--"}
+        denominator={totals?.off}
         suffix="个"
         icon={<UserX size={15} />}
         accent="danger"
@@ -1621,6 +1641,7 @@ export function UsersPage() {
       <StatCard
         label="已锁定"
         value={counts?.locked ?? "--"}
+        denominator={totals?.locked}
         suffix="个"
         icon={<Lock size={15} />}
         accent="warn"
