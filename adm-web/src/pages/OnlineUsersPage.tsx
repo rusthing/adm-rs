@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Clock3, LogOut, Power, RefreshCw, Settings2, Users } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import {
   Select,
   Spinner,
   StatCard,
+  StatCardRow,
   Switch,
 } from "@/components/ui/primitives";
 import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
@@ -516,10 +517,12 @@ export function OnlineUsersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.dataUpdatedAt]);
 
-  const clientCounts = useMemo(
-    () => (stats?.clientCounts ?? []).map((item) => `${clientTypeLabel(item.clientType)} ${item.count}`),
-    [stats?.clientCounts],
-  );
+  const clientBreakdown = stats?.clientCounts ?? [];
+
+  const toggleClient = (clientTypeValue: string) => {
+    setClientType((prev) => (prev === clientTypeValue ? "" : clientTypeValue));
+    setPage(1);
+  };
 
   const applyKeyword = (value?: string) => {
     setKeyword((value ?? keywordDraft).trim());
@@ -732,7 +735,7 @@ export function OnlineUsersPage() {
         }
       />
 
-      <div className="mb-4 grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatCardRow storageKey="adm-online-users" title="在线概览" cols="sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="在线会话"
           value={Number(stats?.onlineTotal ?? 0)}
@@ -745,7 +748,7 @@ export function OnlineUsersPage() {
           value={Number(stats?.onlineUsers ?? 0)}
           suffix="个"
           icon={<Users size={15} />}
-          footer={clientCounts.length ? clientCounts.join(" · ") : "暂无在线会话"}
+          footer="按账号去重；点击下方客户端卡可按端筛选"
         />
         <StatCard
           label="全局上限"
@@ -762,7 +765,26 @@ export function OnlineUsersPage() {
           icon={<Clock3 size={15} />}
           footer="超限顶掉最早会话 · 可在行内为个别账号单独指定"
         />
-      </div>
+        {clientBreakdown
+          .filter((item) => Number(item.count ?? 0) > 0)
+          .map((item) => {
+            const ct = item.clientType ?? "";
+            const active = clientType === ct;
+            return (
+              <StatCard
+                key={ct || "unknown"}
+                label={clientTypeLabel(ct)}
+                value={Number(item.count ?? 0)}
+                suffix="会话"
+                icon={<Users size={15} />}
+                accent={active ? "success" : "default"}
+                active={active}
+                onPress={() => toggleClient(ct)}
+                footer={active ? "筛选中 · 再点一次取消" : "点击只看该客户端"}
+              />
+            );
+          })}
+      </StatCardRow>
 
       {stats && !stats.gatewayTracking && (
         <div className="mb-3 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft/40 px-3 py-2 text-[11.5px] text-ink-soft">
