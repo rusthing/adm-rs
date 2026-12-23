@@ -1441,7 +1441,6 @@ export function UsersPage() {
     })),
     loading: orgsQuery.isLoading || (showRealmTabs && realmOrgBindings.isLoading),
     emptyText: activeRealm ? "该领域还没有绑定组织。" : "还没有组织，请先到「组织管理」创建。",
-    hint: "选中组织后只列该组织（含子组织）下的用户。",
   };
 
   // ---- 关联人员选择器：人员档案 ↔ 组织靠 adm 用户（personId）+ org_user 映射 ----
