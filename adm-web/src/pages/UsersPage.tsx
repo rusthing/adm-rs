@@ -1568,12 +1568,13 @@ export function UsersPage() {
     [scopeQuery, statCondition],
   );
 
-  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄 + 当前关键字 / 列筛选 / 分组），数字同源。 */
+  /** 逐桶服务端计数：与列表同口径（叠加领域 / 组织收窄 + 当前关键字 / 列筛选 / 分组 + 选中桶），数字同源。 */
   const statFiltersKey = JSON.stringify(statFilters);
+  const statConditionKey = JSON.stringify(statCondition);
   const statCounts = useQuery({
-    queryKey: ["user", "stat-counts", scopeKey, statFiltersKey],
+    queryKey: ["user", "stat-counts", scopeKey, statFiltersKey, statConditionKey],
     queryFn: async () => {
-      const base = { ...scopeQuery, ...statFilters };
+      const base = { ...scopeQuery, ...statFilters, ...statCondition };
       const [all, on, off, locked] = await Promise.all([
         userApi.count({ ...base }),
         userApi.count({ ...base, enabled: true }),
