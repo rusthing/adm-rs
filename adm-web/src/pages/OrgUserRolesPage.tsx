@@ -216,6 +216,7 @@ export function OrgUserRolesPage() {
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
     />
   );
 }

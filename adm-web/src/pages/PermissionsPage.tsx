@@ -441,6 +441,7 @@ export function PermissionsPage() {
       extraQuery={stats.extraQuery}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
       onScopeChange={setScopeQuery}
       fields={fields}
       itemLabel={(row) => row.name}

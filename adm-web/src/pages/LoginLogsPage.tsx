@@ -352,6 +352,7 @@ function LoginFailLogsTable({
       extraQuery={stats.extraQuery}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
       fields={[]}
       itemLabel={(row) => row.id}
       defaultOrderBy="login_ms:desc"
@@ -598,6 +599,7 @@ export function LoginLogsPage() {
           extraQuery={stats.extraQuery}
           onStatFiltersChange={stats.onStatFiltersChange}
           onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
           selectedRowId={selected?.id ?? null}
           onRowSelect={setSelected}
           filterBarExtra={

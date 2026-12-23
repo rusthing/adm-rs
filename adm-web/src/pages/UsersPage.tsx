@@ -2073,6 +2073,7 @@ export function UsersPage() {
         extraQuery={extraQuery}
         statCards={statCards}
         onResetFilters={() => setStatBucket(null)}
+        extraFilterActive={statBucket !== null}
         onStatFiltersChange={setStatFilters}
         tabs={
           showRealmTabs

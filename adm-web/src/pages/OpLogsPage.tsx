@@ -133,6 +133,7 @@ export function OpLogsPage() {
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
     />
   );
 }

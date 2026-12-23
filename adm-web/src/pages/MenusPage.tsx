@@ -660,6 +660,7 @@ export function MenusPage() {
         statCards={stats.statCards}
         onStatFiltersChange={stats.onStatFiltersChange}
         onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
         createDefaults={activeApp ? { appId: activeApp } : undefined}
         tabs={
           showAppTabs

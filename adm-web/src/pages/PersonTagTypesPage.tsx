@@ -111,6 +111,7 @@ export function PersonTagTypesPage() {
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
     />
   );
 }

@@ -145,6 +145,7 @@ export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
+      extraFilterActive={stats.extraFilterActive}
     />
   );
 }
