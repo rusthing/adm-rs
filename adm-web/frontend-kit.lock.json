@@ -1,6 +1,6 @@
 {
-  "version": "1.1.33",
-  "generatedAt": "2026-12-24T01:19:15.921Z",
+  "version": "1.1.34",
+  "generatedAt": "2026-12-24T01:35:18.369Z",
   "files": {
     "scripts/export-page-components.mjs": "28fa024e82a9506529fca49d6b30c5eb35ccf0a1c505498f216e109ec86135b3",
     "scripts/frontend-kit.mjs": "d938b9ed7d0e61fa2c3d5b61c2d1fbe5b4b4cd289c96f291a788ea425e5e73a6",
@@ -10,7 +10,7 @@
     "src/auth/RequireAuth.tsx": "de5768ad1b30db67866f5f8ca7b56110dc150109838e59a17555218f2af06579",
     "src/auth/perm.test.ts": "2150f8afa987a4fd662f973f4df96f4692e5705406ab773b037eac1f5a5c0596",
     "src/auth/perm.ts": "f7c1091d7e54337e2a36fd2c3667840b0364505a9293fde7308d1958f5647f96",
-    "src/components/SpecTable.tsx": "d485d3bbaa15630400fc2117944e5c620b0558d68a7c600d50c12c4563af5295",
+    "src/components/SpecTable.tsx": "0acad1838a0c532a79c5deeac0ea114299ac7957b13277bf54d84235b326c468",
     "src/components/crud/CrudPage.tsx": "25940e095785d32d489db17d3b6d6f808914ffe281815e0fb9764ceafd34a257",
     "src/components/crud/cells.test.ts": "d80dc8b2b7568da1a24b1f1deee4cef8527d4687f5b684e643c94161d1c0154c",
     "src/components/crud/cells.tsx": "86f4d4cb2d07ade8e7226d702db6cbcdd8684cbeba01518c516dd504230502f9",
@@ -64,7 +64,7 @@
     "src/components/ui/row-actions-menu.tsx": "87b1392cbd766595e5614758ad1b0eda627a323384d666b8869bcc5c458cd641",
     "src/components/ui/status-tag.test.tsx": "3c28060636641d5db804acb2235ba9cc54fd036f5193c235360d1c51072c849c",
     "src/components/ui/status-tag.tsx": "0b19d74903cafe04d8ebb1d1f87008cc1130a8c8d869563771edf3540ec66986",
-    "src/components/ui/tabs.tsx": "0fdf42b1502ab7a25c2ea2b7b620aa32e8e44753a0a99ead18daace5087f44ff",
+    "src/components/ui/tabs.tsx": "73b031ae6bb76b1de4314570309460675b4285f3a48d095cabbfc649ff73148b",
     "src/components/ui/timeline.tsx": "a7bd3472d1904795764332ce2e48a1f427ad98bbc0af3e20b5fb766f952eee0c",
     "src/components/ui/tree-expand-controls.tsx": "9ab2d234d366cd356b82b0a14a17988aa4ba64328ec6bea3e45fc3f9d5c0192b",
     "src/components/ui/split-pane.tsx": "7c170f97790f8e015f40bd477d61b35f05c045441a5549ba9f00a3a024acc1a4",

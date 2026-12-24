@@ -864,7 +864,8 @@ export function OnlineUsersPage() {
                 }}
                 disabled={!keywordDraft.trim() && !keyword && !clientType}
               />
-              <span className="ml-auto text-[11.5px] text-muted">
+              {/* 页头已有「自动刷新」开关：窄屏隐藏这句状态，避免工具栏把它挤成竖排文字。 */}
+              <span className="ml-auto hidden shrink-0 whitespace-nowrap text-[11.5px] text-muted xl:inline">
                 {autoRefresh ? `每 ${REFRESH_MS / 1000} 秒自动刷新` : "自动刷新已关闭"}
                 {query.isFetching ? " · 刷新中…" : ""}
               </span>

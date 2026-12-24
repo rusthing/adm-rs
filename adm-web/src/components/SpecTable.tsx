@@ -750,7 +750,8 @@ export function SpecTable<T extends object>({
         className={cn(
           "flex shrink-0 items-center gap-2",
           toolbarRow === "panel"
-            ? "flex-nowrap border-b border-line bg-sunken/40 px-3 py-2.5"
+            ? /* 宽屏保持单行（与表头对齐），窄屏允许换行，避免筛选控件被挤成竖排文字 */
+              "flex-wrap border-b border-line bg-sunken/40 px-3 py-2.5 lg:flex-nowrap"
             : "flex-wrap pb-2",
         )}
       >

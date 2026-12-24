@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -142,10 +142,33 @@ export function TabBar<T extends string>({
   /** 标签等分铺满整行；默认按内容宽度左对齐。 */
   stretch?: boolean;
 }) {
+  const refs = useRef(new Map<T, HTMLButtonElement>());
+
+  // 应用多时标签横向滚动，切换后把当前项滚进视野，避免出现「选中的应用看不见」。
+  useEffect(() => {
+    refs.current.get(value)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [value]);
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (items.length === 0) return;
+    const current = items.findIndex((item) => item.key === value);
+    let target: number | undefined;
+    if (event.key === "ArrowRight") target = (Math.max(0, current) + 1) % items.length;
+    if (event.key === "ArrowLeft") target = (Math.max(0, current) - 1 + items.length) % items.length;
+    if (event.key === "Home") target = 0;
+    if (event.key === "End") target = items.length - 1;
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = items[target];
+    onChange(next.key);
+    refs.current.get(next.key)?.focus();
+  };
+
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
       /* 应用多时 tab 数量可达十几项：禁止文字换行与挤压，保持单行横向滚动，
          否则 underline 高低不齐、标签被挤成多行（菜单管理页尤其明显）。 */
       className={cn(
@@ -159,10 +182,15 @@ export function TabBar<T extends string>({
         return (
           <button
             key={item.key}
+            ref={(element) => {
+              if (element) refs.current.set(item.key, element);
+              else refs.current.delete(item.key);
+            }}
             type="button"
             role="tab"
             aria-selected={active}
             aria-controls={`tabpanel-${item.key}`}
+            tabIndex={active ? 0 : -1}
             className={tabClass(active, stretch)}
             onClick={() => onChange(item.key)}
           >
