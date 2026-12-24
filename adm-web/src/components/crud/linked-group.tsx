@@ -211,7 +211,7 @@ export function LinkedGroupSelector<T extends SelectableItem>({
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-semibold text-ink">
               {open ? <FolderOpen size={13} className="shrink-0 text-accent" /> : <Folder size={13} className="shrink-0 text-accent" />}
               <span className="truncate">{node.name}</span>
-              <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
+              <span className="ml-auto shrink-0 font-mono text-[11px] text-ink-soft">
                 {state.count}/{ids.length}
               </span>
             </span>
@@ -248,7 +248,7 @@ export function LinkedGroupSelector<T extends SelectableItem>({
   const rightContent = () => {
     if (!hasSubGroups && ownItems.length === 0 && ungrouped.length === 0) {
       return (
-        <p className="rounded-lg border border-dashed border-line px-3 py-8 text-center text-[12px] text-muted">
+        <p className="rounded-lg border border-dashed border-line px-3 py-8 text-center text-[12.5px] text-muted">
           {emptyText}
         </p>
       );
@@ -263,7 +263,7 @@ export function LinkedGroupSelector<T extends SelectableItem>({
           : null}
         {ungrouped.length > 0 && (
           <div className="mt-1 border-t border-line pt-2">
-            <div className="mb-1 text-[11.5px] font-medium text-muted">{ungroupedLabel}</div>
+            <div className="mb-1 text-[12px] font-medium text-muted">{ungroupedLabel}</div>
             {itemRows(ungrouped)}
           </div>
         )}
@@ -292,7 +292,7 @@ export function LinkedGroupSelector<T extends SelectableItem>({
           {loading ? (
             <Spinner label="分组加载中…" />
           ) : tree.length === 0 && items.length === 0 ? (
-            <p className="px-2 py-4 text-[11.5px] leading-relaxed text-muted">{emptyText}</p>
+            <p className="px-2 py-4 text-[12px] leading-relaxed text-muted">{emptyText}</p>
           ) : (
             <div className="flex flex-col gap-0.5">
               <div
@@ -320,7 +320,7 @@ export function LinkedGroupSelector<T extends SelectableItem>({
                   )}
                 >
                   全部
-                  <span className="ml-auto text-[10.5px] font-normal text-ink-soft">
+                  <span className="ml-auto text-[11px] font-normal text-ink-soft">
                     {allState.count}/{items.length}
                   </span>
                 </button>

@@ -123,7 +123,7 @@ export function WidgetRenderer({ widget }: { widget: DashboardWidgetView }) {
     >
       <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0">
-          <h2 className="truncate text-[13.5px] font-semibold text-ink">{widget.title}</h2>
+          <h2 className="truncate text-[14px] font-semibold text-ink">{widget.title}</h2>
           <p className="mt-0.5 text-[11px] text-muted">{typeLabel(widget.widgetType)}</p>
         </div>
         {widget.scopeAware && (
@@ -143,7 +143,7 @@ export function WidgetRenderer({ widget }: { widget: DashboardWidgetView }) {
         )}
       </div>
 
-      <footer className="flex items-center justify-between border-t border-line px-4 py-2 text-[10.5px] text-muted">
+      <footer className="flex items-center justify-between border-t border-line px-4 py-2 text-[11px] text-muted">
         <span className="truncate">{widget.key ? `#${widget.key}` : "配置预览"}</span>
         <span className="tnum shrink-0 font-mono">
           {widget.status === "loading"
@@ -165,7 +165,7 @@ function LoadingBody() {
         <div className="h-3 w-24 animate-pulse rounded bg-sunken" />
         <div className="h-7 w-16 animate-pulse rounded bg-sunken" />
       </div>
-      <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
+      <div className="flex items-center gap-1.5 text-[12px] text-muted">
         <Loader2 size={13} className="animate-spin" />
         <span>正在取数…</span>
       </div>
@@ -201,11 +201,11 @@ function KpiBody({ data }: { data: KpiData }) {
   const path = safeInternalPath(data?.path);
   const body = (
     <>
-      <div className="text-[11.5px] text-muted">{data?.label ?? "指标"}</div>
-      <div className="tnum mt-1.5 text-[30px] font-semibold leading-none tracking-[-0.02em] text-ink">
+      <div className="text-[12px] text-muted">{data?.label ?? "指标"}</div>
+      <div className="tnum mt-1.5 text-[27px] font-semibold leading-none tracking-[-0.02em] text-ink">
         {value === undefined || value === null ? "--" : value}
       </div>
-      <div className="mt-3 flex items-center justify-between text-[11.5px] text-muted">
+      <div className="mt-3 flex items-center justify-between text-[12px] text-muted">
         <span className="font-mono">{data?.metric ?? ""}</span>
         {path && <ArrowUpRight size={13} />}
       </div>
@@ -238,14 +238,14 @@ function TrendBody({ data }: { data: TrendData }) {
     <div className="flex h-full flex-col justify-between">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <div className="text-[11.5px] text-muted">
+          <div className="text-[12px] text-muted">
             近 {data?.days ?? points.length} 日{data?.metric === "op" ? "操作" : "登录"}趋势
           </div>
-          <div className="tnum mt-1 text-[24px] font-semibold leading-none text-ink">
+          <div className="tnum mt-1 text-[27px] font-semibold leading-none text-ink">
             {data?.total ?? 0}
           </div>
         </div>
-        <div className="text-right text-[11.5px] text-muted">
+        <div className="text-right text-[12px] text-muted">
           今日 <span className="tnum font-medium text-ink-soft">{data?.today ?? 0}</span>
         </div>
       </div>
@@ -272,9 +272,9 @@ function TrendBody({ data }: { data: TrendData }) {
           />
         </svg>
       ) : (
-        <p className="mt-4 text-[12px] text-muted">暂无足够的数据点。</p>
+        <p className="mt-4 text-[12.5px] text-muted">暂无足够的数据点。</p>
       )}
-      <div className="mt-2 flex justify-between text-[10.5px] text-muted">
+      <div className="mt-2 flex justify-between text-[11px] text-muted">
         <span>{points[0]?.date ?? "--"}</span>
         <span>{points[points.length - 1]?.date ?? "--"}</span>
       </div>
@@ -288,7 +288,7 @@ function TodoBody({ data }: { data: TodoData }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
         <ClipboardList size={20} className="text-muted/60" />
-        <p className="text-[12px] text-muted">没有需要处理的待办。</p>
+        <p className="text-[12.5px] text-muted">没有需要处理的待办。</p>
       </div>
     );
   }
@@ -318,7 +318,7 @@ function RecentBody({ data }: { data: RecentData }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
         <ScrollText size={20} className="text-muted/60" />
-        <p className="text-[12px] text-muted">暂无{data?.source === "op" ? "操作" : "登录"}日志。</p>
+        <p className="text-[12.5px] text-muted">暂无{data?.source === "op" ? "操作" : "登录"}日志。</p>
       </div>
     );
   }
@@ -332,14 +332,14 @@ function RecentBody({ data }: { data: RecentData }) {
               <span className="truncate">{item.userName || item.userId || "匿名"}</span>
               {item.title && <span className="truncate text-muted">· {item.title}</span>}
             </div>
-            <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-muted">
+            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted">
               <Clock size={10} />
               <span className="tnum font-mono">{formatMs(String(item.timeMs))}</span>
               {item.ip && <span className="font-mono">{item.ip}</span>}
             </div>
           </div>
           {item.urn && (
-            <span className="max-w-[45%] truncate font-mono text-[10px] text-muted">{item.urn}</span>
+            <span className="max-w-[45%] truncate font-mono text-[11px] text-muted">{item.urn}</span>
           )}
         </li>
       ))}
@@ -353,7 +353,7 @@ function ShortcutsBody({ data }: { data: ShortcutData }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
         <LayoutGrid size={20} className="text-muted/60" />
-        <p className="text-[12px] text-muted">当前角色没有可跳转的菜单。</p>
+        <p className="text-[12.5px] text-muted">当前角色没有可跳转的菜单。</p>
       </div>
     );
   }
@@ -386,11 +386,11 @@ function PermissionsBody({ data }: { data: PermissionsData }) {
           const Icon = stat.icon;
           return (
             <div key={stat.label} className="rounded-lg bg-sunken px-2.5 py-2">
-              <div className="flex items-center gap-1 text-[10.5px] text-muted">
+              <div className="flex items-center gap-1 text-[11px] text-muted">
                 <Icon size={11} />
                 {stat.label}
               </div>
-              <div className="tnum mt-1 text-[17px] font-semibold leading-none text-ink">
+              <div className="tnum mt-1 text-[14px] font-semibold leading-none text-ink">
                 {stat.value}
               </div>
             </div>
@@ -406,7 +406,7 @@ function PermissionsBody({ data }: { data: PermissionsData }) {
           ))}
         </div>
       )}
-      <p className="text-[10.5px] leading-relaxed text-muted">
+      <p className="text-[11px] leading-relaxed text-muted">
         {data?.scopeNote ?? "未配置角色可见范围，统计为全局数据。"}
       </p>
     </div>
@@ -441,7 +441,7 @@ function Unavailable({ widget }: { widget: DashboardWidgetView }) {
         <Icon size={17} />
       </div>
       <p className="text-[12.5px] font-medium text-ink">{meta.title}</p>
-      <p className="max-w-[26rem] text-[11.5px] leading-relaxed text-muted">{widget.error || meta.text}</p>
+      <p className="max-w-[26rem] text-[12px] leading-relaxed text-muted">{widget.error || meta.text}</p>
     </div>
   );
 }

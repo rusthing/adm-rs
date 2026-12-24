@@ -95,11 +95,11 @@ function UserPersonDetail({
         <h2 className="text-[13px] font-semibold text-ink">用户及人员信息</h2>
       </header>
       {!row ? (
-        <div className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-muted">
+        <div className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12.5px] text-muted">
           在上方选择一条登录记录后显示。
         </div>
       ) : (
-        <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-[12px]">
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-[12.5px]">
           <DetailRow label="登录账号" value={user?.name ?? (row.userId ? `#${shortId(row.userId)}` : "未知账号")} />
           <DetailRow label="昵称" value={user?.nickName || "--"} />
           <DetailRow label="用户 ID" value={row.userId ?? "--"} mono />
@@ -191,7 +191,7 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <div>
           <h2 className="text-[13px] font-semibold text-ink">该登录会话的操作</h2>
-          <p className="mt-0.5 text-[10.5px] text-muted">
+          <p className="mt-0.5 text-[11px] text-muted">
             {exact
               ? "按会话号精确关联，只含这次登录期间产生的写操作。"
               : "历史会话没有会话号，按同一用户与登录/结束时间关联；重叠会话可能出现相同记录。"}
@@ -201,7 +201,7 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
 
       <div className="min-h-0 flex-1 overflow-auto">
         {!row ? (
-          <div className="flex h-full min-h-[110px] items-center justify-center px-4 text-[12px] text-muted">
+          <div className="flex h-full min-h-[110px] items-center justify-center px-4 text-[12.5px] text-muted">
             选择登录记录后联动显示操作审计。
           </div>
         ) : !row.userId ? (
@@ -226,7 +226,7 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
               { title: "操作时间", dataIndex: "createMs", render: (_value, log) => <span className="text-ink-soft">{formatMs(log.createMs)}</span> },
               { title: "类型", dataIndex: "opTypeCode", render: (_value, log) => <span className="text-ink-soft">{typeNames.get(log.opTypeCode) ?? log.opTypeCode}</span> },
               { title: "操作", dataIndex: "opTitle", ellipsis: true, render: (_value, log) => <span className="text-ink">{log.opTitle}</span> },
-              { title: "访问路径", dataIndex: "opUrn", ellipsis: true, render: (_value, log) => <span className="font-mono text-[10.5px] text-muted">{log.opUrn}</span> },
+              { title: "访问路径", dataIndex: "opUrn", ellipsis: true, render: (_value, log) => <span className="font-mono text-[11px] text-muted">{log.opUrn}</span> },
               { title: "备注", dataIndex: "remark", ellipsis: true, render: (_value, log) => <span className="text-muted">{log.remark || "--"}</span> },
             ]}
             dataSource={logs}
@@ -293,7 +293,7 @@ function LoginFailLogsTable({
         <span className="inline-flex flex-col leading-tight">
           <span className="text-ink-soft">{row.loginAccount || "--"}</span>
           {row.userId && (
-            <code className="font-mono text-[10.5px] text-muted">{shortId(row.userId)}</code>
+            <code className="font-mono text-[11px] text-muted">{shortId(row.userId)}</code>
           )}
         </span>
       ),
@@ -312,7 +312,7 @@ function LoginFailLogsTable({
         return (
           <span className="inline-flex flex-col leading-tight">
             <span className="text-ink-soft">{user.name}</span>
-            <span className="text-[10.5px] text-muted">
+            <span className="text-[11px] text-muted">
               {person ? `${person.name}${person.code ? `（${person.code}）` : ""}` : "未关联人员"}
             </span>
           </span>
@@ -441,7 +441,7 @@ export function LoginLogsPage() {
         return (
           <span className="inline-flex flex-col leading-tight">
             <span className="text-ink-soft">{user?.name ?? "--"}</span>
-            <code className="font-mono text-[10.5px] text-muted">{shortId(row.userId)}</code>
+            <code className="font-mono text-[11px] text-muted">{shortId(row.userId)}</code>
           </span>
         );
       },
@@ -458,7 +458,7 @@ export function LoginLogsPage() {
         return person ? (
           <span className="inline-flex flex-col leading-tight">
             <span className="text-ink-soft">{person.name}</span>
-            {person.code && <code className="font-mono text-[10.5px] text-muted">{person.code}</code>}
+            {person.code && <code className="font-mono text-[11px] text-muted">{person.code}</code>}
           </span>
         ) : <span className="text-muted">{shortId(user.personId)}</span>;
       },
@@ -474,7 +474,7 @@ export function LoginLogsPage() {
         <span className="inline-flex flex-col leading-tight">
           <span className="text-ink-soft">{clientTypeLabel(row)}</span>
           {row.deviceId && (
-            <code className="font-mono text-[10.5px] text-muted">{shortId(row.deviceId)}</code>
+            <code className="font-mono text-[11px] text-muted">{shortId(row.deviceId)}</code>
           )}
         </span>
       ),
@@ -603,7 +603,7 @@ export function LoginLogsPage() {
           selectedRowId={selected?.id ?? null}
           onRowSelect={setSelected}
           filterBarExtra={
-            <div className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
+            <div className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted">
               <span className="whitespace-nowrap">用户</span>
               <ManagedPicker<DirectoryUser>
                 compact

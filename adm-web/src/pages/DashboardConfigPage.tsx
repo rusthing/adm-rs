@@ -209,7 +209,7 @@ export function DashboardConfigPage() {
       render: (role) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{role.name}</div>
-          <div className="truncate text-[10.5px] text-muted">
+          <div className="truncate text-[11px] text-muted">
             {role.groupId ? roleGroupName.get(role.groupId) ?? "未分组" : "未分组"}
           </div>
         </div>
@@ -593,11 +593,11 @@ export function DashboardConfigPage() {
                 onChange={(checked) => patchDraft({ enabled: checked })}
                 label={draft.enabled ? "启用" : "停用"}
               />
-              {configQuery.isFetching && <span className="text-[11.5px] text-muted">读取中…</span>}
+              {configQuery.isFetching && <span className="text-[12px] text-muted">读取中…</span>}
             </div>
           </Field>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
           <Info size={13} />
           <span>
             widget 只保存逻辑 <code className="font-mono">service</code> +{" "}
@@ -622,7 +622,7 @@ export function DashboardConfigPage() {
               value={newType}
               onChange={(event) => setNewType(event.target.value)}
               disabled={types.length === 0}
-              className="h-7 w-[170px] text-[12px]"
+              className="h-7 w-[170px] text-[12.5px]"
             >
               {newType && !enabledTypes.some((type) => type.code === newType) && (
                 <option value={newType}>{newType}（当前值，已停用）</option>
@@ -648,7 +648,7 @@ export function DashboardConfigPage() {
         {configQuery.isLoading && <Spinner label="正在读取配置…" />}
 
         {configQuery.isError && (
-          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[12px] leading-relaxed text-danger">
+          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[12.5px] leading-relaxed text-danger">
             <span className="flex-1">
               读取配置失败：
               {configQuery.error instanceof Error
@@ -740,7 +740,7 @@ export function DashboardConfigPage() {
                     <Select
                       value={widget.widgetType}
                       onChange={(event) => applyWidgetType(widget, event.target.value)}
-                      className="h-8 text-[12px]"
+                      className="h-8 text-[12.5px]"
                     >
                       {widget.widgetType && !enabledTypes.some((type) => type.code === widget.widgetType) && (
                         <option value={widget.widgetType}>{widget.widgetType}（当前值，已停用）</option>
@@ -766,7 +766,7 @@ export function DashboardConfigPage() {
                     <Select
                       value={widget.service}
                       onChange={(event) => applyService(widget, event.target.value)}
-                      className="h-8 text-[12px]"
+                      className="h-8 text-[12.5px]"
                     >
                       {widget.service && !enabledServices.some((item) => item.code === widget.service) && (
                         <option value={widget.service}>{widget.service}（当前值，已停用或不在目录）</option>
@@ -783,7 +783,7 @@ export function DashboardConfigPage() {
                     <Select
                       value={widget.endpoint}
                       onChange={(event) => patchWidget(widget.key, { endpoint: event.target.value })}
-                      className="h-8 text-[12px]"
+                      className="h-8 text-[12.5px]"
                     >
                       {endpoints.length === 0 && <option value="">（无可用端点）</option>}
                       {widget.endpoint && !endpoints.some((endpoint) => endpoint.key === widget.endpoint) && (
@@ -802,7 +802,7 @@ export function DashboardConfigPage() {
                       value={widget.permUrn}
                       maxLength={128}
                       placeholder="GET:/adm/user"
-                      className="h-8 font-mono text-[12px]"
+                      className="h-8 font-mono text-[12.5px]"
                       onChange={(event) => patchWidget(widget.key, { permUrn: event.target.value })}
                     />
                   </Field>
@@ -817,7 +817,7 @@ export function DashboardConfigPage() {
                     <Textarea
                       value={widget.paramsText}
                       spellCheck={false}
-                      className="min-h-[58px] font-mono text-[11.5px]"
+                      className="min-h-[58px] font-mono text-[12px]"
                       onChange={(event) => patchWidget(widget.key, { paramsText: event.target.value })}
                     />
                   </Field>

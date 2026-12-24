@@ -34,7 +34,7 @@ class CardBoundary extends Component<{ widgetKey: string; children: ReactNode },
       return (
         <article className="flex h-full min-h-[120px] flex-col items-center justify-center rounded-[14px] border border-line bg-surface p-4 text-center shadow-panel">
           <p className="text-[12.5px] font-medium text-ink">暂不可用</p>
-          <p className="mt-1 text-[11.5px] text-muted">该卡片渲染失败，其余卡片不受影响。</p>
+          <p className="mt-1 text-[12px] text-muted">该卡片渲染失败，其余卡片不受影响。</p>
         </article>
       );
     }
@@ -143,7 +143,7 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={`你好，${session?.nickName || session?.name || "管理员"}`}
+        title={session?.nickName || session?.name ? `你好，${session.nickName || session.name}` : "欢迎回来"}
         subtitle={
           dashboard
             ? `${sourceText ?? dashboard.name}，共 ${configWidgets.length} 个组件`
@@ -151,7 +151,6 @@ export function DashboardPage() {
         }
         actions={
           <>
-            {authz && <Badge tone="neutral">{authz.roles.length} 个角色</Badge>}
             {session?.loginPswdDefault && <Badge tone="warn">初始口令</Badge>}
             {hasPerm("GET:/adm/dashboard/config") && (
               <Link
@@ -169,7 +168,7 @@ export function DashboardPage() {
       />
 
       {(anyScopeAware || hasScopeConfig) && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-[12px] leading-relaxed text-ink-soft">
+        <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-[12.5px] leading-relaxed text-ink-soft">
           <Globe size={15} className="mt-0.5 shrink-0" />
           <span>
             统计口径<strong className="font-semibold">已按角色可见范围过滤</strong>：{scopeSummary}
@@ -252,7 +251,7 @@ export function DashboardPage() {
       )}
 
       {authzError && (
-        <div className="mt-3 rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-3 text-[12px] leading-relaxed text-danger">
+        <div className="mt-3 rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-danger">
           权限加载失败：{authzError}。可以在
           <button type="button" className="mx-1 underline underline-offset-2" onClick={() => void refreshAuthz()}>
             这里重试

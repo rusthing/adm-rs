@@ -107,8 +107,8 @@ export function PersonsPage() {
         const type = row.codeTypeId ? codeTypeName.get(row.codeTypeId) : undefined;
         return (
           <span className="inline-flex items-baseline gap-1.5">
-            <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code>
-            <span className="text-[10.5px] text-muted">{type ?? (row.codeTypeId ? shortId(row.codeTypeId) : "无类型")}</span>
+            <code className="font-mono text-[12px] text-ink-soft">{row.code}</code>
+            <span className="text-[11px] text-muted">{type ?? (row.codeTypeId ? shortId(row.codeTypeId) : "无类型")}</span>
           </span>
         );
       },

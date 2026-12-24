@@ -14,6 +14,14 @@ const CODE_TEXT: Record<string, string> = {
   ADM00012: "当前同时在线人数已达上限，请稍后再试或联系管理员扩容。",
 };
 
+/** 登录失败文案：已知业务错误码优先；网络不通 / 服务端 5xx 给用户能看懂、知道下一步怎么办的话。 */
+function loginErrorText(reason: ApiError): string {
+  if (reason.code && CODE_TEXT[reason.code]) return CODE_TEXT[reason.code];
+  if (reason.status === 0) return "网络异常，无法连接服务，请检查网络后重试";
+  if (reason.status >= 500) return "服务暂时不可用，请稍后重试";
+  return reason.message;
+}
+
 /**
  * # Adm 登录页
  *
@@ -32,7 +40,7 @@ export function LoginPage() {
       await login(account, password);
     } catch (reason) {
       if (reason instanceof ApiError) {
-        throw new Error(reason.code ? CODE_TEXT[reason.code] ?? reason.message : reason.message);
+        throw new Error(loginErrorText(reason));
       }
       throw reason instanceof Error ? reason : new Error("登录失败");
     }

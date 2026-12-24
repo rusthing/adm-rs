@@ -12,13 +12,13 @@ function optionalText(value: FormValues[string]): string | null {
 
 const columns: CrudColumn<AdmRealmVo>[] = [
   { key: "name", label: "领域", filter: true, render: (row) => <span className="font-medium text-ink">{row.name}</span> },
-  { key: "code", label: "编码", width: 160, filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
+  { key: "code", label: "编码", width: 160, filter: true, render: (row) => <code className="font-mono text-[12px] text-ink-soft">{row.code}</code> },
   { key: "remark", label: "备注", width: 240, filter: true, truncate: true },
   { key: "enabled", label: "启用", filter: true, toggle: {} },
 ];
 
 const fields: CrudField[] = [
-  { name: "code", label: "编码", required: true, placeholder: "全局唯一，创建后不改", hint: "数据域与迁移脚本都按 code 定位领域。" },
+  { name: "code", label: "编码", required: true, placeholder: "全局唯一，创建后不改", hint: "编码全局唯一，创建后不改；其它配置都按 code 定位领域。" },
   { name: "name", label: "名称", required: true, placeholder: "全局唯一，展示用" },
   { name: "remark", label: "备注", type: "textarea" },
 ];
@@ -80,7 +80,7 @@ export function RealmsPage() {
       defaultOrderBy="sort_order:asc"
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索领域名 / 编码"
-      emptyDescription="种子只带一个「平台」领域（platform）。用户与组织要按数据域隔离时，再在这里补建领域。"
+      emptyDescription="种子只带一个「平台」领域（platform）。用户与组织要按领域隔离时，再在这里补建领域。"
       toForm={toForm}
       toPayload={toPayload}
       extraQuery={stats.extraQuery}

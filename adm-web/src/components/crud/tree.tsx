@@ -281,11 +281,11 @@ function GroupHeader({
           label={undefined}
         />
       )}
-      <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-ink-soft">
+      <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-ink-soft">
         <Folder size={12} className="shrink-0 text-muted" aria-hidden />
         <span className="truncate">{label}</span>
       </span>
-      <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
+      <span className="ml-auto shrink-0 font-mono text-[11px] text-ink-soft">
         {checked}/{total}
       </span>
     </div>
@@ -427,7 +427,7 @@ export function PermCheckList({
 
   if (perms.length === 0)
     return (
-      <p className="rounded-lg border border-line bg-sunken px-3 py-4 text-center text-[12px] text-muted">
+      <p className="rounded-lg border border-line bg-sunken px-3 py-4 text-center text-[12.5px] text-muted">
         还没有权限数据。请先在「权限管理」里创建。
       </p>
     );
@@ -472,7 +472,7 @@ export function PermCheckList({
                 />
               ) : null}
               <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{section.label}</span>
-              <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
+              <span className="ml-auto shrink-0 font-mono text-[11px] text-ink-soft">
                 {checked}/{ids.length}
               </span>
             </div>
@@ -572,7 +572,7 @@ export function MenuCheckList({
 
   if (menus.length === 0)
     return (
-      <p className="rounded-lg border border-line bg-sunken px-3 py-4 text-center text-[12px] text-muted">
+      <p className="rounded-lg border border-line bg-sunken px-3 py-4 text-center text-[12.5px] text-muted">
         还没有菜单数据。请先在「菜单」里创建。
       </p>
     );

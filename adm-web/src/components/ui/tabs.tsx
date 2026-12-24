@@ -91,7 +91,7 @@ export function SegmentTabs({
             onClick={() => onChange(tab.key)}
             className={cn(
               "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12.5px] transition-colors",
-              size === "sm" && "h-7 px-2 text-[12px]",
+              size === "sm" && "h-7 px-2 text-[12.5px]",
               active
                 ? "bg-surface font-medium text-accent shadow-sm ring-1 ring-line/70"
                 : "text-ink-soft hover:bg-surface/60 hover:text-ink",
