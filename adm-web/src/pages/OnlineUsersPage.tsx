@@ -140,7 +140,7 @@ function SessionOps({ sessionId, canRead }: { sessionId: string; canRead: boolea
       {logs.map((log: AdmOpLogVo) => (
         <div
           key={log.id}
-          className="rounded-lg border border-line bg-sunken/40 px-2.5 py-2 text-[11.5px]"
+          className="rounded-lg border border-line bg-sunken/40 px-2.5 py-2 text-[12px]"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-medium text-ink" title={log.opTitle}>
@@ -148,7 +148,7 @@ function SessionOps({ sessionId, canRead }: { sessionId: string; canRead: boolea
             </span>
             <span className="shrink-0 text-muted">{formatMs(log.createMs)}</span>
           </div>
-          <div className="mt-1 truncate font-mono text-[10.5px] text-muted" title={log.opUrn}>
+          <div className="mt-1 truncate font-mono text-[11px] text-muted" title={log.opUrn}>
             {log.opUrn}
           </div>
         </div>
@@ -214,7 +214,7 @@ function SessionDrawer({
     >
       {row && (
         <div className="space-y-4">
-          <section className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-2 gap-y-2 text-[12px]">
+          <section className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-2 gap-y-2 text-[12.5px]">
             <span className="text-muted">登录账号</span>
             <span className="break-all text-ink-soft">
               {row.userName ?? "--"}
@@ -330,7 +330,7 @@ function LimitModal({
     >
       <div className="space-y-3">
         <label className="block">
-          <span className="mb-1 block text-[12px] text-muted">全局同时在线会话数</span>
+          <span className="mb-1 block text-[12.5px] text-muted">全局同时在线会话数</span>
           <Input
             value={total}
             onChange={(event) => setTotal(event.target.value.trim())}
@@ -340,7 +340,7 @@ function LimitModal({
           <span className="mt-1 block text-[11px] text-muted">所有账号合计；0 = 不限制</span>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[12px] text-muted">单账号同时在线会话数</span>
+          <span className="mb-1 block text-[12.5px] text-muted">单账号同时在线会话数</span>
           <Input
             value={perUser}
             onChange={(event) => setPerUser(event.target.value.trim())}
@@ -352,7 +352,7 @@ function LimitModal({
           </span>
         </label>
         {error && (
-          <p role="alert" className="rounded-lg bg-danger/10 px-2.5 py-2 text-[11.5px] text-danger">
+          <p role="alert" className="rounded-lg bg-danger/10 px-2.5 py-2 text-[12px] text-danger">
             {error}
           </p>
         )}
@@ -438,7 +438,7 @@ function UserLimitModal({
       ) : (
         <div className="space-y-2">
           <label className="block">
-            <span className="mb-1 block text-[12px] text-muted">该账号同时在线会话数</span>
+            <span className="mb-1 block text-[12.5px] text-muted">该账号同时在线会话数</span>
             <Input
               value={value}
               onChange={(event) => setValue(event.target.value.trim())}
@@ -449,13 +449,13 @@ function UserLimitModal({
               超限顶掉该账号最早的会话；0 = 该账号不限制
             </span>
           </label>
-          <p className="text-[11.5px] text-muted">
+          <p className="text-[12px] text-muted">
             {inherited
               ? `当前继承全局默认 ${limitText(query.data?.maxOnlinePerUser)}，保存后即为该账号单独指定。`
               : "该账号已有专属上限；点「恢复全局默认」可以删掉这条配置。"}
           </p>
           {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-2.5 py-2 text-[11.5px] text-danger">
+            <p role="alert" className="rounded-lg bg-danger/10 px-2.5 py-2 text-[12px] text-danger">
               {error}
             </p>
           )}
@@ -630,7 +630,7 @@ export function OnlineUsersPage() {
       render: (_value, row) => (
         <span className="flex flex-col leading-tight">
           <span className="text-ink">{row.userName ?? "--"}</span>
-          <span className="text-[10.5px] text-muted">
+          <span className="text-[11px] text-muted">
             {row.nickName ? `${row.nickName} · ` : ""}
             {row.userId ? `#${shortId(row.userId)}` : "未知账号"}
           </span>
@@ -707,7 +707,7 @@ export function OnlineUsersPage() {
         subtitle="在线 = 网关活跃键仍在的会话。空闲到期后网关立即拒绝该令牌，结算任务随后补写登录日志的结束时间。"
         actions={
           <>
-            <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
+            <div className="flex items-center gap-1.5 text-[12px] text-muted">
               <span>自动刷新</span>
               <Switch
                 size="sm"
@@ -793,7 +793,7 @@ export function OnlineUsersPage() {
       </StatCardRow>
 
       {stats && !stats.gatewayTracking && (
-        <div className="mb-3 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft/40 px-3 py-2 text-[11.5px] text-ink-soft">
+        <div className="mb-3 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft/40 px-3 py-2 text-[12px] text-ink-soft">
           <Badge tone="warn">兜底口径</Badge>
           <span>
             网关没有维护在线集合（未升级或 Redis 不可用），当前列表按「登录日志未结束 + 活跃键校验」
@@ -865,7 +865,7 @@ export function OnlineUsersPage() {
                 disabled={!keywordDraft.trim() && !keyword && !clientType}
               />
               {/* 页头已有「自动刷新」开关：窄屏隐藏这句状态，避免工具栏把它挤成竖排文字。 */}
-              <span className="ml-auto hidden shrink-0 whitespace-nowrap text-[11.5px] text-muted xl:inline">
+              <span className="ml-auto hidden shrink-0 whitespace-nowrap text-[12px] text-muted xl:inline">
                 {autoRefresh ? `每 ${REFRESH_MS / 1000} 秒自动刷新` : "自动刷新已关闭"}
                 {query.isFetching ? " · 刷新中…" : ""}
               </span>

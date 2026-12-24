@@ -189,7 +189,7 @@ function ImportMenusModal({
     >
       <div className="space-y-3">
         {sourceApps.length === 0 ? (
-          <p className="rounded-lg border border-line bg-sunken px-3 py-6 text-center text-[12px] text-muted">
+          <p className="rounded-lg border border-line bg-sunken px-3 py-6 text-center text-[12.5px] text-muted">
             没有可引入的来源应用。来源必须是启用中、与本应用同端的独立应用。
           </p>
         ) : (
@@ -243,7 +243,7 @@ function ImportMenusModal({
 
             <div className="max-h-[300px] overflow-auto rounded-lg border border-line">
               {srcMenus.length === 0 ? (
-                <p className="px-3 py-8 text-center text-[12px] text-muted">该来源应用还没有菜单。</p>
+                <p className="px-3 py-8 text-center text-[12.5px] text-muted">该来源应用还没有菜单。</p>
               ) : (
                 srcMenus.map((menu) => {
                   const depth = Math.max(0, menu.treeCode.length / 3 - 1);
@@ -281,21 +281,21 @@ function ImportMenusModal({
               )}
             </div>
 
-            <p className="text-[11.5px] leading-relaxed text-muted">
+            <p className="text-[12px] leading-relaxed text-muted">
               一个都不勾表示引入整棵源树。勾目录即带上它的全部下级，要单独摘某个叶子就勾它自己。
               停用 / 隐藏的源菜单会被跳过，不会装配出来。
             </p>
 
             {result && (
               <div className="space-y-2 rounded-lg border border-line bg-sunken px-3 py-2.5">
-                <p className="text-[12px] text-ink">
+                <p className="text-[12.5px] text-ink">
                   新建 <b>{Number(result.imported)}</b> 行，跳过{" "}
                   <b>{Number(result.skipped)}</b> 行。
                 </p>
                 {result.skippedItems.length > 0 && (
                   <div>
-                    <p className="text-[11.5px] font-medium text-ink-soft">跳过明细</p>
-                    <ul className="mt-1 max-h-[120px] space-y-0.5 overflow-auto text-[11.5px] text-muted">
+                    <p className="text-[12px] font-medium text-ink-soft">跳过明细</p>
+                    <ul className="mt-1 max-h-[120px] space-y-0.5 overflow-auto text-[12px] text-muted">
                       {result.skippedItems.map((item) => (
                         <li key={item}>{item}</li>
                       ))}
@@ -304,15 +304,15 @@ function ImportMenusModal({
                 )}
                 {result.unbind.length > 0 && (
                   <div>
-                    <p className="text-[11.5px] font-medium text-ink-soft">
+                    <p className="text-[12px] font-medium text-ink-soft">
                       裸入口（未绑权限，所有可见者都能点）
                     </p>
-                    <p className="mt-1 max-h-[120px] overflow-auto text-[11.5px] leading-relaxed text-muted">
+                    <p className="mt-1 max-h-[120px] overflow-auto text-[12px] leading-relaxed text-muted">
                       {result.unbind.join("、")}
                     </p>
                   </div>
                 )}
-                <p className="text-[11.5px] leading-relaxed text-muted">
+                <p className="text-[12px] leading-relaxed text-muted">
                   装配不复制权限：接口能不能调仍由来源应用里的 perm URN 决定，需要时到权限分配里补绑。
                 </p>
               </div>

@@ -53,7 +53,7 @@ export function LinkedMenuSelector({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {apps.length === 0 ? (
-            <p className="px-2 py-4 text-[11.5px] text-muted">还没有应用。</p>
+            <p className="px-2 py-4 text-[12px] text-muted">还没有应用。</p>
           ) : (
             <div className="flex flex-col gap-0.5">
               {apps.map((app) => {
@@ -89,7 +89,7 @@ export function LinkedMenuSelector({
                     >
                       <Folder size={13} className="shrink-0 text-accent" aria-hidden />
                       <span className="truncate">{app.name}</span>
-                      <span className="ml-auto shrink-0 font-mono text-[10.5px] text-ink-soft">
+                      <span className="ml-auto shrink-0 font-mono text-[11px] text-ink-soft">
                         {count}/{ids.length}
                       </span>
                     </button>
@@ -110,7 +110,7 @@ export function LinkedMenuSelector({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {tree.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line px-3 py-8 text-center text-[12px] text-muted">
+            <p className="rounded-lg border border-dashed border-line px-3 py-8 text-center text-[12.5px] text-muted">
               该应用下暂无菜单。
             </p>
           ) : (

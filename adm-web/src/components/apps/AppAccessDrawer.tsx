@@ -10,6 +10,7 @@ import {
   Checkbox,
   Field,
   Input,
+  PasswordInput,
   Select,
   Spinner,
   Textarea,
@@ -359,7 +360,7 @@ export function AppAccessDrawer({
       {query.isLoading ? (
         <div className="space-y-3">
           {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
               {error}
             </p>
           )}
@@ -368,11 +369,11 @@ export function AppAccessDrawer({
       ) : query.isError ? (
         <div className="space-y-3">
           {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
               {error}
             </p>
           )}
-          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
             {errorText(query.error)}
           </p>
           <Button onClick={() => void query.refetch()}>重试</Button>
@@ -380,7 +381,7 @@ export function AppAccessDrawer({
       ) : (
         <div className="space-y-5">
           {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
               {error}
             </p>
           )}
@@ -438,7 +439,7 @@ export function AppAccessDrawer({
                 onChange={setFallback}
                 label="个人凭证失效时允许回退共享凭证"
               />
-              <p className="text-[11.5px] leading-relaxed text-muted">
+              <p className="text-[12px] leading-relaxed text-muted">
                 未配置个人凭证时，是否可用共享凭证由上面的共享开关决定；此回退项只影响“已有个人凭证但上游失效”的情况。
               </p>
             </div>
@@ -449,7 +450,7 @@ export function AppAccessDrawer({
             >
               <Textarea
                 id="app-access-config"
-                className="min-h-[88px] font-mono text-[12px]"
+                className="min-h-[88px] font-mono text-[12.5px]"
                 value={configJson}
                 disabled={!canConfig || savingConfig}
                 placeholder='{"headerName":"X-Custom-Token"}'
@@ -472,12 +473,12 @@ export function AppAccessDrawer({
                 )}
               </div>
             </div>
-            <p className="text-[11.5px] leading-relaxed text-muted">
+            <p className="text-[12px] leading-relaxed text-muted">
               所有可见该应用的用户都可按上述策略使用共享身份。用户名可回显，密码/token
               加密保存且永不回显；输入新值会替换旧凭证。
             </p>
             {status?.sharedLastTestMessage && (
-              <p className="text-[11.5px] text-muted">{status.sharedLastTestMessage}</p>
+              <p className="text-[12px] text-muted">{status.sharedLastTestMessage}</p>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="用户名（可选）" htmlFor="app-access-shared-username">
@@ -498,9 +499,8 @@ export function AppAccessDrawer({
                 htmlFor="app-access-shared-secret"
                 hint={status?.sharedConfigured ? "留空保存表示保留原秘密；输入新值则替换。" : "保存后不再显示。"}
               >
-                <Input
+                <PasswordInput
                   id="app-access-shared-secret"
-                  type="password"
                   value={secret}
                   autoComplete="new-password"
                   disabled={!canShared || savingShared || clearing}
@@ -511,7 +511,7 @@ export function AppAccessDrawer({
             </div>
             {pendingSharedVersion && (
               <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/[0.06] px-3 py-2.5">
-                <p className="text-[12px] text-warn" role="alert">
+                <p className="text-[12.5px] text-warn" role="alert">
                   共享凭证已在其他窗口更新。当前用户名输入尚未提交，请选择如何继续；选择前不会使用新基线写入。
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -526,7 +526,7 @@ export function AppAccessDrawer({
             )}
             {canShared && (
               <div className="space-y-3 rounded-lg border border-line bg-sunken/30 px-3 py-3">
-                <p className="text-[11.5px] leading-relaxed text-muted">
+                <p className="text-[12px] leading-relaxed text-muted">
                   新增、替换或仅修改共享用户名均需再次输入审核口令；口令只用于本次校验，不会随凭证保存。
                 </p>
                 <AuditPasswordField
@@ -554,7 +554,7 @@ export function AppAccessDrawer({
               <div className="flex items-center gap-2 text-[12.5px] font-semibold text-danger">
                 <Trash2 size={14} /> 清除共享凭证
               </div>
-              <p className="text-[11.5px] leading-relaxed text-muted">
+              <p className="text-[12px] leading-relaxed text-muted">
                 清除后立即禁用共享来源并覆盖已存密文；正在使用的网关缓存最长 60
                 秒后失效。此操作需要审核口令。
               </p>
@@ -571,7 +571,7 @@ export function AppAccessDrawer({
             </section>
           )}
 
-          <section className="border-t border-line pt-3 text-[11.5px] text-muted">
+          <section className="border-t border-line pt-3 text-[12px] text-muted">
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               <span>个人凭证：{status?.personalConfigured ? `已配置（${status.personalUsername || "未填用户名"}）` : "当前管理员未配置"}</span>
               <span>策略版本：{status?.credentialVersion ?? "0"}</span>

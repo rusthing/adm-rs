@@ -21,9 +21,17 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const base = env.PUBLIC_BASE?.trim() || "/";
   const sharedReact = { singleton: true, allowNodeModulesSuffixMatch: true } as const;
+  // 构建戳（北京时间 YYYYMMDD-HHmm）：侧栏底栏展示，线上出问题时一眼对上构建时间。
+  // 不依赖 git —— 构建容器 node:24-alpine 里没有 git。
+  const beijing = new Date(Date.now() + 8 * 3600_000);
+  const pad2 = (value: number) => String(value).padStart(2, "0");
+  const buildStamp = `${beijing.getUTCFullYear()}${pad2(beijing.getUTCMonth() + 1)}${pad2(beijing.getUTCDate())}-${pad2(beijing.getUTCHours())}${pad2(beijing.getUTCMinutes())}`;
 
   return {
     base,
+    define: {
+      __BUILD_STAMP__: JSON.stringify(buildStamp),
+    },
     plugins: [
       // 联邦只暴露一个页面级模块；独立站照常 createRoot，两者共用 AppRoutes。
       federation({

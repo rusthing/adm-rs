@@ -27,6 +27,7 @@ import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { AvatarPicker, ThirdPartyAvatars, UserAvatar } from "@/components/ui/user-avatar";
 import { sm3 } from "@/lib/sm3";
+import { validateEmail, validateMobile } from "@/lib/validate";
 import type {
   AdmInitPasswordRuleVo,
   AdmInitPasswordVo,
@@ -312,7 +313,7 @@ function UserRolesDrawer({
       {bindingsQuery.isLoading || rolesQuery.isLoading || groupsQuery.isLoading || orgsQuery.isLoading ? (
         <Spinner />
       ) : roles.length === 0 ? (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-warn">
           还没有角色数据。请先到「角色管理」创建角色，再回来分配。
         </div>
       ) : (
@@ -335,9 +336,9 @@ function UserRolesDrawer({
               return (
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   {role.name}
-                  <code className="font-mono text-[10.5px] text-muted">{role.sortOrder}</code>
+                  <code className="font-mono text-[11px] text-muted">{role.sortOrder}</code>
                   {scopeLabel ? (
-                    <span className="rounded-full border border-line bg-sunken px-1.5 text-[10.5px] text-muted">
+                    <span className="rounded-full border border-line bg-sunken px-1.5 text-[11px] text-muted">
                       {scopeLabel}
                     </span>
                   ) : null}
@@ -365,7 +366,7 @@ function UserRolesDrawer({
                     <div key={role.id} className="rounded-lg border border-line/80 px-2.5 py-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[12.5px] font-medium text-ink">{role.name}</span>
-                        <div className="ml-auto inline-flex overflow-hidden rounded-md border border-line text-[11.5px]">
+                        <div className="ml-auto inline-flex overflow-hidden rounded-md border border-line text-[12px]">
                           <button
                             type="button"
                             onClick={() => setScopeMode(role.id, true)}
@@ -389,18 +390,18 @@ function UserRolesDrawer({
                         </div>
                       </div>
                       {scope.global ? (
-                        <p className="mt-1 text-[11.5px] text-muted">不限组织，角色在全部组织生效。</p>
+                        <p className="mt-1 text-[12px] text-muted">不限组织，角色在全部组织生效。</p>
                       ) : (
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           {scope.orgIds.length === 0 ? (
-                            <span className="text-[11.5px] text-warn">还没有选择组织</span>
+                            <span className="text-[12px] text-warn">还没有选择组织</span>
                           ) : (
                             scope.orgIds.map((orgId) => {
                               const org = orgById.get(orgId);
                               return (
                                 <span
                                   key={orgId}
-                                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11.5px] text-ink-soft"
+                                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[12px] text-ink-soft"
                                 >
                                   {org?.fullName ?? org?.name ?? orgId}
                                   <button
@@ -454,7 +455,7 @@ function UserRolesDrawer({
             />
             <div className="max-h-[360px] overflow-y-auto rounded-lg border border-line p-1">
               {pickerOrgs.length === 0 ? (
-                <p className="px-2 py-6 text-center text-[12px] text-muted">没有匹配的组织。</p>
+                <p className="px-2 py-6 text-center text-[12.5px] text-muted">没有匹配的组织。</p>
               ) : (
                 pickerOrgs.map((org) => (
                   <Checkbox
@@ -477,7 +478,7 @@ function UserRolesDrawer({
                         >
                           {org.name}
                         </span>
-                        <span className="ml-auto truncate text-[10.5px] text-muted">{org.fullName}</span>
+                        <span className="ml-auto truncate text-[11px] text-muted">{org.fullName}</span>
                       </span>
                     }
                   />
@@ -685,7 +686,7 @@ function AddUsersModal({
         />
 
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+          <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
             领域
             <Select
               value={realmId}
@@ -705,7 +706,7 @@ function AddUsersModal({
           </label>
 
           {mode === "org" && (
-            <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+            <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
               组织
               <Select
                 value={orgId}
@@ -739,7 +740,7 @@ function AddUsersModal({
               <Spinner label="用户加载中…" />
             </div>
           ) : candidates.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[12px] text-muted">
+            <p className="px-3 py-8 text-center text-[12.5px] text-muted">
               {mode === "org" && !orgId ? "请先选择组织。" : "没有可添加的用户。"}
             </p>
           ) : (
@@ -771,7 +772,7 @@ function AddUsersModal({
             })
           )}
         </div>
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-[12px] leading-relaxed text-muted">
           已选 {selected.size} 个用户。
           {mode === "realm"
             ? "已在该领域的用户不会重复出现。"
@@ -876,7 +877,7 @@ function UserLimitModal({
       ) : (
         <div className="space-y-2">
           <label className="block">
-            <span className="mb-1 block text-[12px] text-muted">该账号同时在线会话数</span>
+            <span className="mb-1 block text-[12.5px] text-muted">该账号同时在线会话数</span>
             <Input
               value={value}
               onChange={(event) => setValue(event.target.value.trim())}
@@ -887,8 +888,8 @@ function UserLimitModal({
               超限顶掉该账号最早的会话；0 = 该账号不限制
             </span>
           </label>
-          {error && <p className="text-[11.5px] text-danger">{error}</p>}
-          <p className="text-[11.5px] text-muted">
+          {error && <p className="text-[12px] text-danger">{error}</p>}
+          <p className="text-[12px] text-muted">
             {inherited
               ? `当前继承全局默认 ${query.data?.maxOnlinePerUser ?? "--"}，保存后即为该账号单独指定。`
               : "该账号已有专属上限；点「恢复全局默认」可以删掉这条配置。"}
@@ -972,7 +973,7 @@ function SessionTtlModal({
     >
       <div className="space-y-3">
         <label className="block">
-          <span className="mb-1 block text-[12px] text-muted">会话硬上限（分钟）</span>
+          <span className="mb-1 block text-[12.5px] text-muted">会话硬上限（分钟）</span>
           <Input
             value={ttlMin}
             onChange={(event) => setTtlMin(event.target.value.trim())}
@@ -984,7 +985,7 @@ function SessionTtlModal({
           </span>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[12px] text-muted">空闲超时（分钟）</span>
+          <span className="mb-1 block text-[12.5px] text-muted">空闲超时（分钟）</span>
           <Input
             value={idleMin}
             onChange={(event) => setIdleMin(event.target.value.trim())}
@@ -995,8 +996,8 @@ function SessionTtlModal({
             多久不操作即掉线；留空跟随全局默认 30 分钟，期间有操作会重新计时。
           </span>
         </label>
-        {error && <p className="text-[11.5px] text-danger">{error}</p>}
-        <p className="text-[11.5px] text-muted">
+        {error && <p className="text-[12px] text-danger">{error}</p>}
+        <p className="text-[12px] text-muted">
           {inherited
             ? "当前跟随全局默认；填写后即为该账号单独指定。"
             : "该账号已有专属配置；点「恢复全局默认」可删除这条配置。"}
@@ -1126,7 +1127,7 @@ function RemoveBindingModal({
             { value: "org", label: "从组织移除" },
           ]}
         />
-        <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+        <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
           领域
           <Select value={realmId} onChange={(event) => setRealmId(event.target.value)} className="h-8 w-auto min-w-[180px] text-[12.5px]">
             <option value="">请选择该用户所在领域</option>
@@ -1138,7 +1139,7 @@ function RemoveBindingModal({
           </Select>
         </label>
         {mode === "org" && (
-          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+          <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
             组织
             <Select value={orgId} onChange={(event) => setOrgId(event.target.value)} className="h-8 w-auto min-w-[220px] text-[12.5px]">
               <option value="">请选择该用户所在组织</option>
@@ -1150,13 +1151,13 @@ function RemoveBindingModal({
             </Select>
           </label>
         )}
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-[12px] leading-relaxed text-muted">
           {mode === "realm"
             ? "只解除该领域的 realm_user 绑定；组织任职记录保持不变。"
             : "只解除这一个组织的 org_user 绑定；该用户的领域绑定与其它组织任职保持不变。"}
         </p>
         {realmOptions.length === 0 && (
-          <p className="text-[11.5px] text-warn">该用户当前没有领域绑定，无法移除。</p>
+          <p className="text-[12px] text-warn">该用户当前没有领域绑定，无法移除。</p>
         )}
       </div>
     </Modal>
@@ -1261,7 +1262,7 @@ function InitPasswordRuleModal({
       ) : (
         <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block text-[12px] text-muted">生成方式</span>
+            <span className="mb-1 block text-[12.5px] text-muted">生成方式</span>
             <Select value={form.mode} onChange={(event) => patch({ mode: event.target.value })} className="h-9 w-full text-[12.5px]">
               {INIT_PASSWORD_MODES.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -1274,7 +1275,7 @@ function InitPasswordRuleModal({
 
           {form.mode === "fixed" && (
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">固定初始口令</span>
+              <span className="mb-1 block text-[12.5px] text-muted">固定初始口令</span>
               <Input value={form.fixed} onChange={(event) => patch({ fixed: event.target.value })} className="h-9 text-[13px]" />
               <span className="mt-1 block text-[11px] text-warn">
                 按你的选择，固定口令存在 adm_option 里，能读选项的管理员可以看到明文。
@@ -1285,11 +1286,11 @@ function InitPasswordRuleModal({
           {(form.mode === "random" || form.mode === "template") && (
             <div className="flex flex-wrap gap-3">
               <label className="block">
-                <span className="mb-1 block text-[12px] text-muted">随机串长度（1~64）</span>
+                <span className="mb-1 block text-[12.5px] text-muted">随机串长度（1~64）</span>
                 <Input value={form.length} onChange={(event) => patch({ length: event.target.value })} inputMode="numeric" className="h-9 w-[140px] text-[13px]" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[12px] text-muted">字符集</span>
+                <span className="mb-1 block text-[12.5px] text-muted">字符集</span>
                 <Select value={form.charset} onChange={(event) => patch({ charset: event.target.value })} className="h-9 w-[180px] text-[12.5px]">
                   {INIT_PASSWORD_CHARSETS.map((item) => (
                     <option key={item.value} value={item.value}>
@@ -1303,14 +1304,14 @@ function InitPasswordRuleModal({
 
           {["login_name", "mobile_last", "person_code", "id_card_last", "pinyin"].includes(form.mode) && (
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">截取位数 / 随机尾巴位数（0~32）</span>
+              <span className="mb-1 block text-[12.5px] text-muted">截取位数 / 随机尾巴位数（0~32）</span>
               <Input value={form.suffixLen} onChange={(event) => patch({ suffixLen: event.target.value })} inputMode="numeric" className="h-9 w-[160px] text-[13px]" />
             </label>
           )}
 
           {form.mode === "template" && (
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">模板</span>
+              <span className="mb-1 block text-[12.5px] text-muted">模板</span>
               <Input value={form.template} onChange={(event) => patch({ template: event.target.value })} className="h-9 text-[13px]" />
               <span className="mt-1 block text-[11px] leading-relaxed text-muted">
                 可用占位符：{"{name} {nickName} {mobile} {personCode} {idCard} {pinyin} {userId} {rand:N}"}，例如 {"{pinyin}{rand:4}"}。
@@ -1318,7 +1319,7 @@ function InitPasswordRuleModal({
             </label>
           )}
 
-          {error && <p className="text-[12px] text-danger">{error}</p>}
+          {error && <p className="text-[12.5px] text-danger">{error}</p>}
         </div>
       )}
     </Modal>
@@ -1349,10 +1350,10 @@ function GeneratedPasswordModal({
       {value && (
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-lg border border-line bg-row-hover px-3 py-2.5">
-            <code className="min-w-0 flex-1 break-all font-mono text-[15px] text-ink">{value.password}</code>
+            <code className="min-w-0 flex-1 break-all font-mono text-[14px] text-ink">{value.password}</code>
             <CopyButton value={value.password} label="复制初始口令" />
           </div>
-          <p className="text-[11.5px] leading-relaxed text-muted">
+          <p className="text-[12px] leading-relaxed text-muted">
             该账号已标记为「初始口令」，下次登录会被要求修改。生成方式：
             {INIT_PASSWORD_MODES.find((item) => item.value === value.mode)?.label ?? value.mode}
           </p>
@@ -1496,7 +1497,7 @@ export function UsersPage() {
       render: (person) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{person.name}</div>
-          <div className="truncate text-[10.5px] text-muted">{person.namePinyinAbbr || "--"}</div>
+          <div className="truncate text-[11px] text-muted">{person.namePinyinAbbr || "--"}</div>
         </div>
       ),
     },
@@ -1513,7 +1514,7 @@ export function UsersPage() {
       render: (person) => (
         <span className="text-[11px] text-ink-soft">
           {person.mobile || "--"}
-          <span className="block truncate text-[10px] text-muted">{person.email || ""}</span>
+          <span className="block truncate text-[11px] text-muted">{person.email || ""}</span>
         </span>
       ),
     },
@@ -1700,7 +1701,7 @@ export function UsersPage() {
         return (
           <span className="inline-flex flex-col">
             <span className="text-ink-soft">{person.code || person.name}</span>
-            {person.code && <span className="text-[10.5px] text-muted">{person.name}</span>}
+            {person.code && <span className="text-[11px] text-muted">{person.name}</span>}
           </span>
         );
       },
@@ -1713,7 +1714,7 @@ export function UsersPage() {
       render: (row) => (
         <span className="inline-flex flex-col">
           <span className="text-ink-soft">{row.mobile || "--"}</span>
-          <span className="text-[10.5px] text-muted">{row.email || "--"}</span>
+          <span className="text-[11px] text-muted">{row.email || "--"}</span>
         </span>
       ),
     },
@@ -1728,7 +1729,7 @@ export function UsersPage() {
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-flex flex-col">
               <span className="text-ink-soft">{row.realName || "--"}</span>
-              <code className="font-mono text-[10.5px] text-muted">{row.idCard || "--"}</code>
+              <code className="font-mono text-[11px] text-muted">{row.idCard || "--"}</code>
             </span>
             <Badge tone={row.realNameVerified ? "success" : "warn"}>
               {row.realNameVerified ? "已核验" : "待核验"}
@@ -1747,11 +1748,11 @@ export function UsersPage() {
         <span className="inline-flex flex-col gap-0.5">
           <Badge tone={row.locked ? "danger" : "success"}>{row.locked ? "已锁定" : "正常"}</Badge>
           {row.locked && row.lockUntilMs ? (
-            <span className="text-[10.5px] text-muted">锁至 {formatMs(row.lockUntilMs).slice(5, 16)}</span>
+            <span className="text-[11px] text-muted">锁至 {formatMs(row.lockUntilMs).slice(5, 16)}</span>
           ) : row.locked ? (
-            <span className="text-[10.5px] text-muted">永久锁定</span>
+            <span className="text-[11px] text-muted">永久锁定</span>
           ) : row.failCount > 0 ? (
-            <span className="text-[10.5px] text-warn">失败 {row.failCount} 次</span>
+            <span className="text-[11px] text-warn">失败 {row.failCount} 次</span>
           ) : null}
         </span>
       ),
@@ -1848,20 +1849,14 @@ export function UsersPage() {
       label: "手机号",
       placeholder: "11 位，可留空",
       hint: "留空表示该账号不用于手机号登录",
-      validate: (value) => {
-        const text = String(value ?? "").trim();
-        return !text || /^1\d{10}$/.test(text) ? null : "手机号需为 11 位数字，且以 1 开头";
-      },
+      validate: (value) => validateMobile(String(value ?? "")),
     },
     {
       name: "email",
       label: "邮箱",
       placeholder: "可留空",
       hint: "留空表示该账号不用于邮箱登录",
-      validate: (value) => {
-        const text = String(value ?? "").trim();
-        return !text || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? null : "邮箱格式不正确";
-      },
+      validate: (value) => validateEmail(String(value ?? "")),
     },
     {
       name: "loginPswd",
@@ -2201,7 +2196,7 @@ export function UsersPage() {
           </>
         }
       >
-        <label className="block text-[12px] text-ink-soft">
+        <label className="block text-[12.5px] text-ink-soft">
           解锁原因
           <Input
             className="mt-1.5"

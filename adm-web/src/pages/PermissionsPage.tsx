@@ -137,7 +137,7 @@ function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: str
           <ClipboardPaste size={14} /> 批量粘贴
         </Button>
         {rows.length > 0 && (
-          <span className="ml-auto text-[12px] text-ink-soft">
+          <span className="ml-auto text-[12.5px] text-ink-soft">
             共 {rows.length} 条，启用 {rows.filter((row) => row.enabled).length} 条
           </span>
         )}
@@ -166,7 +166,7 @@ function UrnRowEditor({ value, onChange }: { value: string; onChange: (next: str
             >
               取消
             </Button>
-            <span className="text-[12px] text-ink-soft">已在列表里的 URN 会跳过，保留原有启用状态。</span>
+            <span className="text-[12.5px] text-ink-soft">已在列表里的 URN 会跳过，保留原有启用状态。</span>
           </div>
         </div>
       )}
@@ -315,7 +315,7 @@ export function PermissionsPage() {
       className: "max-w-[28rem]",
       render: (row) => (
         <code
-          className="block truncate font-mono text-[11.5px] text-accent-strong"
+          className="block truncate font-mono text-[12px] text-accent-strong"
           title={row.urns.join("\n")}
         >
           {row.urns.join("、")}

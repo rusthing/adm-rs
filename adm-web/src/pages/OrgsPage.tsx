@@ -219,7 +219,7 @@ function AddOrgsModal({
         />
 
         {mode === "realm" ? (
-          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+          <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
             领域
             <Select
               value={realmId}
@@ -238,7 +238,7 @@ function AddOrgsModal({
             </Select>
           </label>
         ) : (
-          <label className="flex items-center gap-2 text-[12px] text-ink-soft">
+          <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
             上级组织
             <Select
               value={parentCode}
@@ -267,7 +267,7 @@ function AddOrgsModal({
 
         <div className="max-h-[300px] overflow-auto rounded-lg border border-line">
           {candidates.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[12px] text-muted">没有可添加的组织。</p>
+            <p className="px-3 py-8 text-center text-[12.5px] text-muted">没有可添加的组织。</p>
           ) : (
             candidates.map((org) => (
               <label
@@ -294,7 +294,7 @@ function AddOrgsModal({
             ))
           )}
         </div>
-        <p className="text-[11.5px] leading-relaxed text-muted">
+        <p className="text-[12px] leading-relaxed text-muted">
           已选 {selected.size} 个组织。
           {mode === "realm"
             ? "已属于该领域（含下级）的组织不会重复出现。"
@@ -384,7 +384,7 @@ export function OrgsPage() {
       render: (org) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{org.name}</div>
-          <div className="truncate text-[10.5px] text-muted">{org.fullName || org.code || "--"}</div>
+          <div className="truncate text-[11px] text-muted">{org.fullName || org.code || "--"}</div>
         </div>
       ),
     },
@@ -486,7 +486,7 @@ export function OrgsPage() {
       render: (realm) => (
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{realm.name}</div>
-          <div className="truncate font-mono text-[10.5px] text-muted">{realm.code}</div>
+          <div className="truncate font-mono text-[11px] text-muted">{realm.code}</div>
         </div>
       ),
     },
@@ -518,7 +518,7 @@ export function OrgsPage() {
           emptyText="还没有领域，请先到「领域管理」创建。"
         />
       ),
-      hint: "领域决定这个组织归哪个数据域；保存后会建立领域↔组织绑定，上级组织也只列该领域的树。",
+      hint: "领域用于把组织归类隔离；保存后会建立领域↔组织绑定，上级组织也只列该领域的树。",
     },
     { name: "name", label: "名称", required: true, placeholder: "同一父节点下允许重名，靠 treeCode 区分" },
     {

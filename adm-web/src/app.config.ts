@@ -27,4 +27,10 @@ export const appConfig: AppConfig = {
   // 多应用宿主：命令面板保留跨应用跳转
   crossShellPalette: true,
   profileLabel: "个人中心 / 修改口令",
+  // 独立站外观：styles.css 里有暗色令牌，可在账号菜单里切换浅色 / 深色并记住选择
+  themeSwitch: true,
+  profileHints: [
+    "修改口令后，已登录的其它会话仍然有效，直到过期或退出登录。",
+    "手机号 / 邮箱既是联系方式也是登录方式；清除后对应登录方式立即失效。",
+  ],
 };

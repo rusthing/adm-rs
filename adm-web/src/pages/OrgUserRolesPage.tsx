@@ -112,7 +112,7 @@ export function OrgUserRolesPage() {
           <span className="inline-flex min-w-0 flex-col">
             <span className="font-medium text-ink">{org?.name ?? row.orgId}</span>
             {org?.fullName ? (
-              <span className="truncate text-xs text-muted">{org.fullName}</span>
+              <span className="truncate text-[12.5px] text-muted">{org.fullName}</span>
             ) : null}
           </span>
         );

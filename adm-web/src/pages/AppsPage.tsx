@@ -111,7 +111,7 @@ export function AppsPage() {
 
   const columns: CrudColumn<AdmAppVo>[] = [
     { key: "name", label: "应用", filter: true, render: (row) => <span className="font-medium text-ink">{row.name}</span> },
-    { key: "code", label: "编码", width: 160, filter: true, render: (row) => <code className="font-mono text-[11.5px] text-ink-soft">{row.code}</code> },
+    { key: "code", label: "编码", width: 160, filter: true, render: (row) => <code className="font-mono text-[12px] text-ink-soft">{row.code}</code> },
     {
       key: "clientType",
       label: "端类型",
@@ -153,7 +153,7 @@ export function AppsPage() {
       truncateClassName: "max-w-[240px] max-[1400px]:max-w-[130px]",
       render: (row) =>
         row.homeUrl ? (
-          <code className="font-mono text-[11.5px] text-ink-soft">{row.homeUrl}</code>
+          <code className="font-mono text-[12px] text-ink-soft">{row.homeUrl}</code>
         ) : (
           <span className="text-ink-soft/60">前端内置</span>
         ),

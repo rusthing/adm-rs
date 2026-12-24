@@ -150,7 +150,7 @@ function RolePermsDrawer({
       {loading ? (
         <Spinner />
       ) : (permsQuery.data ?? []).length === 0 ? (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-warn">
           还没有权限点。请先到「权限管理」登记接口权限，再回来授权。
         </div>
       ) : (
@@ -274,7 +274,7 @@ function RoleMenusDrawer({
       {loading ? (
         <Spinner />
       ) : (menusQuery.data ?? []).length === 0 ? (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-warn">
           还没有菜单。请先到「菜单管理」创建，再回来授权。
         </div>
       ) : (
@@ -479,14 +479,14 @@ function RoleAppsDrawer({
       {loading ? (
         <Spinner />
       ) : loadFailed ? (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-warn">
           <span>应用、菜单或当前授权数据加载失败。为避免误判应用分类，已禁止保存。</span>
           <Button size="xs" variant="secondary" onClick={() => void retryLoad()} disabled={saving}>
             重新加载
           </Button>
         </div>
       ) : apps.length === 0 ? (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
+        <div className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-warn">
           还没有应用。请先到「应用管理」创建，再回来配置可见范围。
         </div>
       ) : (
@@ -499,7 +499,7 @@ function RoleAppsDrawer({
                 </h3>
                 <Badge tone="info">{visibleAutomaticCount} 个可见</Badge>
               </div>
-              <p className="mt-1.5 text-[12px] leading-5 text-ink-soft">
+              <p className="mt-1.5 text-[12.5px] leading-5 text-ink-soft">
                 在“菜单”中勾选启用且可见的菜单后自动出现，取消相关菜单后自动隐藏；无需也不能在这里单独设置。
               </p>
             </div>
@@ -538,7 +538,7 @@ function RoleAppsDrawer({
                 <h3 id="manual-apps-title" className="text-[13px] font-medium text-ink">
                   无菜单的应用 · 手动勾选
                 </h3>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
+                <p className="mt-1 text-[12.5px] leading-5 text-muted">
                   生活、设置、关于等没有菜单的应用，只能通过这里授权；未勾选则不显示。
                 </p>
               </div>
@@ -566,7 +566,7 @@ function RoleAppsDrawer({
               </span>
             </div>
             {manualApps.length === 0 ? (
-              <p className="px-2 py-3 text-[12px] text-muted">当前没有无菜单应用。</p>
+              <p className="px-2 py-3 text-[12.5px] text-muted">当前没有无菜单应用。</p>
             ) : (
               <div className="flex flex-col gap-0.5">
                 {manualApps.map((app) => (
@@ -592,7 +592,7 @@ function RoleAppsDrawer({
             )}
           </section>
           {legacyBindingCount > 0 && (
-            <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-5 text-warn" role="status">
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-5 text-warn" role="status">
               检测到 {legacyBindingCount} 条菜单应用的旧范围记录；保存时会自动清理，此后完全以菜单授权为准。
             </p>
           )}

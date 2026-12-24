@@ -14,7 +14,7 @@ export function UserRef({ userId, name }: { userId?: string; name?: string }) {
   return (
     <span className="inline-flex flex-col leading-tight">
       <span className="text-ink-soft">{name ?? "--"}</span>
-      <code className="font-mono text-[10.5px] text-muted">{shortId(userId)}</code>
+      <code className="font-mono text-[11px] text-muted">{shortId(userId)}</code>
     </span>
   );
 }
