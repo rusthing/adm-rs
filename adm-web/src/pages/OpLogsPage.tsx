@@ -118,6 +118,7 @@ export function OpLogsPage() {
       title="操作日志"
       subtitle="记录谁在什么时间做了什么操作，仅供查看。"
       prefix="/adm/op-log"
+      exportEndpoint="/adm/op-log/export"
       columns={columns}
       fields={[]}
       itemLabel={(row) => row.id}

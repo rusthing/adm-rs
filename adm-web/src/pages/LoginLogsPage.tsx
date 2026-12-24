@@ -347,6 +347,7 @@ function LoginFailLogsTable({
       title="登录失败日志"
       showHeader={false}
       prefix="/adm/login-fail-log"
+      exportEndpoint="/adm/login-fail-log/export"
       tableId="login-fail-log"
       columns={columns}
       extraQuery={stats.extraQuery}
@@ -592,6 +593,7 @@ export function LoginLogsPage() {
           title="登录日志"
           showHeader={false}
           prefix="/adm/login-log"
+          exportEndpoint="/adm/login-log/export"
           columns={columns}
           fields={[]}
           itemLabel={(row) => row.id}

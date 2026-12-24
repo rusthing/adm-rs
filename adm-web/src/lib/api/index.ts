@@ -173,6 +173,12 @@ export const userApi = {
     request<AdmInitPasswordVo>(`/adm/user/${encodeURIComponent(id)}/reset-password`, {
       method: "POST",
     }),
+  /** 批量启用/停用账号；最多 500 个，禁止停用当前登录账号 */
+  batchEnabled: (ids: string[], enabled: boolean) =>
+    request<{ updated?: string | number }>("/adm/user/batch-enabled", {
+      method: "POST",
+      body: { ids, enabled },
+    }),
   /** 手工解锁账号，必须给出解锁原因（写入锁定流水） */
   unlock: (id: string, unlockReason: string) =>
     request(`/adm/user/${encodeURIComponent(id)}/unlock`, {

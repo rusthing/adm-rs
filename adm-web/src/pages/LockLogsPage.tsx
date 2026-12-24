@@ -81,6 +81,7 @@ export function LockLogsPage() {
       title="锁定日志"
       subtitle="登录失败导致账号锁定时会记录一条，解锁后显示解锁时间。"
       prefix="/adm/lock-log"
+      exportEndpoint="/adm/lock-log/export"
       columns={columns}
       fields={[]}
       itemLabel={(row) => row.id}

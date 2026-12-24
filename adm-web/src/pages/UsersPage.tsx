@@ -27,6 +27,7 @@ import { Drawer, Modal, useConfirm, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { AvatarPicker, ThirdPartyAvatars, UserAvatar } from "@/components/ui/user-avatar";
 import { sm3 } from "@/lib/sm3";
+import { useAuth } from "@/auth/AuthContext";
 import { validateEmail, validateMobile } from "@/lib/validate";
 import type {
   AdmInitPasswordRuleVo,
@@ -1367,6 +1368,9 @@ export function UsersPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
+  const { hasPerm } = useAuth();
+  const canBatchEnabled = hasPerm("POST:/adm/user/batch-enabled");
+  const [batchBusy, setBatchBusy] = useState(false);
   const [roleUser, setRoleUser] = useState<AdmUserVo | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [unlockTarget, setUnlockTarget] = useState<AdmUserVo | null>(null);
@@ -2089,6 +2093,60 @@ export function UsersPage() {
               className="lg:w-full"
             />
           ) : undefined
+        }
+        selection={
+          canBatchEnabled
+            ? {
+                batchActions: ({ keys, clear, reload }) => {
+                  const runBatch = async (enabled: boolean) => {
+                    if (batchBusy || keys.length === 0) return;
+                    const action = enabled ? "启用" : "停用";
+                    const ok = await confirm({
+                      title: `批量${action}账号`,
+                      description: enabled
+                        ? `将启用选中的 ${keys.length} 个账号，启用后可正常登录。`
+                        : `将停用选中的 ${keys.length} 个账号，停用后这些账号将无法再登录，已登录的会话在下次身份校验后会退出。`,
+                      confirmText: `确认${action}`,
+                      tone: enabled ? "primary" : "danger",
+                    });
+                    if (!ok) return;
+                    setBatchBusy(true);
+                    try {
+                      const result = await userApi.batchEnabled(keys, enabled);
+                      const updated = result?.updated ?? keys.length;
+                      toast.success(`已${action} ${updated} 个账号`);
+                      clear();
+                      reload();
+                      void queryClient.invalidateQueries({ queryKey: ["user"] });
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : `批量${action}失败，请稍后重试`);
+                    } finally {
+                      setBatchBusy(false);
+                    }
+                  };
+                  return (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={batchBusy}
+                        onClick={() => void runBatch(true)}
+                      >
+                        批量启用
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={batchBusy}
+                        onClick={() => void runBatch(false)}
+                      >
+                        批量停用
+                      </Button>
+                    </>
+                  );
+                },
+              }
+            : undefined
         }
         emptyDescription="种子带 admin（系统管理员）、super（平台管理员）、owl（审计员）、system（纯账号）四个账号；都在这里维护。"
         toForm={toForm}
