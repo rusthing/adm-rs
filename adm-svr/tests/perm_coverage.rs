@@ -242,7 +242,6 @@ fn call_body(text: &str) -> &str {
     text
 }
 
-
 /// 解析 `#[router(routes [("路径", method(handler))])]`
 fn parse_macro_routes(src: &str, out: &mut BTreeSet<Route>) {
     let mut cursor = 0usize;
@@ -953,12 +952,15 @@ fn route_declarations_match_perm_sync_export() {
         .collect();
 
     // `utoipa` 在装配期挂的 OpenAPI 文档路由，源码里没有 `.route()` 字面量；
-    // `swagger-ui` 的两条路径由中间件按前缀拦截、不是注册路由，`perm-sync`
-    // 的代码路由清单里也没有它们，所以不进 `route.jsonl`。
-    let runtime_routes: BTreeSet<Route> = [("GET", "/adm/openapi.json")]
+    // 契约面 UI 两条（`/adm/swagger-ui` 及其通配）由框架按服务键登记，与部署上的
+    // `openapi-ui` 模式无关；口径与 `perm-sync` 的 `code_routes` 保持一致。
+    let mut runtime_routes: BTreeSet<Route> = [("GET", "/adm/openapi.json")]
         .into_iter()
         .map(|(method, path)| (method.to_string(), path.to_string()))
         .collect();
+    for (method, path) in robotech::web::swagger_ui_specs("adm") {
+        runtime_routes.insert((method.to_ascii_uppercase(), path.to_string()));
+    }
 
     assert_eq!(
         exported.len(),
@@ -1021,7 +1023,10 @@ fn route_declarations_match_perm_sync_export() {
                 decl.path,
                 decl.action
             ),
-            other => panic!("{}:{} 的动作 {other} 不在 public/authn/authz/deny/api 之内", decl.method, decl.path),
+            other => panic!(
+                "{}:{} 的动作 {other} 不在 public/authn/authz/deny/api 之内",
+                decl.method, decl.path
+            ),
         }
     }
 }
@@ -1241,16 +1246,26 @@ fn permission_rows_follow_contract() {
 #[test]
 fn logs_are_read_only() {
     let log_prefixes = ["/adm/login-log", "/adm/op-log", "/adm/lock-log"];
+    // 导出是只读查询，筛选条件与列清单走 POST body，不是日志写入；除此之外日志只允许 GET。
+    let is_read_only_export =
+        |method: &str, path: &str| method == "POST" && path.ends_with("/export");
     let (routes, _) = collect_routes();
     for (method, path) in &routes {
         if log_prefixes.iter().any(|prefix| path.starts_with(prefix)) {
-            assert_eq!(method, "GET", "日志接口只允许 GET，发现 {method}:{path}");
+            assert!(
+                method == "GET" || is_read_only_export(method, path),
+                "日志接口只允许 GET（导出除外），发现 {method}:{path}"
+            );
         }
     }
     for item in perm_urns() {
         let (method, path) = split_urn(&item.urn).expect("URN 格式");
         if log_prefixes.iter().any(|prefix| path.starts_with(prefix)) {
-            assert_eq!(method, "GET", "日志不应出现写权限点：{}", item.urn);
+            assert!(
+                method == "GET" || is_read_only_export(&method, &path),
+                "日志不应出现写权限点：{}",
+                item.urn
+            );
         }
     }
 }

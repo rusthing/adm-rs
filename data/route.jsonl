@@ -743,3 +743,8 @@
 {"m":"PUT","p":"/adm/app/{id}/access/shared-v2","a":"authz","g":"001005002","o":"modify"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}","a":"authn"}
 {"m":"PUT","p":"/adm/my/app-access/{app_id}/credential","a":"authn"}
+{"m":"POST","p":"/adm/login-log/export","a":"authz","g":"001004001","o":"export"}
+{"m":"POST","p":"/adm/login-fail-log/export","a":"authz","g":"001004001","o":"export"}
+{"m":"POST","p":"/adm/op-log/export","a":"authz","g":"001004002","o":"export"}
+{"m":"POST","p":"/adm/lock-log/export","a":"authz","g":"001004003","o":"export"}
+{"m":"POST","p":"/adm/user/batch-enabled","a":"authz","g":"001002003","o":"modify"}

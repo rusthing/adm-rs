@@ -69,6 +69,9 @@ fn resolve_action(urn: &str, perm_op: &str, subject: &str) -> (String, String) {
     if path.ends_with("/reorder") {
         return ("modify".to_string(), format!("{subject}排序"));
     }
+    if path.ends_with("/batch-enabled") {
+        return ("modify".to_string(), format!("批量修改{subject}状态"));
+    }
     if path.ends_with("/access/config") {
         return ("modify".to_string(), "修改应用访问认证策略".to_string());
     }
@@ -130,6 +133,47 @@ fn is_json_response(headers: &HeaderMap) -> bool {
         })
 }
 
+/// 写入一条手工操作审计（二进制响应 / 非 JSON 响应无法走统一响应拦截时使用）。
+///
+/// 审计失败只打 error，不影响已经成功的业务结果。
+pub async fn record_manual_audit(
+    user_id: u64,
+    session_id: Option<u64>,
+    op_type_code: &str,
+    op_title: &str,
+    op_urn: &str,
+    remark: Option<String>,
+) {
+    if user_id == 0 {
+        return;
+    }
+    let audit = adm_op_log::ActiveModel {
+        id: NotSet,
+        user_id: Set(user_id as i64),
+        op_type_code: Set(op_type_code.to_string()),
+        op_title: Set(truncate_chars(op_title, MAX_TITLE_CHARS)),
+        op_urn: Set(truncate_chars(op_urn, MAX_URN_CHARS)),
+        remark: Set(remark),
+        login_log_id: Set(session_id.map(|id| id as i64)),
+        creater_id: Set(user_id as i64),
+        create_ms: NotSet,
+        updater_id: Set(user_id as i64),
+        update_ms: NotSet,
+    };
+    match robotech::db::get_db_conn() {
+        Ok(db) => {
+            if let Err(error) = AdmOpLogDao::insert(audit, db.as_ref()).await {
+                error!("[adm] 写入操作日志失败 user_id={user_id} urn={op_urn}: {error}");
+            }
+        }
+        Err(error) => {
+            error!(
+                "[adm] 获取数据库连接失败，未写操作日志 user_id={user_id} urn={op_urn}: {error}"
+            );
+        }
+    }
+}
+
 /// 在业务响应生成后记录审计，并把响应原样还给调用方。
 ///
 /// `session_id` 是网关注入的 `X-Session-Id`（`adm_login_log.id`）：有了它，
@@ -171,31 +215,7 @@ pub async fn audit_response(
 
     if is_success_json(&bytes) {
         if let Some((op_type_code, op_title, op_urn)) = audit_metadata(&urn) {
-            let audit = adm_op_log::ActiveModel {
-                id: NotSet,
-                user_id: Set(user_id as i64),
-                op_type_code: Set(op_type_code),
-                op_title: Set(op_title),
-                op_urn: Set(op_urn),
-                remark: Set(None),
-                login_log_id: Set(session_id.map(|id| id as i64)),
-                creater_id: Set(user_id as i64),
-                create_ms: NotSet,
-                updater_id: Set(user_id as i64),
-                update_ms: NotSet,
-            };
-            match robotech::db::get_db_conn() {
-                Ok(db) => {
-                    if let Err(error) = AdmOpLogDao::insert(audit, db.as_ref()).await {
-                        error!("[adm] 写入操作日志失败 user_id={user_id} urn={urn}: {error}");
-                    }
-                }
-                Err(error) => {
-                    error!(
-                        "[adm] 获取数据库连接失败，未写操作日志 user_id={user_id} urn={urn}: {error}"
-                    );
-                }
-            }
+            record_manual_audit(user_id, session_id, &op_type_code, &op_title, &op_urn, None).await;
         } else {
             warn!("[adm] 写接口缺少权限元数据，未记录操作审计 urn={urn}");
         }

@@ -36,6 +36,7 @@ pub mod adm_role_option_vo;
 pub mod adm_role_perm_vo;
 pub mod adm_role_user_vo;
 pub mod adm_role_vo;
+pub mod adm_user_batch_enabled_vo;
 pub mod adm_user_list_vo;
 pub mod adm_user_vo;
 
@@ -77,5 +78,6 @@ pub use adm_role_option_vo::*;
 pub use adm_role_perm_vo::*;
 pub use adm_role_user_vo::*;
 pub use adm_role_vo::*;
+pub use adm_user_batch_enabled_vo::*;
 pub use adm_user_list_vo::*;
 pub use adm_user_vo::*;

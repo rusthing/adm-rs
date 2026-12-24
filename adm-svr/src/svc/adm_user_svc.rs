@@ -28,16 +28,17 @@
 
 use crate::dao::{AdmLockLogDao, AdmOptionDao};
 use crate::dto::{
-    AdmInitPasswordRuleDto, AdmUserAddDto, AdmUserModifyDto, AdmUserSaveDto, AdmUserSyncDto,
+    AdmInitPasswordRuleDto, AdmUserAddDto, AdmUserBatchEnabledDto, AdmUserModifyDto,
+    AdmUserSaveDto, AdmUserSyncDto,
 };
 use crate::mo::{adm_lock_log, adm_option, adm_person, adm_user};
 use crate::utils::{
-    InitPasswordContext, InitPasswordRule, AdmPasswordUtils,
-    OPTION_INIT_PASSWORD_CHARSET, OPTION_INIT_PASSWORD_FIXED, OPTION_INIT_PASSWORD_LENGTH,
-    OPTION_INIT_PASSWORD_MODE, OPTION_INIT_PASSWORD_SUFFIX_LEN, OPTION_INIT_PASSWORD_TEMPLATE,
-    normalize_id_card, refresh_adm_option_cache,
+    AdmPasswordUtils, InitPasswordContext, InitPasswordRule, OPTION_INIT_PASSWORD_CHARSET,
+    OPTION_INIT_PASSWORD_FIXED, OPTION_INIT_PASSWORD_LENGTH, OPTION_INIT_PASSWORD_MODE,
+    OPTION_INIT_PASSWORD_SUFFIX_LEN, OPTION_INIT_PASSWORD_TEMPLATE, normalize_id_card,
+    refresh_adm_option_cache,
 };
-use crate::vo::{AdmInitPasswordRuleVo, AdmInitPasswordVo};
+use crate::vo::{AdmInitPasswordRuleVo, AdmInitPasswordVo, AdmUserBatchEnabledVo};
 use robotech::dao::DaoError;
 use robotech::db::get_db_conn;
 use robotech::macros::svc;
@@ -177,19 +178,14 @@ const INIT_PASSWORD_MODES: [&str; 8] = [
     "template",
 ];
 /// 随机字符集白名单
-const INIT_PASSWORD_CHARSETS: [&str; 6] = [
-    "digit",
-    "lower",
-    "upper",
-    "alpha",
-    "alnum",
-    "alnum_symbol",
-];
+const INIT_PASSWORD_CHARSETS: [&str; 6] =
+    ["digit", "lower", "upper", "alpha", "alnum", "alnum_symbol"];
 
 impl AdmUserSvc {
     /// # 读取初始密码生成规则
     pub async fn init_password_rule() -> Result<Ro<AdmInitPasswordRuleVo>, SvcError> {
-        Ok(Ro::success("查询成功".to_string()).extra(Some(Self::rule_vo(&InitPasswordRule::load()))))
+        Ok(Ro::success("查询成功".to_string())
+            .extra(Some(Self::rule_vo(&InitPasswordRule::load()))))
     }
 
     /// # 保存初始密码生成规则
@@ -221,12 +217,42 @@ impl AdmUserSvc {
         }
 
         let items: [(&str, &str, String, &str); 6] = [
-            (OPTION_INIT_PASSWORD_MODE, "初始密码生成方式", dto.mode.trim().to_string(), "八种生成方式之一"),
-            (OPTION_INIT_PASSWORD_FIXED, "固定初始口令", dto.fixed.trim().to_string(), "mode=fixed 时使用；页面中可见明文"),
-            (OPTION_INIT_PASSWORD_LENGTH, "随机初始口令长度", dto.length.to_string(), "mode=random 时生效，1~64"),
-            (OPTION_INIT_PASSWORD_CHARSET, "随机初始口令字符集", dto.charset.trim().to_string(), "digit/lower/upper/alpha/alnum/alnum_symbol"),
-            (OPTION_INIT_PASSWORD_SUFFIX_LEN, "派生口令截取位数", dto.suffix_len.to_string(), "派生截取位数 / 随机尾巴位数，0~32"),
-            (OPTION_INIT_PASSWORD_TEMPLATE, "自定义初始口令模板", dto.template.trim().to_string(), "mode=template 时生效"),
+            (
+                OPTION_INIT_PASSWORD_MODE,
+                "初始密码生成方式",
+                dto.mode.trim().to_string(),
+                "八种生成方式之一",
+            ),
+            (
+                OPTION_INIT_PASSWORD_FIXED,
+                "固定初始口令",
+                dto.fixed.trim().to_string(),
+                "mode=fixed 时使用；页面中可见明文",
+            ),
+            (
+                OPTION_INIT_PASSWORD_LENGTH,
+                "随机初始口令长度",
+                dto.length.to_string(),
+                "mode=random 时生效，1~64",
+            ),
+            (
+                OPTION_INIT_PASSWORD_CHARSET,
+                "随机初始口令字符集",
+                dto.charset.trim().to_string(),
+                "digit/lower/upper/alpha/alnum/alnum_symbol",
+            ),
+            (
+                OPTION_INIT_PASSWORD_SUFFIX_LEN,
+                "派生口令截取位数",
+                dto.suffix_len.to_string(),
+                "派生截取位数 / 随机尾巴位数，0~32",
+            ),
+            (
+                OPTION_INIT_PASSWORD_TEMPLATE,
+                "自定义初始口令模板",
+                dto.template.trim().to_string(),
+                "mode=template 时生效",
+            ),
         ];
         let db = get_db_conn()?;
         let now = now_ms() as i64;
@@ -262,8 +288,14 @@ impl AdmUserSvc {
         let ctx = InitPasswordContext {
             login_name: user.name.clone(),
             nick_name: user.nick_name.clone(),
-            mobile: user.mobile.clone().or_else(|| person.as_ref().and_then(|p| p.mobile.clone())),
-            id_card: user.id_card.clone().or_else(|| person.as_ref().and_then(|p| p.id_card.clone())),
+            mobile: user
+                .mobile
+                .clone()
+                .or_else(|| person.as_ref().and_then(|p| p.mobile.clone())),
+            id_card: user
+                .id_card
+                .clone()
+                .or_else(|| person.as_ref().and_then(|p| p.id_card.clone())),
             person_code: person.as_ref().and_then(|p| p.code.clone()),
             pinyin: person.as_ref().and_then(|p| p.name_pinyin_abbr.clone()),
             user_id,
@@ -280,11 +312,13 @@ impl AdmUserSvc {
         active.update_ms = ActiveValue::NotSet;
         AdmUserDao::update(active, db.as_ref()).await?;
 
-        Ok(Ro::success("初始口令已生成".to_string()).extra(Some(AdmInitPasswordVo {
-            user_id: U64(user_id),
-            password: plain,
-            mode: rule.mode,
-        })))
+        Ok(
+            Ro::success("初始口令已生成".to_string()).extra(Some(AdmInitPasswordVo {
+                user_id: U64(user_id),
+                password: plain,
+                mode: rule.mode,
+            })),
+        )
     }
 
     /// # 重置登录口令（按当前初始密码规则生成）
@@ -339,7 +373,11 @@ impl AdmUserSvc {
                     code: Set(code.to_string()),
                     name: Set(name.to_string()),
                     value: Set(value.to_string()),
-                    remark: Set(if remark.is_empty() { None } else { Some(remark.to_string()) }),
+                    remark: Set(if remark.is_empty() {
+                        None
+                    } else {
+                        Some(remark.to_string())
+                    }),
                     creater_id: Set(operator_id as i64),
                     create_ms: Set(now),
                     updater_id: Set(operator_id as i64),
@@ -444,6 +482,75 @@ impl AdmUserSvc {
 
         Ok(Ro::success("已保存账号会话有效期".to_string()))
     }
+
+    /// # 批量启用 / 停用账号
+    ///
+    /// 只改 `enabled` 列，不触碰口令、锁定与角色绑定；停用后已有会话在后续请求
+    /// 校验 `enabled` 时立即失效。当前操作者不能被批量停用，避免把自己锁在门外。
+    #[allow(clippy::result_large_err)]
+    pub async fn batch_set_enabled(
+        dto: AdmUserBatchEnabledDto,
+        operator_id: u64,
+    ) -> Result<Ro<AdmUserBatchEnabledVo>, SvcError> {
+        if dto.ids.is_empty() {
+            return Err(invalid_batch_ids("请先选择要操作的账号"));
+        }
+        if dto.ids.len() > 500 {
+            return Err(invalid_batch_ids("单次最多操作 500 个账号"));
+        }
+        let mut ids = Vec::with_capacity(dto.ids.len());
+        let mut seen = std::collections::HashSet::new();
+        for raw in &dto.ids {
+            let id = raw
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| invalid_batch_ids(format!("账号 ID 不合法：{raw}")))?;
+            if id == 0 {
+                return Err(invalid_batch_ids("账号 ID 不合法：0"));
+            }
+            if seen.insert(id) {
+                ids.push(id as i64);
+            }
+        }
+        if !dto.enabled && ids.contains(&(operator_id as i64)) {
+            return Err(invalid_batch_ids("不能停用当前登录账号"));
+        }
+        let db = get_db_conn()?;
+        let result = adm_user::Entity::update_many()
+            .col_expr(
+                adm_user::Column::Enabled,
+                sea_orm::sea_query::Expr::value(dto.enabled),
+            )
+            .col_expr(
+                adm_user::Column::UpdaterId,
+                sea_orm::sea_query::Expr::value(operator_id as i64),
+            )
+            .col_expr(
+                adm_user::Column::UpdateMs,
+                sea_orm::sea_query::Expr::value(now_ms() as i64),
+            )
+            .filter(adm_user::Column::Id.is_in(ids))
+            .exec(db.as_ref())
+            .await
+            .map_err(DaoError::parse_db_err)?;
+        Ok(Ro::success(
+            if dto.enabled {
+                "账号已批量启用"
+            } else {
+                "账号已批量停用"
+            }
+            .to_string(),
+        )
+        .extra(Some(AdmUserBatchEnabledVo {
+            updated: result.rows_affected,
+        })))
+    }
+}
+
+fn invalid_batch_ids(message: impl Into<String>) -> SvcError {
+    let mut error = ValidationError::new("invalid_batch_ids");
+    error.message = Some(Cow::Owned(message.into()));
+    SvcError::Validation(error)
 }
 
 /// # 初始密码规则不合法
