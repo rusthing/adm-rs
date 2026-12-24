@@ -10,7 +10,7 @@ import type { PageQuery } from "@/lib/api-types";
 import { Button, Input, PageHeader, Switch, Textarea } from "@/components/ui/primitives";
 import { TabBar } from "@/components/ui/tabs";
 import { treeGroupQuery } from "@/components/crud/scope";
-import { PermissionGroupsPage } from "@/pages/PermissionGroupsPage";
+import { EmbeddedPermissionGroupsPage, usePermGroupStatCards } from "@/pages/PermissionGroupsPage";
 import { cn } from "@/lib/utils";
 import type { AdmPermVo, FormValues } from "@/lib/types";
 import { useAllPermGroupOptions, usePermGroupOptions } from "@/lib/queries";
@@ -184,6 +184,7 @@ const PERMS_TABS: { value: PermsTab; label: string }[] = [
 export function PermissionsPage() {
   const [tab, setTab] = useState<PermsTab>("perms");
   const [scopeQuery, setScopeQuery] = useState<PageQuery>({});
+  const groupStats = usePermGroupStatCards();
   const stats = useCrudStatCards({
     prefix: "/adm/perm",
     storageKey: "adm-perms-stats",
@@ -423,10 +424,10 @@ export function PermissionsPage() {
         title="权限管理"
         subtitle="权限点由一个名称和对应的操作组成，左侧按分组切换查看。"
       />
-      {tab === "perms" && stats.statCards}
+      {tab === "perms" ? stats.statCards : groupStats.statCards}
       <TabBar
         ariaLabel="权限管理视图"
-        className="mb-4 "
+        className="mb-4"
         items={PERMS_TABS.map((option) => ({ key: option.value, label: option.label }))}
         value={tab}
         onChange={setTab}
@@ -469,7 +470,7 @@ export function PermissionsPage() {
       </div>
 
       <div className={cn("min-h-0 flex-1 flex-col", tab === "groups" ? "flex" : "hidden")}>
-        <PermissionGroupsPage embedded />
+        <EmbeddedPermissionGroupsPage stats={groupStats} />
       </div>
     </>
   );

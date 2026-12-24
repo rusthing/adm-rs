@@ -13,12 +13,9 @@ function optionalText(value: FormValues[string]): string | null {
   return text ? text : null;
 }
 
-/**
- * 角色分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
- * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
- */
-export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
-  const stats = useCrudStatCards({
+/** 角色分组统计卡：嵌入「角色管理」时由外层持有，切 tab 时与角色卡片一起切换。 */
+export function useRoleGroupStatCards() {
+  return useCrudStatCards({
     prefix: "/adm/role-group",
     storageKey: "adm-role-groups-stats",
     title: "角色分组概览",
@@ -51,6 +48,25 @@ export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
       },
     ],
   });
+}
+
+type RoleGroupStats = ReturnType<typeof useRoleGroupStatCards>;
+
+/**
+ * 角色分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
+ * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
+ */
+export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
+  const stats = useRoleGroupStatCards();
+  return <RoleGroupsView embedded={embedded} stats={stats} />;
+}
+
+/** 嵌入到「角色管理」的分组页：统计卡由外层渲染在 tab 上方，这里只保留筛选联动。 */
+export function EmbeddedRoleGroupsPage({ stats }: { stats: RoleGroupStats }) {
+  return <RoleGroupsView embedded stats={stats} />;
+}
+
+function RoleGroupsView({ embedded, stats }: { embedded: boolean; stats: RoleGroupStats }) {
   const groupsQuery = useRoleGroupOptions();
 
   /** 全局一棵树，父分组列出全部节点；treeCode 由服务端按 parentCode 生成。 */
@@ -142,7 +158,7 @@ export function RoleGroupsPage({ embedded = false }: { embedded?: boolean }) {
       toForm={toForm}
       toPayload={toPayload}
       extraQuery={stats.extraQuery}
-      statCards={stats.statCards}
+      statCards={embedded ? undefined : stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
       extraFilterActive={stats.extraFilterActive}

@@ -90,7 +90,7 @@ function UserPersonDetail({
     .filter(Boolean);
 
   return (
-    <section className="flex min-h-0 flex-col rounded-[14px] border border-line bg-surface shadow-panel">
+    <section className="flex min-h-0 flex-1 flex-col rounded-[14px] border border-line bg-surface shadow-panel">
       <header className="shrink-0 border-b border-line px-4 py-2.5">
         <h2 className="text-[13px] font-semibold text-ink">用户及人员信息</h2>
       </header>
@@ -187,7 +187,7 @@ function SessionOps({ row, canRead }: { row: AdmLoginLogVo | null; canRead: bool
   const logs = query.data?.list ?? [];
 
   return (
-    <section className="flex min-h-0 flex-col rounded-[14px] border border-line bg-surface shadow-panel">
+    <section className="flex min-h-0 flex-1 flex-col rounded-[14px] border border-line bg-surface shadow-panel">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <div>
           <h2 className="text-[13px] font-semibold text-ink">该登录会话的操作</h2>
@@ -650,9 +650,10 @@ export function LoginLogsPage() {
           toPayload={() => ({})}
           footerPanel={
             /* 列表与详情是上下两块结构、人员信息与会话操作是左右两块结构，两条隔离栏都要有
-               （规范 §7）：上下那条由 CrudPage 统一给（高度记在 adm-login-logs-footer-panel），
-               左右这条在这里给，宽度记在本机，双击复位、方向键微调。 */
-            <div className="flex h-full min-h-0 flex-col gap-4 lg:flex-row">
+               （规范 §7）：上下那条由 CrudPage 统一给（按比例分配、随容器自适应，
+               记在 adm-login-logs-footer-panel-ratio），左右这条在这里给，宽度记在本机，
+               双击复位、方向键微调。 */
+            <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
               <SplitPane
                 storageKey="adm-login-logs.split"
                 initial={300}

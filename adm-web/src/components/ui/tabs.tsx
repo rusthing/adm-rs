@@ -115,11 +115,12 @@ export interface TabItem<T extends string = string> {
 }
 
 const TAB_BASE =
-  "-mb-px inline-flex cursor-pointer items-center border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors";
+  "inline-flex cursor-pointer items-center whitespace-nowrap border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors";
 
-function tabClass(active: boolean) {
+function tabClass(active: boolean, stretch: boolean) {
   return cn(
     TAB_BASE,
+    stretch ? "flex-1 justify-center" : "shrink-0",
     active ? "border-accent text-accent-strong" : "border-transparent text-muted hover:text-ink",
   );
 }
@@ -145,7 +146,13 @@ export function TabBar<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("flex shrink-0 items-center gap-1 border-b border-line", stretch && "w-full", className)}
+      /* 应用多时 tab 数量可达十几项：禁止文字换行与挤压，保持单行横向滚动，
+         否则 underline 高低不齐、标签被挤成多行（菜单管理页尤其明显）。 */
+      className={cn(
+        "flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-line",
+        stretch && "w-full",
+        className,
+      )}
     >
       {items.map((item) => {
         const active = value === item.key;
@@ -156,7 +163,7 @@ export function TabBar<T extends string>({
             role="tab"
             aria-selected={active}
             aria-controls={`tabpanel-${item.key}`}
-            className={cn(tabClass(active), stretch && "flex-1 justify-center")}
+            className={tabClass(active, stretch)}
             onClick={() => onChange(item.key)}
           >
             {item.label}

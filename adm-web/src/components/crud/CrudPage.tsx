@@ -13,7 +13,7 @@ import { TabBar } from "@/components/ui/tabs";
 import { Modal, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
-import { ResizeHandle, usePaneSize } from "@/components/ui/split-pane";
+import { ResizeHandle, usePaneRatio, usePaneSize } from "@/components/ui/split-pane";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { readTablePrefs, writeTablePrefs, type TablePrefs } from "./table-prefs";
 import { formatOrderByList, removeColumnSort, toSnakeCase } from "./column-sort";
@@ -464,14 +464,33 @@ export function CrudPage<T extends { id: string }>({
   const tablePrefsKey = tableId ?? prefix;
   const [tablePrefs, setTablePrefs] = useState<TablePrefs>(() => readTablePrefs(tablePrefsKey));
   /**
-   * 底部详情面板高度（规范 §7）：表格与详情是上下两块结构，中间必须有可拖动隔离栏，
-   * 否则详情里的长文本永远挤在固定 286px 里，表格多出来的高度也用不上。
+   * 底部详情面板高度（规范 §7）：表格与详情是上下两块结构，中间必须有可拖动隔离栏。
+   * 用「占容器高度的比重」而不是写死像素：窗口变高/变矮时上下两块自动按比例分配，
+   * 拖动隔离栏也实时换算成新的比重，上下始终联动且刷新沿用。
    */
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const [layoutHeight, setLayoutHeight] = useState(0);
+  useEffect(() => {
+    const node = layoutRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setLayoutHeight(entry.contentRect.height));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const {
-    size: footerPanelHeight,
-    setSize: setFooterPanelHeight,
-    reset: resetFooterPanelHeight,
-  } = usePaneSize({ storageKey: `${prefix}-footer-panel`, initial: 286, min: 120, max: 560 });
+    ratio: footerRatio,
+    setRatio: setFooterRatio,
+    reset: resetFooterRatio,
+  } = usePaneRatio({
+    storageKey: `${prefix}-footer-panel-ratio`,
+    initial: 0.45,
+    min: 0.15,
+    max: 0.8,
+  });
+  // 上方表格至少保留 SpecTable 的 260px 最小高度（再留出隔离栏与间距），
+  // 避免小窗口下详情把列表挤出容器。
+  const effectiveFooterRatio =
+    layoutHeight > 0 ? Math.min(footerRatio, Math.max(0.15, 1 - 282 / layoutHeight)) : footerRatio;
   const [refreshing, setRefreshing] = useState(false);
 
   /** 表头点击排序状态（按点击顺序支持多字段）；空数组表示按页面声明的 defaultOrderBy 排。 */
@@ -1613,6 +1632,7 @@ export function CrudPage<T extends { id: string }>({
       )}
 
       <div
+        ref={layoutRef}
         className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-4", splitLayout && "lg:flex-row lg:gap-0")}
         style={splitLayout ? ({ "--scope-w": `${scopePane.size}px`, "--side-w": `${sidePane.size}px` } as CSSProperties) : undefined}
       >
@@ -1773,13 +1793,16 @@ export function CrudPage<T extends { id: string }>({
           <>
             <ResizeHandle
               direction="vertical"
-              onResize={(delta) => setFooterPanelHeight((current) => current - delta)}
-              onReset={resetFooterPanelHeight}
+              onResize={(delta) => {
+                if (layoutHeight <= 0) return;
+                setFooterRatio((current) => current - delta / layoutHeight);
+              }}
+              onReset={resetFooterRatio}
               label="调整详情面板高度"
             />
             <div
-              className="flex min-h-0 shrink-0 flex-col overflow-auto"
-              style={{ height: footerPanelHeight }}
+              className="flex min-h-0 shrink-0 flex-col overflow-hidden"
+              style={{ flexBasis: `${effectiveFooterRatio * 100}%` }}
             >
               {footerPanel}
             </div>

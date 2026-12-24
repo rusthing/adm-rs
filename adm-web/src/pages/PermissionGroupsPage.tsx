@@ -22,12 +22,9 @@ function optionalText(value: FormValues[string]): string | null {
   return text ? text : null;
 }
 
-/**
- * 权限分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
- * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
- */
-export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean }) {
-  const stats = useCrudStatCards({
+/** 权限分组统计卡：嵌入「权限管理」时由外层持有，切 tab 时与权限卡片一起切换。 */
+export function usePermGroupStatCards() {
+  return useCrudStatCards({
     prefix: "/adm/perm-group",
     storageKey: "adm-perm-groups-stats",
     title: "权限分组概览",
@@ -60,6 +57,25 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
       },
     ],
   });
+}
+
+type PermGroupStats = ReturnType<typeof usePermGroupStatCards>;
+
+/**
+ * 权限分组是全局功能配置，全局只有一棵树（treeCode 全局唯一），与领域无关。
+ * 领域只用于划分用户/组织的数据域，不参与角色、权限、应用的归属。
+ */
+export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean }) {
+  const stats = usePermGroupStatCards();
+  return <PermissionGroupsView embedded={embedded} stats={stats} />;
+}
+
+/** 嵌入到「权限管理」的分组页：统计卡由外层渲染在 tab 上方，这里只保留筛选联动。 */
+export function EmbeddedPermissionGroupsPage({ stats }: { stats: PermGroupStats }) {
+  return <PermissionGroupsView embedded stats={stats} />;
+}
+
+function PermissionGroupsView({ embedded, stats }: { embedded: boolean; stats: PermGroupStats }) {
   const groupsQuery = usePermGroupOptions();
   const permsQuery = usePermOptions();
 
@@ -201,7 +217,7 @@ export function PermissionGroupsPage({ embedded = false }: { embedded?: boolean 
       toForm={toForm}
       toPayload={toPayload}
       extraQuery={stats.extraQuery}
-      statCards={stats.statCards}
+      statCards={embedded ? undefined : stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
       extraFilterActive={stats.extraFilterActive}

@@ -736,7 +736,12 @@ export function OnlineUsersPage() {
         }
       />
 
-      <StatCardRow storageKey="adm-online-users" title="在线概览" cols="sm:grid-cols-2 lg:grid-cols-4">
+      {/* 基础 4 张 + 按客户端类型动态追加的卡片保持同一行；窄屏才折行，宽屏超出则横向滚动 */}
+      <StatCardRow
+        storageKey="adm-online-users"
+        title="在线概览"
+        cols="sm:grid-cols-2 lg:grid-cols-none lg:grid-flow-col lg:auto-cols-[minmax(140px,1fr)] lg:overflow-x-auto"
+      >
         <StatCard
           label="在线会话"
           value={Number(stats?.onlineTotal ?? 0)}

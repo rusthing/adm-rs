@@ -13,7 +13,7 @@ import { Badge, Button, Checkbox, PageHeader, Spinner } from "@/components/ui/pr
 import { TabBar } from "@/components/ui/tabs";
 import { Drawer, useToast } from "@/components/ui/overlay";
 import { useAuth } from "@/auth/AuthContext";
-import { RoleGroupsPage } from "@/pages/RoleGroupsPage";
+import { EmbeddedRoleGroupsPage, useRoleGroupStatCards } from "@/pages/RoleGroupsPage";
 import { appIdsWithMenus, inheritedVisibleAppIds } from "@/pages/role-app-scope";
 import type { AdmRoleVo, FormValues } from "@/lib/types";
 import {
@@ -618,6 +618,7 @@ export function RolesPage() {
   const toast = useToast();
   const [tab, setTab] = useState<RolesTab>("roles");
   const [scopeQuery, setScopeQuery] = useState<PageQuery>({});
+  const groupStats = useRoleGroupStatCards();
   const stats = useCrudStatCards({
     prefix: "/adm/role",
     storageKey: "adm-roles-stats",
@@ -764,10 +765,10 @@ export function RolesPage() {
         title="角色管理"
         subtitle="角色决定账号能做什么、能看哪些页面，按分组管理；「岗位」分组下的角色用于组织岗位任职（按组织分配在岗人）。"
       />
-      {tab === "roles" && stats.statCards}
+      {tab === "roles" ? stats.statCards : groupStats.statCards}
       <TabBar
         ariaLabel="角色管理视图"
-        className="mb-4 "
+        className="mb-4"
         items={ROLES_TABS.map((option) => ({ key: option.value, label: option.label }))}
         value={tab}
         onChange={setTab}
@@ -822,7 +823,7 @@ export function RolesPage() {
       </div>
 
       <div className={cn("min-h-0 flex-1 flex-col", tab === "groups" ? "flex" : "hidden")}>
-        <RoleGroupsPage embedded />
+        <EmbeddedRoleGroupsPage stats={groupStats} />
       </div>
 
       <RolePermsDrawer
