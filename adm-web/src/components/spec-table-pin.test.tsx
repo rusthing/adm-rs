@@ -33,6 +33,26 @@ describe("SpecTable 默认固定列", () => {
     expect(html.split("spec-sticky-right").length - 1).toBeGreaterThanOrEqual(2);
   });
 
+
+  it("多选列在最左、序号其次，并保持左固定偏移衔接", () => {
+    const html = renderToStaticMarkup(
+      createElement(SpecTable<Row>, {
+        columns,
+        dataSource: rows,
+        pageKey: "test-pin-select",
+        seq: true,
+        rowSelection: { type: "checkbox", selectedRowKeys: [], onChange: () => undefined },
+      }),
+    );
+    const selectAt = html.indexOf('aria-label="全选当前页"');
+    const seqAt = html.indexOf(">序号<");
+    expect(selectAt).toBeGreaterThan(-1);
+    expect(seqAt).toBeGreaterThan(selectAt);
+    expect(html).toContain('style="left:0;width:44px"');
+    expect(html).toContain('style="left:44px;width:56px"');
+    expect(html).toContain('left:100px');
+  });
+
   it("页面显式声明 fixed 时以页面为准（不会把中间列也钉住）", () => {
     const html = renderToStaticMarkup(
       createElement(SpecTable<Row>, {
