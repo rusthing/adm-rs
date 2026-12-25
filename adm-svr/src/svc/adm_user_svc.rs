@@ -33,16 +33,18 @@ use crate::dto::{
 };
 use crate::mo::{adm_lock_log, adm_option, adm_person, adm_user};
 use crate::utils::{
-    AdmPasswordUtils, InitPasswordContext, InitPasswordRule, OPTION_INIT_PASSWORD_CHARSET,
-    OPTION_INIT_PASSWORD_FIXED, OPTION_INIT_PASSWORD_LENGTH, OPTION_INIT_PASSWORD_MODE,
-    OPTION_INIT_PASSWORD_SUFFIX_LEN, OPTION_INIT_PASSWORD_TEMPLATE, normalize_id_card,
-    refresh_adm_option_cache,
+    AdmPasswordUtils, AdmTokenUtils, InitPasswordContext, InitPasswordRule,
+    OPTION_INIT_PASSWORD_CHARSET, OPTION_INIT_PASSWORD_FIXED, OPTION_INIT_PASSWORD_LENGTH,
+    OPTION_INIT_PASSWORD_MODE, OPTION_INIT_PASSWORD_SUFFIX_LEN, OPTION_INIT_PASSWORD_TEMPLATE,
+    normalize_id_card, refresh_adm_option_cache,
 };
 use crate::vo::{AdmInitPasswordRuleVo, AdmInitPasswordVo, AdmUserBatchEnabledVo};
-use robotech::dao::DaoError;
+use robotech::dao::{DaoError, data_scope_condition};
 use robotech::db::get_db_conn;
 use robotech::macros::svc;
-use sea_orm::{ActiveValue, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Set};
+use sea_orm::{
+    ActiveValue, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, Set,
+};
 use std::borrow::Cow;
 use validator::ValidationError;
 use wheel_rs::sm3_utils::sm3_hex;
@@ -61,10 +63,35 @@ use wheel_rs::time_utils::now_ms;
     list_vo = AdmUserListVo,
     before_add = seal_passwords_on_add,
     before_modify = seal_passwords_on_modify,
+    after_modify = revoke_sessions_on_disable,
     before_save = seal_passwords_on_save,
     before_sync = validate_user_id_card_on_sync
 )]
 pub struct AdmUserSvc;
+
+/// # 停用账号后立即撤销其全部会话
+///
+/// 挂在 `after_modify` 上：单条编辑里把 `enabled` 改为 `false` 时，网关仍持有
+/// 该账号的活跃会话键，必须像改密一样删掉 `adm:sess:active:*`，否则旧令牌在
+/// 过期前还能继续调业务接口。`before_modify` 拿不到修改前的状态，这里以更新后
+/// 的 `enabled` 为准；重复停用已停用账号时没有活跃会话，`revoke_all` 是空操作。
+#[allow(clippy::result_large_err)]
+async fn revoke_sessions_on_disable<C>(
+    _modify_dto: AdmUserModifyDto,
+    one: crate::vo::AdmUserVo,
+    _db: &C,
+) -> Result<crate::vo::AdmUserVo, SvcError>
+where
+    C: ConnectionTrait + Sync,
+{
+    if !one.enabled {
+        let user_id = *one.id;
+        if let Err(error) = AdmTokenUtils::revoke_all(user_id).await {
+            tracing::warn!("停用账号 {user_id} 后撤销会话失败: {error}");
+        }
+    }
+    Ok(one)
+}
 
 /// # 封存一对「口令 + 组合码」
 ///
@@ -498,41 +525,56 @@ impl AdmUserSvc {
         if dto.ids.len() > 500 {
             return Err(invalid_batch_ids("单次最多操作 500 个账号"));
         }
-        let mut ids = Vec::with_capacity(dto.ids.len());
-        let mut seen = std::collections::HashSet::new();
-        for raw in &dto.ids {
-            let id = raw
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| invalid_batch_ids(format!("账号 ID 不合法：{raw}")))?;
-            if id == 0 {
-                return Err(invalid_batch_ids("账号 ID 不合法：0"));
-            }
-            if seen.insert(id) {
-                ids.push(id as i64);
-            }
-        }
+        let ids = parse_batch_user_ids(&dto.ids)?;
         if !dto.enabled && ids.contains(&(operator_id as i64)) {
             return Err(invalid_batch_ids("不能停用当前登录账号"));
         }
         let db = get_db_conn()?;
-        let result = adm_user::Entity::update_many()
-            .col_expr(
-                adm_user::Column::Enabled,
-                sea_orm::sea_query::Expr::value(dto.enabled),
-            )
-            .col_expr(
-                adm_user::Column::UpdaterId,
-                sea_orm::sea_query::Expr::value(operator_id as i64),
-            )
-            .col_expr(
-                adm_user::Column::UpdateMs,
-                sea_orm::sea_query::Expr::value(now_ms() as i64),
-            )
-            .filter(adm_user::Column::Id.is_in(ids))
-            .exec(db.as_ref())
+        // 批量写走裸 `update_many`，必须显式叠加与列表同一份数据范围条件，
+        // 否则组织级/领域级管理员可以拿接口操作可见范围外的账号。先在事务里
+        // 读出范围内目标行，再按「状态确实不同」过滤，保证返回值是真实变更数。
+        let scoped = data_scope_condition(
+            "adm_user",
+            Condition::all().add(adm_user::Column::Id.is_in(ids)),
+        );
+        let tx = begin_transaction(db.as_ref()).await?;
+        let targets: Vec<adm_user::Model> = adm_user::Entity::find()
+            .filter(scoped.clone())
+            .all(&tx)
             .await
             .map_err(DaoError::parse_db_err)?;
+        let updated = if targets.iter().any(|user| user.enabled != dto.enabled) {
+            adm_user::Entity::update_many()
+                .col_expr(
+                    adm_user::Column::Enabled,
+                    sea_orm::sea_query::Expr::value(dto.enabled),
+                )
+                .col_expr(
+                    adm_user::Column::UpdaterId,
+                    sea_orm::sea_query::Expr::value(operator_id as i64),
+                )
+                .col_expr(
+                    adm_user::Column::UpdateMs,
+                    sea_orm::sea_query::Expr::value(now_ms() as i64),
+                )
+                .filter(scoped)
+                .filter(adm_user::Column::Enabled.ne(dto.enabled))
+                .exec(&tx)
+                .await
+                .map_err(DaoError::parse_db_err)?
+                .rows_affected
+        } else {
+            0
+        };
+        commit_transaction(tx).await?;
+        if !dto.enabled {
+            // 停用后必须立刻删掉网关校验依赖的活跃会话键，旧令牌不能继续用。
+            for user in &targets {
+                if let Err(error) = AdmTokenUtils::revoke_all(user.id as u64).await {
+                    tracing::warn!("批量停用账号 {} 后撤销会话失败: {error}", user.id);
+                }
+            }
+        }
         Ok(Ro::success(
             if dto.enabled {
                 "账号已批量启用"
@@ -541,10 +583,27 @@ impl AdmUserSvc {
             }
             .to_string(),
         )
-        .extra(Some(AdmUserBatchEnabledVo {
-            updated: result.rows_affected,
-        })))
+        .extra(Some(AdmUserBatchEnabledVo { updated })))
     }
+}
+
+/// 解析并去重批量启停的账号 ID：只收正整数字符串，重复项保留首次出现顺序。
+fn parse_batch_user_ids(raw_ids: &[String]) -> Result<Vec<i64>, SvcError> {
+    let mut ids = Vec::with_capacity(raw_ids.len());
+    let mut seen = std::collections::HashSet::new();
+    for raw in raw_ids {
+        let id = raw
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| invalid_batch_ids(format!("账号 ID 不合法：{raw}")))?;
+        if id == 0 {
+            return Err(invalid_batch_ids("账号 ID 不合法：0"));
+        }
+        if seen.insert(id) {
+            ids.push(id as i64);
+        }
+    }
+    Ok(ids)
 }
 
 fn invalid_batch_ids(message: impl Into<String>) -> SvcError {
@@ -679,6 +738,30 @@ fn degrade_to_account_only(dto: &mut AdmUserSyncDto, name: Option<String>) {
     if nick_blank {
         if let Some(name) = name {
             dto.nick_name = Some(Some(name));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_ids_are_parsed_and_deduplicated() {
+        let ids = parse_batch_user_ids(&[
+            " 1001 ".to_string(),
+            "1002".to_string(),
+            "1001".to_string(),
+        ])
+        .unwrap();
+        assert_eq!(ids, vec![1001, 1002]);
+    }
+
+    #[test]
+    fn batch_ids_reject_zero_and_non_numeric() {
+        for bad in ["0", "-1", "abc", "", "1.5"] {
+            let error = parse_batch_user_ids(&[bad.to_string()]).unwrap_err();
+            assert!(matches!(error, SvcError::Validation(_)), "{bad} 应被校验拒绝");
         }
     }
 }
