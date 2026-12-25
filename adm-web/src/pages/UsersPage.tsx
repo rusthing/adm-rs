@@ -2151,11 +2151,15 @@ export function UsersPage() {
         selection={
           canBatchEnabled
             ? {
-                // 当前登录账号不能被停用，勾选列上直接禁用，避免提交后才整批被拒。
-                getCheckboxProps: (row) => ({ disabled: row.id === session?.userId }),
                 batchActions: ({ keys, clear, reload }) => {
                   const runBatch = async (enabled: boolean) => {
                     if (batchBusy || keys.length === 0) return;
+                    // 批量停用选中了当前登录账号时直接提示并终止，不进入确认与提交；
+                    // 后端同样会以「不能停用当前登录账号」拒绝。
+                    if (!enabled && session?.userId && keys.includes(session.userId)) {
+                      toast.error("不能停用当前登录账号", "请取消勾选当前登录账号后再执行批量停用");
+                      return;
+                    }
                     const action = enabled ? "启用" : "停用";
                     const ok = await confirm({
                       title: `批量${action}账号`,
