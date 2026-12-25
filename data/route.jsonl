@@ -748,3 +748,4 @@
 {"m":"POST","p":"/adm/op-log/export","a":"authz","g":"001004002","o":"export"}
 {"m":"POST","p":"/adm/lock-log/export","a":"authz","g":"001004003","o":"export"}
 {"m":"POST","p":"/adm/user/batch-enabled","a":"authz","g":"001002003","o":"modify"}
+{"m":"POST","p":"/adm/export/render","a":"authn"}

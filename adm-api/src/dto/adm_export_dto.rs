@@ -19,3 +19,20 @@ pub struct AdmLogExportDto {
     #[serde(default)]
     pub query: HashMap<String, String>,
 }
+
+/// 通用列表界面导出请求：浏览器把当前筛选后的完整行与可见列交给 adm，
+/// 由 adm 代理 IEH 渲染成 CSV/Excel。只做格式转换，不接触业务库。
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdmUiExportRenderDto {
+    /// 导出格式：csv / xlsx
+    pub format: String,
+    /// 列标题（按展示顺序）
+    pub columns: Vec<String>,
+    /// 行数据，每行列数与 columns 一致
+    #[serde(default)]
+    pub rows: Vec<Vec<String>>,
+    /// 建议文件名（含扩展名即可）
+    #[serde(default)]
+    pub file_name: Option<String>,
+}

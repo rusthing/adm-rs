@@ -12,7 +12,7 @@ use crate::dao::{
     AdmLockLogDao, AdmLoginFailLogDao, AdmLoginLogDao, AdmOpLogDao, AdmOpTypeDao, AdmPersonDao,
     AdmUserDao,
 };
-use crate::dto::AdmLogExportDto;
+use crate::dto::{AdmLogExportDto, AdmUiExportRenderDto};
 use crate::mo::{
     adm_lock_log, adm_login_fail_log, adm_login_log, adm_op_log, adm_op_type, adm_person, adm_user,
 };
@@ -530,6 +530,100 @@ impl AdmExportSvc {
         operator_id: u64,
     ) -> Result<ExportedFile, SvcError> {
         export_log_inner(kind, dto, operator_id).await
+    }
+
+    /// 通用列表界面导出：只把界面已拿到的行交给 IEH 渲染，不再查业务库。
+    ///
+    /// 供其余业务前端共用：列表数据仍由各服务自己的查询接口按权限返回，
+    /// adm 仅承担统一的导出渲染代理，避免每个服务复制 IEH 调用与权限适配。
+    pub async fn render_ui_export(
+        dto: AdmUiExportRenderDto,
+        operator_id: u64,
+    ) -> Result<ExportedFile, SvcError> {
+        const MAX_COLUMNS: usize = 200;
+        const MAX_CELL_CHARS: usize = 16_384;
+        let format = match dto.format.trim().to_ascii_lowercase().as_str() {
+            "csv" => 0_i16,
+            "xlsx" => 1_i16,
+            other => {
+                return Err(invalid(format!(
+                    "不支持的导出格式：{other}（仅支持 csv / xlsx）"
+                )));
+            }
+        };
+        if dto.columns.is_empty() {
+            return Err(invalid("没有可导出的列"));
+        }
+        if dto.columns.len() > MAX_COLUMNS {
+            return Err(invalid(format!("导出列过多（上限 {MAX_COLUMNS} 列）")));
+        }
+        let labels: Vec<String> = dto
+            .columns
+            .iter()
+            .map(|label| label.trim().chars().take(120).collect::<String>())
+            .collect();
+        if labels.iter().any(|label| label.is_empty()) {
+            return Err(invalid("导出列标题不能为空"));
+        }
+        if dto.rows.len() > usize::try_from(MAX_EXPORT_ROWS).unwrap_or(50_000) {
+            return Err(invalid(format!(
+                "导出行数 {} 超过上限 {}",
+                dto.rows.len(),
+                MAX_EXPORT_ROWS
+            )));
+        }
+        let width = labels.len();
+        for (row_index, row) in dto.rows.iter().enumerate() {
+            if row.len() != width {
+                return Err(invalid(format!(
+                    "第 {} 行列数 {} 与列标题 {} 不一致",
+                    row_index + 1,
+                    row.len(),
+                    width
+                )));
+            }
+            for (col_index, cell) in row.iter().enumerate() {
+                if cell.chars().count() > MAX_CELL_CHARS {
+                    return Err(invalid(format!(
+                        "第 {} 行第 {} 列内容过长（上限 {MAX_CELL_CHARS} 字符）",
+                        row_index + 1,
+                        col_index + 1
+                    )));
+                }
+            }
+        }
+        let ext = if format == 0 { "csv" } else { "xlsx" };
+        let raw_stem = dto
+            .file_name
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or_default()
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default();
+        let stem = raw_stem
+            .strip_suffix(".csv")
+            .or_else(|| raw_stem.strip_suffix(".xlsx"))
+            .unwrap_or(raw_stem)
+            .trim()
+            .chars()
+            .take(80)
+            .collect::<String>();
+        let stem = if stem.is_empty() {
+            "导出数据".to_string()
+        } else {
+            stem
+        };
+        let file_name = format!("{stem}.{ext}");
+        let data_rows = dto.rows.len();
+        let (bytes, content_type) =
+            render_and_download(format, labels, dto.rows, &file_name, operator_id).await?;
+        Ok(ExportedFile {
+            file_name,
+            bytes,
+            content_type,
+            rows: data_rows,
+        })
     }
 }
 

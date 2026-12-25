@@ -3,7 +3,7 @@
 //! 四个只读日志页各自的导出端点：接收列表检索条件与可见列，由 adm 查数、
 //! IEH 渲染文件，最后以附件流直接返回浏览器（不暴露 IEH 能力面给普通账号）。
 
-use crate::dto::AdmLogExportDto;
+use crate::dto::{AdmLogExportDto, AdmUiExportRenderDto};
 use crate::svc::{AdmExportSvc, LogExportKind};
 use crate::web::auth::{current_session_id, current_user_id};
 use crate::web::op_log_audit::record_manual_audit;
@@ -132,4 +132,38 @@ pub async fn lock_log_export(
     dto: Result<Json<AdmLogExportDto>, JsonRejection>,
 ) -> Result<Response, CtrlError> {
     export_log_response(LogExportKind::LockLog, headers, dto).await
+}
+
+
+#[utoipa::path(
+    post,
+    path = "/adm/export/render",
+    request_body = AdmUiExportRenderDto,
+    responses((status = OK, description = "导出文件流", body = Vec<u8>))
+)]
+#[debug_handler]
+#[allow(clippy::result_large_err)]
+pub async fn ui_export_render(
+    headers: HeaderMap,
+    dto: Result<Json<AdmUiExportRenderDto>, JsonRejection>,
+) -> Result<Response, CtrlError> {
+    let Json(dto) = match dto {
+        Ok(payload) => payload,
+        Err(rejection) => return Ok(rejection.into_response()),
+    };
+    let user_id =
+        current_user_id(&headers).map_err(|detail| CtrlError::Runtime(anyhow::anyhow!(detail)))?;
+    let exported = AdmExportSvc::render_ui_export(dto, user_id).await?;
+    let mut response = Response::new(Body::from(exported.bytes)).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&exported.content_type)
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&content_disposition(&exported.file_name))
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    Ok(response)
 }
