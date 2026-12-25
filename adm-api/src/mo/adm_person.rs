@@ -9,10 +9,6 @@ use serde::{Deserialize, Serialize};
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false, unique)]
     pub id: i64,
-    #[sea_orm(unique_key = "ak_code_type_id_and_code_adm_person")]
-    pub code_type_id: Option<i64>,
-    #[sea_orm(unique_key = "ak_code_type_id_and_code_adm_person")]
-    pub code: Option<String>,
     pub person_type: Option<i16>,
     pub tags: Option<String>,
     pub name: String,
@@ -30,14 +26,6 @@ pub struct Model {
     pub create_ms: i64,
     pub updater_id: i64,
     pub update_ms: i64,
-    #[sea_orm(
-        belongs_to,
-        from = "code_type_id",
-        to = "id",
-        on_update = "Restrict",
-        on_delete = "Restrict"
-    )]
-    pub adm_person_code_type: BelongsTo<Option<super::adm_person_code_type::Entity>>,
     #[sea_orm(has_many)]
     pub adm_users: HasMany<super::adm_user::Entity>,
 }

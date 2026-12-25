@@ -1555,8 +1555,6 @@ id
 /*==============================================================*/
 create table adm_person (
    id                   INT8                 not null,
-   code_type_id         INT8                 null,
-   code                 VARCHAR(50)          null,
    person_type          INT2                 null,
    tags                 VARCHAR(255)         null,
    name                 VARCHAR(200)         not null,
@@ -1573,7 +1571,6 @@ create table adm_person (
    updater_id           INT8                 not null,
    update_ms            INT8                 not null,
    constraint PK_ADM_PERSON primary key (id),
-   constraint AK_CODE_TYPE_ID_AND_CODE_ADM_PERSON unique (code_type_id, code),
    constraint AK_EMAIL_ADM_PERSON unique (email),
    constraint AK_ID_CARD_ADM_PERSON unique (id_card),
    constraint AK_MOBILE_ADM_PERSON unique (mobile)
@@ -1588,17 +1585,6 @@ comment on table adm_person is
 comment on column adm_person.id is
 '主键
 代理键，由框架生成（雪花 ID），业务层不需要关心取值';
-
-comment on column adm_person.code_type_id is
-'人员编码类型 ID
-关联 person_code_type；为空表示该人员没有工号/学号';
-
-comment on column adm_person.code is
-'编码
-工号、学号等业务编号，含义由 code_type_id 决定
-(code_type_id, code) 唯一（AK）
-@len 1..=50
-@check is_code';
 
 comment on column adm_person.person_type is
 '人员类型
@@ -1682,82 +1668,6 @@ comment on column adm_person.update_ms is
 /* Index: adm_person_PK                                         */
 /*==============================================================*/
 create unique index adm_person_PK on adm_person (
-id
-);
-
-/*==============================================================*/
-/* Index: Relationship_12_FK                                    */
-/*==============================================================*/
-create  index Relationship_12_FK on adm_person (
-code_type_id
-);
-
-/*==============================================================*/
-/* Table: adm_person_code_type                                  */
-/*==============================================================*/
-create table adm_person_code_type (
-   id                   INT8                 not null,
-   name                 VARCHAR(50)          not null,
-   sort_order           INT4                 not null,
-   remark               VARCHAR(50)          null,
-   enabled              BOOL                 not null default true,
-   creater_id           INT8                 not null,
-   create_ms            INT8                 not null,
-   updater_id           INT8                 not null,
-   update_ms            INT8                 not null,
-   constraint PK_ADM_PERSON_CODE_TYPE primary key (id),
-   constraint AK_NAME_ADM_PERSON_CODE_TYPE unique (name)
-);
-
-comment on table adm_person_code_type is
-'人员编码类型
-有工号、学号等';
-
-comment on column adm_person_code_type.id is
-'主键
-代理键，由框架生成（雪花 ID），业务层不需要关心取值';
-
-comment on column adm_person_code_type.name is
-'名称
-全局唯一（AK），如「工号」「学号」
-@len 1..=50';
-
-comment on column adm_person_code_type.sort_order is
-'排序值
-越小越靠前
-@range 0..=9999';
-
-comment on column adm_person_code_type.remark is
-'备注
-@len 0..=50';
-
-comment on column adm_person_code_type.enabled is
-'是否启用
-false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与关联全部保留
-与删除的区别：删除是物理删除（外键 restrict 会挡住），停用只影响后续使用';
-
-comment on column adm_person_code_type.creater_id is
-'创建人 ID
-由框架在 insert 时写入当前操作者；无登录态的系统任务写 0';
-
-comment on column adm_person_code_type.create_ms is
-'创建时间戳
-由框架在 insert 时写入服务端时间，不接受调用方传入
-@unit ms';
-
-comment on column adm_person_code_type.updater_id is
-'最后修改人 ID
-由框架在 update 时写入当前操作者；无登录态的系统任务写 0';
-
-comment on column adm_person_code_type.update_ms is
-'最后修改时间戳
-由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
-@unit ms';
-
-/*==============================================================*/
-/* Index: adm_person_code_type_PK                               */
-/*==============================================================*/
-create unique index adm_person_code_type_PK on adm_person_code_type (
 id
 );
 
@@ -2730,6 +2640,8 @@ org_id
 create table adm_user (
    id                   INT8                 not null,
    person_id            INT8                 null,
+   code_type_id         INT8                 null,
+   code                 VARCHAR(50)          null,
    name                 VARCHAR(50)          not null,
    nick_name            VARCHAR(50)          null,
    account_avatar       VARCHAR(500)         null,
@@ -2764,6 +2676,7 @@ create table adm_user (
    updater_id           INT8                 not null,
    update_ms            INT8                 not null,
    constraint PK_ADM_USER primary key (id),
+   constraint AK_CODE_TYPE_ID_AND_CODE_ADM_USER unique (code_type_id, code),
    constraint AK_EMAIL_ADM_USER unique (email),
    constraint AK_ID_CARD_ADM_USER unique (id_card),
    constraint AK_MOBILE_ADM_USER unique (mobile),
@@ -2783,6 +2696,17 @@ comment on column adm_user.person_id is
 '人员 ID
 关联 person，一个自然人可挂多个账号
 为空表示纯账号（外部认证、系统账号、机器人），不关联人员档案';
+
+comment on column adm_user.code_type_id is
+'用户编码类型 ID
+关联 adm_user_code_type；为空表示该用户没有工号/学号';
+
+comment on column adm_user.code is
+'编码
+工号、学号等业务编号，含义由 code_type_id 决定
+(code_type_id, code) 唯一（AK）
+@len 1..=50
+@check is_code';
 
 comment on column adm_user.name is
 '登录名
@@ -2990,6 +2914,82 @@ id
 /*==============================================================*/
 create  index Relationship_13_FK on adm_user (
 person_id
+);
+
+/*==============================================================*/
+/* Index: Relationship_12_FK                                    */
+/*==============================================================*/
+create  index Relationship_12_FK on adm_user (
+code_type_id
+);
+
+/*==============================================================*/
+/* Table: adm_user_code_type                                  */
+/*==============================================================*/
+create table adm_user_code_type (
+   id                   INT8                 not null,
+   name                 VARCHAR(50)          not null,
+   sort_order           INT4                 not null,
+   remark               VARCHAR(50)          null,
+   enabled              BOOL                 not null default true,
+   creater_id           INT8                 not null,
+   create_ms            INT8                 not null,
+   updater_id           INT8                 not null,
+   update_ms            INT8                 not null,
+   constraint PK_ADM_USER_CODE_TYPE primary key (id),
+   constraint AK_NAME_ADM_USER_CODE_TYPE unique (name)
+);
+
+comment on table adm_user_code_type is
+'用户编码类型
+有工号、学号等';
+
+comment on column adm_user_code_type.id is
+'主键
+代理键，由框架生成（雪花 ID），业务层不需要关心取值';
+
+comment on column adm_user_code_type.name is
+'名称
+全局唯一（AK），如「工号」「学号」
+@len 1..=50';
+
+comment on column adm_user_code_type.sort_order is
+'排序值
+越小越靠前
+@range 0..=9999';
+
+comment on column adm_user_code_type.remark is
+'备注
+@len 0..=50';
+
+comment on column adm_user_code_type.enabled is
+'是否启用
+false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与关联全部保留
+与删除的区别：删除是物理删除（外键 restrict 会挡住），停用只影响后续使用';
+
+comment on column adm_user_code_type.creater_id is
+'创建人 ID
+由框架在 insert 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_user_code_type.create_ms is
+'创建时间戳
+由框架在 insert 时写入服务端时间，不接受调用方传入
+@unit ms';
+
+comment on column adm_user_code_type.updater_id is
+'最后修改人 ID
+由框架在 update 时写入当前操作者；无登录态的系统任务写 0';
+
+comment on column adm_user_code_type.update_ms is
+'最后修改时间戳
+由框架在 update 时写入服务端时间；间隔/窗口类判断以此为准，不用事件时间
+@unit ms';
+
+/*==============================================================*/
+/* Index: adm_user_code_type_PK                               */
+/*==============================================================*/
+create unique index adm_user_code_type_PK on adm_user_code_type (
+id
 );
 
 /*==============================================================*/
@@ -3567,11 +3567,6 @@ alter table adm_perm
       references adm_op_type (code)
       on delete restrict on update restrict;
 
-alter table adm_person
-   add constraint fk_code_type_id__from__adm_person_code_type foreign key (code_type_id)
-      references adm_person_code_type (id)
-      on delete restrict on update restrict;
-
 alter table adm_realm_org
    add constraint fk_realm_id__from__adm_realm foreign key (realm_id)
       references adm_realm (id)
@@ -3667,6 +3662,11 @@ alter table adm_user
       references adm_person (id)
       on delete restrict on update restrict;
 
+
+alter table adm_user
+   add constraint fk_code_type_id__from__adm_user_code_type foreign key (code_type_id)
+      references adm_user_code_type (id)
+      on delete restrict on update restrict;
 alter table adm_menu
    add constraint fk_ref_menu_id__from__adm_menu foreign key (ref_menu_id)
       references adm_menu (id)

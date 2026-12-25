@@ -75,6 +75,7 @@ impl AdmLoginLogSvc {
                     id: row.id.into(),
                     person_id: row.person_id.map(Into::into),
                     name: row.name,
+                    code: row.code,
                     nick_name: row.nick_name,
                     enabled: row.enabled,
                 })
@@ -84,7 +85,6 @@ impl AdmLoginLogSvc {
                 .map(|row| AdmLoginPersonOptionVo {
                     id: row.id.into(),
                     name: row.name,
-                    code: row.code,
                 })
                 .collect(),
             realms: realms

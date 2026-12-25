@@ -44,6 +44,7 @@ import type {
 } from "@/lib/types";
 import {
   optionKeys,
+  useAllUserCodeTypeOptions,
   useOrgOptions,
   useOrgUserBindings,
   usePersonOptions,
@@ -52,6 +53,7 @@ import {
   useRealmUserBindings,
   useRoleGroupOptions,
   useRoleOptions,
+  useUserCodeTypeOptions,
   useUserOptions,
 } from "@/lib/queries";
 import { formatMs, shortId, cn } from "@/lib/utils";
@@ -517,7 +519,7 @@ function AddUsersModal({
   open: boolean;
   onClose: () => void;
   users: AdmUserVo[];
-  persons: Map<string, { name: string; code?: string }>;
+  persons: Map<string, { name: string }>;
   realms: AdmRealmVo[];
   activeRealm: string | null;
   orgs: AdmOrgVo[];
@@ -583,7 +585,7 @@ function AddUsersModal({
       if (mode === "org" && (!orgId || orgUserBound.has(user.id))) return false;
       if (!text) return true;
       const person = user.personId ? persons.get(user.personId) : undefined;
-      return [user.name, user.nickName, user.mobile, user.email, person?.name, person?.code]
+      return [user.name, user.nickName, user.mobile, user.email, person?.name]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
@@ -730,7 +732,7 @@ function AddUsersModal({
         <Input
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
-          placeholder="搜索登录名 / 昵称 / 手机号 / 人员工号"
+          placeholder="搜索登录名 / 昵称 / 手机号 / 用户编码"
           className="h-8 text-[12.5px]"
         />
 
@@ -765,7 +767,7 @@ function AddUsersModal({
                     </span>
                   </span>
                   <span className="shrink-0 text-[11px] text-muted">
-                    {person ? person.code || person.name : "纯账号"}
+                    {person ? person.name : "纯账号"}
                   </span>
                 </label>
               );
@@ -788,7 +790,7 @@ const INIT_PASSWORD_MODES = [
   { value: "random", label: "随机口令", hint: "按长度与字符集随机生成，每个账号不同。" },
   { value: "login_name", label: "登录名 + 随机尾巴", hint: "形如 loginname1234。" },
   { value: "mobile_last", label: "手机号后 N 位", hint: "纯账号没填手机号时回退为随机口令。" },
-  { value: "person_code", label: "人员工号 + 随机尾巴", hint: "没关联人员档案时回退为随机口令。" },
+  { value: "user_code", label: "用户编码 + 随机尾巴", hint: "用户没有编码时回退为随机口令。" },
   { value: "id_card_last", label: "身份证后 N 位", hint: "未实名账号回退为随机口令。" },
   { value: "pinyin", label: "姓名拼音缩写 + 随机尾巴", hint: "取自人员档案的姓名拼音缩写。" },
   { value: "template", label: "自定义模板", hint: "占位符见下方输入框说明。" },
@@ -1302,7 +1304,7 @@ function InitPasswordRuleModal({
             </div>
           )}
 
-          {["login_name", "mobile_last", "person_code", "id_card_last", "pinyin"].includes(form.mode) && (
+          {["login_name", "mobile_last", "user_code", "id_card_last", "pinyin"].includes(form.mode) && (
             <label className="block">
               <span className="mb-1 block text-[12.5px] text-muted">截取位数 / 随机尾巴位数（0~32）</span>
               <Input value={form.suffixLen} onChange={(event) => patch({ suffixLen: event.target.value })} inputMode="numeric" className="h-9 w-[160px] text-[13px]" />
@@ -1314,7 +1316,7 @@ function InitPasswordRuleModal({
               <span className="mb-1 block text-[12.5px] text-muted">模板</span>
               <Input value={form.template} onChange={(event) => patch({ template: event.target.value })} className="h-9 text-[13px]" />
               <span className="mt-1 block text-[11px] leading-relaxed text-muted">
-                可用占位符：{"{name} {nickName} {mobile} {personCode} {idCard} {pinyin} {userId} {rand:N}"}，例如 {"{pinyin}{rand:4}"}。
+                可用占位符：{"{name} {nickName} {mobile} {userCode} {idCard} {pinyin} {userId} {rand:N}"}，例如 {"{pinyin}{rand:4}"}。
               </span>
             </label>
           )}
@@ -1390,15 +1392,24 @@ export function UsersPage() {
    */
   const [statFilters, setStatFilters] = useState<PageQuery | null>(null);
   const personsQuery = usePersonOptions();
+  // 表单下拉只列启用类型；列表的「编码 / 编码类型」列用全量翻名称，类型停用后已有账号仍能显示类型名。
+  const allCodeTypesQuery = useAllUserCodeTypeOptions();
+  const codeTypesQuery = useUserCodeTypeOptions();
 
-  /** personId → 人员档案；列表返回的姓名已是原值，工号只作为额外标识展示。 */
+  /** personId → 人员档案姓名。 */
   const personById = useMemo(() => {
-    const map = new Map<string, { name: string; code?: string }>();
+    const map = new Map<string, { name: string }>();
     for (const person of personsQuery.data ?? []) {
-      map.set(person.id, { name: person.name, code: person.code });
+      map.set(person.id, { name: person.name });
     }
     return map;
   }, [personsQuery.data]);
+
+  const codeTypeName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const type of allCodeTypesQuery.data ?? []) map.set(type.id, type.name);
+    return map;
+  }, [allCodeTypesQuery.data]);
 
   // ---- 领域 tab：领域多于一个时顶部切换，按 realm_user 绑定收窄用户 ----
   const realmsQuery = useRealmOptions();
@@ -1503,12 +1514,6 @@ export function UsersPage() {
           <div className="truncate text-[11px] text-muted">{person.namePinyinAbbr || "--"}</div>
         </div>
       ),
-    },
-    {
-      key: "code",
-      label: "工号",
-      className: "w-[110px]",
-      render: (person) => <span className="font-mono text-[11px] text-ink-soft">{person.code || "--"}</span>,
     },
     {
       key: "mobile",
@@ -1684,7 +1689,7 @@ export function UsersPage() {
       filter: {
         options: (personsQuery.data ?? []).map((person) => ({
           value: person.id,
-          label: person.code ? `${person.code} ${person.name}` : person.name,
+          label: person.name,
         })),
       },
       className: "whitespace-nowrap",
@@ -1701,13 +1706,38 @@ export function UsersPage() {
         }
         const person = personById.get(row.personId);
         if (!person) return <span className="text-muted">{shortId(row.personId)}</span>;
+        return <span className="text-ink-soft">{person.name}</span>;
+      },
+    },
+    {
+      key: "code",
+      label: "编码",
+      filter: true,
+      className: "whitespace-nowrap",
+      render: (row) => {
+        if (!row.code) return <span className="text-muted">--</span>;
+        const type = row.codeTypeId ? codeTypeName.get(row.codeTypeId) : undefined;
         return (
-          <span className="inline-flex flex-col">
-            <span className="text-ink-soft">{person.code || person.name}</span>
-            {person.code && <span className="text-[11px] text-muted">{person.name}</span>}
+          <span className="inline-flex items-baseline gap-1.5">
+            <code className="font-mono text-[12px] text-ink-soft">{row.code}</code>
+            <span className="text-[11px] text-muted">{type ?? (row.codeTypeId ? shortId(row.codeTypeId) : "无类型")}</span>
           </span>
         );
       },
+    },
+    {
+      key: "codeTypeId",
+      label: "编码类型",
+      filter: {
+        options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+      },
+      className: "whitespace-nowrap",
+      render: (row) =>
+        row.codeTypeId ? (
+          <span>{codeTypeName.get(row.codeTypeId) ?? shortId(row.codeTypeId)}</span>
+        ) : (
+          <span className="text-muted">无类型</span>
+        ),
     },
     {
       key: "mobile",
@@ -1814,9 +1844,9 @@ export function UsersPage() {
           onChange={(next) => onChange(next)}
           items={personsQuery.data ?? []}
           rowId={(person) => person.id}
-          rowLabel={(person) => (person.code ? `${person.name} · ${person.code}` : person.name)}
+          rowLabel={(person) => person.name}
           rowSearchText={(person) =>
-            [person.name, person.code, person.namePinyinAbbr, person.mobile, person.email, person.id]
+            [person.name, person.namePinyinAbbr, person.mobile, person.email, person.id]
               .filter(Boolean)
               .join(" ")
           }
@@ -1844,8 +1874,27 @@ export function UsersPage() {
         />
       ),
       hint: personsQuery.data?.length
-        ? "选人员档案表示「这个人用这个账号登录」；不选是纯账号（外部认证、系统账号、机器人）。列表里的姓名已遮蔽，按工号区分人。"
+        ? "选人员档案表示「这个人用这个账号登录」；不选是纯账号（外部认证、系统账号、机器人）。列表里的姓名已遮蔽，按姓名区分人。"
         : "还没有人员档案。先在「人员管理」录入人员，再回来关联；不关联即纯账号。",
+    },
+    {
+      name: "codeTypeId",
+      label: "编码类型",
+      type: "select",
+      options: (allCodeTypesQuery.data ?? []).map((type) => ({
+        value: type.id,
+        label: type.name,
+        disabled: !type.enabled,
+      })),
+      hint: codeTypesQuery.data?.length
+        ? "决定下面的编码是工号还是学号；同一类型下编码唯一。"
+        : "还没有编码类型，可先到「用户编码类型」建一个。",
+    },
+    {
+      name: "code",
+      label: "编码",
+      placeholder: "工号 / 学号，选了类型才填",
+      hint: "与编码类型组成唯一键；没有编码的账号可以留空。",
     },
     {
       name: "mobile",
@@ -1894,6 +1943,8 @@ export function UsersPage() {
 
   const toForm = (row: AdmUserVo): FormValues => ({
     personId: row.personId ?? "",
+    codeTypeId: row.codeTypeId ?? "",
+    code: row.code ?? "",
     name: row.name,
     nickName: row.nickName ?? "",
     accountAvatar: row.accountAvatar ?? "",
@@ -1922,6 +1973,11 @@ export function UsersPage() {
     // 未修改（ActiveValue::NotSet），传空串反而会撞 u64 反序列化，所以直接省略。
     const personId = optionalText(values.personId);
     if (personId) payload.personId = personId;
+
+    const codeTypeId = optionalText(values.codeTypeId);
+    if (codeTypeId) payload.codeTypeId = codeTypeId;
+    const code = optionalText(values.code);
+    if (code) payload.code = code;
 
     // 三套口令各自独立：谁填了就单独算一次 SM3 提交，绝不互相复用。
     // 组合码由服务端在写库钩子里随机生成并覆盖，客户端传的 *Salt 一律被忽略，
@@ -2067,7 +2123,7 @@ export function UsersPage() {
             </Button>
           </>
         }
-        searchPlaceholder="搜索登录名 / 昵称 / 手机号 / 邮箱 / 身份证 / 实名 / 备注"
+        searchPlaceholder="搜索登录名 / 昵称 / 手机号 / 邮箱 / 身份证 / 实名 / 编码 / 备注"
         extraQuery={extraQuery}
         statCards={statCards}
         onResetFilters={() => setStatBucket(null)}

@@ -16,8 +16,8 @@
 {"a":"adm","t":"005002","c":"apps","n":"应用管理","p":"/apps","cp":"apps","lt":1,"ic":"app-window","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"005003","c":"dashboard-config","n":"首页配置","p":"/dashboard-config","cp":"dashboard-config","lt":1,"ic":"layout-template","v":true,"k":false,"en":true,"rm":"按角色配置首页 widget 列表"}
 {"a":"adm","t":"005008","c":"menus","n":"菜单管理","p":"/menus","cp":"menus","lt":1,"ic":"menu","v":true,"k":false,"en":true,"rm":null}
-{"a":"adm","t":"006","c":"data-dict","n":"数据字典","p":"/data-dict","cp":null,"lt":1,"ic":"book-open","v":true,"k":false,"en":true,"rm":"组织类型 / 人员类型 / 人员编码类型 / 人员标签类型等数据字典"}
+{"a":"adm","t":"006","c":"data-dict","n":"数据字典","p":"/data-dict","cp":null,"lt":1,"ic":"book-open","v":true,"k":false,"en":true,"rm":"组织类型 / 人员类型 / 用户编码类型 / 人员标签类型等数据字典"}
 {"a":"adm","t":"006001","c":"org-types","n":"组织类型","p":"/org-types","cp":"org-types","lt":1,"ic":"hierarchy","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"006002","c":"person-types","n":"人员类型","p":"/person-types","cp":"person-types","lt":1,"ic":"profile","v":true,"k":false,"en":true,"rm":null}
-{"a":"adm","t":"006003","c":"person-code-types","n":"人员编码类型","p":"/person-code-types","cp":"person-code-types","lt":1,"ic":"id-card","v":true,"k":false,"en":true,"rm":null}
+{"a":"adm","t":"006003","c":"user-code-types","n":"用户编码类型","p":"/user-code-types","cp":"user-code-types","lt":1,"ic":"id-card","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"006004","c":"person-tag-types","n":"人员标签类型","p":"/person-tag-types","cp":"person-tag-types","lt":1,"ic":"tags","v":true,"k":false,"en":true,"rm":null}

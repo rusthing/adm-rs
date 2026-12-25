@@ -50,6 +50,10 @@ export interface AuditFields {
 export interface AdmUserVo extends AuditFields {
   id: string;
   personId?: string;
+  /** 用户编码类型 ID（关联用户编码类型：工号 / 学号） */
+  codeTypeId?: string;
+  /** 编码：工号 / 学号等业务编号，(codeTypeId, code) 唯一 */
+  code?: string;
   name: string;
   nickName?: string;
   /** 账号头像（本系统上传）：`/oss-rs-svr/oss/file/preview/{refid}.{ext}` */
@@ -172,7 +176,7 @@ export interface AdmOrgVo extends AuditFields {
   enabled: boolean;
 }
 
-export interface AdmPersonCodeTypeVo extends AuditFields {
+export interface AdmUserCodeTypeVo extends AuditFields {
   id: string;
   name: string;
   sortOrder: number;
@@ -200,8 +204,6 @@ export interface AdmPersonTypeVo extends AuditFields {
 
 export interface AdmPersonVo extends AuditFields {
   id: string;
-  codeTypeId?: string;
-  code?: string;
   personType?: number;
   /** 人员标签：`|标签A|标签B|`，空值为无标签 */
   tags?: string | null;
@@ -395,7 +397,7 @@ export interface AdmLoginFailLogVo extends AuditFields {
 
 /** 初始密码生成规则（`GET|PUT /adm/user/init-password-rule`）。 */
 export interface AdmInitPasswordRuleVo {
-  /** fixed / random / login_name / mobile_last / person_code / id_card_last / pinyin / template */
+  /** fixed / random / login_name / mobile_last / user_code / id_card_last / pinyin / template */
   mode: string;
   /** 固定口令明文；mode=fixed 时使用 */
   fixed: string;
@@ -477,8 +479,8 @@ export interface AdmUserOnlineLimitVo {
 
 /** 登录日志页专用最小目录；不含手机号、邮箱、证件号等账号资料。 */
 export interface AdmLoginUserDirectory {
-  users: Array<{ id: string; personId?: string; name: string; nickName?: string; enabled: boolean }>;
-  persons: Array<{ id: string; name: string; code?: string }>;
+  users: Array<{ id: string; personId?: string; name: string; code?: string; nickName?: string; enabled: boolean }>;
+  persons: Array<{ id: string; name: string }>;
   realms: Array<{ id: string; name: string }>;
   orgs: Array<{ id: string; name: string; treeCode: string }>;
   realmUsers: Array<{ realmId: string; userId: string }>;

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize, Default)]
-#[sea_orm(table_name = "adm_person_code_type")]
+#[sea_orm(table_name = "adm_user_code_type")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false, unique)]
     pub id: i64,
@@ -19,7 +19,7 @@ pub struct Model {
     pub updater_id: i64,
     pub update_ms: i64,
     #[sea_orm(has_many)]
-    pub adm_people: HasMany<super::adm_person::Entity>,
+    pub adm_users: HasMany<super::adm_user::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

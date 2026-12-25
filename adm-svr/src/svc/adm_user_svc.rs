@@ -42,9 +42,7 @@ use crate::vo::{AdmInitPasswordRuleVo, AdmInitPasswordVo, AdmUserBatchEnabledVo}
 use robotech::dao::{DaoError, data_scope_condition};
 use robotech::db::get_db_conn;
 use robotech::macros::svc;
-use sea_orm::{
-    ActiveValue, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, Set,
-};
+use sea_orm::{ActiveValue, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, Set};
 use std::borrow::Cow;
 use validator::ValidationError;
 use wheel_rs::sm3_utils::sm3_hex;
@@ -199,7 +197,7 @@ const INIT_PASSWORD_MODES: [&str; 8] = [
     "random",
     "login_name",
     "mobile_last",
-    "person_code",
+    "user_code",
     "id_card_last",
     "pinyin",
     "template",
@@ -323,7 +321,7 @@ impl AdmUserSvc {
                 .id_card
                 .clone()
                 .or_else(|| person.as_ref().and_then(|p| p.id_card.clone())),
-            person_code: person.as_ref().and_then(|p| p.code.clone()),
+            user_code: user.code.clone(),
             pinyin: person.as_ref().and_then(|p| p.name_pinyin_abbr.clone()),
             user_id,
         };
@@ -748,12 +746,9 @@ mod tests {
 
     #[test]
     fn batch_ids_are_parsed_and_deduplicated() {
-        let ids = parse_batch_user_ids(&[
-            " 1001 ".to_string(),
-            "1002".to_string(),
-            "1001".to_string(),
-        ])
-        .unwrap();
+        let ids =
+            parse_batch_user_ids(&[" 1001 ".to_string(), "1002".to_string(), "1001".to_string()])
+                .unwrap();
         assert_eq!(ids, vec![1001, 1002]);
     }
 
@@ -761,7 +756,10 @@ mod tests {
     fn batch_ids_reject_zero_and_non_numeric() {
         for bad in ["0", "-1", "abc", "", "1.5"] {
             let error = parse_batch_user_ids(&[bad.to_string()]).unwrap_err();
-            assert!(matches!(error, SvcError::Validation(_)), "{bad} 应被校验拒绝");
+            assert!(
+                matches!(error, SvcError::Validation(_)),
+                "{bad} 应被校验拒绝"
+            );
         }
     }
 }

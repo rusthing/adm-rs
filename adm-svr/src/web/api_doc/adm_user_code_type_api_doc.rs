@@ -1,8 +1,8 @@
 use robotech::macros::api_doc;
 
-/// # 人员编码类型接口文档
+/// # 用户编码类型接口文档
 ///
-/// 契约地址：`/adm/openapi.json`（模块 `person-code-type`）
+/// 契约地址：`/adm/openapi.json`（模块 `user-code-type`）
 #[api_doc(
     add,
     modify,
@@ -29,4 +29,4 @@ use robotech::macros::api_doc;
     search_list_ex,
     search_page_ex
 )]
-pub struct AdmPersonCodeTypeApiDoc;
+pub struct AdmUserCodeTypeApiDoc;

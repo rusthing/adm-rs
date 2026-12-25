@@ -1,11 +1,11 @@
-//! # 人员编码类型 DTO
+//! # 用户编码类型 DTO
 //!
 //! 有工号、学号等
 
 use robotech::macros::crud_dto;
 
 #[crud_dto]
-pub struct AdmPersonCodeTypeDto {
+pub struct AdmUserCodeTypeDto {
     /// 名称
     /// 全局唯一（AK），如「工号」「学号」
     /// @len 1..=50

@@ -1,7 +1,7 @@
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
-import type { AdmPersonCodeTypeVo, FormValues } from "@/lib/types";
+import type { AdmUserCodeTypeVo, FormValues } from "@/lib/types";
 import { Tags, CheckCircle2, XCircle } from "lucide-react";
 
 function optionalText(value: FormValues[string]): string | null {
@@ -10,7 +10,7 @@ function optionalText(value: FormValues[string]): string | null {
   return text ? text : null;
 }
 
-const columns: CrudColumn<AdmPersonCodeTypeVo>[] = [
+const columns: CrudColumn<AdmUserCodeTypeVo>[] = [
   {
     key: "name",
     label: "编码类型",
@@ -28,13 +28,13 @@ const fields: CrudField[] = [
 ];
 
 /**
- * 人员编码类型决定「人员档案里的 code 是什么号」：工号、学号、外协编号……
- * 一个人员最多挂一个编码类型；(code_type_id, code) 唯一。
+ * 用户编码类型决定「用户账号里的 code 是什么号」：工号、学号、外协编号……
+ * 一个用户最多挂一个编码类型；(code_type_id, code) 唯一。
  */
-export function PersonCodeTypesPage() {
+export function UserCodeTypesPage() {
   const stats = useCrudStatCards({
-    prefix: "/adm/person-code-type",
-    storageKey: "adm-person-code-types-stats",
+    prefix: "/adm/user-code-type",
+    storageKey: "adm-user-code-types-stats",
     title: "编码类型概览",
     unit: "个",
     cols: "sm:grid-cols-3",
@@ -65,7 +65,7 @@ export function PersonCodeTypesPage() {
       },
     ],
   });
-  const toForm = (row: AdmPersonCodeTypeVo): FormValues => ({
+  const toForm = (row: AdmUserCodeTypeVo): FormValues => ({
     name: row.name,
     remark: row.remark ?? "",
   });
@@ -76,10 +76,10 @@ export function PersonCodeTypesPage() {
   });
 
   return (
-    <CrudPage<AdmPersonCodeTypeVo>
-      title="人员编码类型"
-      subtitle="维护人员编号的类型，如工号、学号、外协编号。"
-      prefix="/adm/person-code-type"
+    <CrudPage<AdmUserCodeTypeVo>
+      title="用户编码类型"
+      subtitle="维护用户账号编号的类型，如工号、学号、外协编号。"
+      prefix="/adm/user-code-type"
       columns={columns}
       fields={fields}
       itemLabel={(row) => row.name}
@@ -87,7 +87,7 @@ export function PersonCodeTypesPage() {
       sortable={{ kind: "number", orderValue: (row) => row.sortOrder }}
       searchPlaceholder="搜索类型名 / 备注"
       createLabel="新建编码类型"
-      emptyDescription="还没有编码类型。先建「工号」这类类型，人员建档时才能填编号。"
+      emptyDescription="还没有编码类型。先建「工号」这类类型，新建或编辑用户时才能填编号。"
       toForm={toForm}
       toPayload={toPayload}
       extraQuery={stats.extraQuery}

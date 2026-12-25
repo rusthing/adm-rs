@@ -1,11 +1,11 @@
-//! # 人员编码类型 VO
+//! # 用户编码类型 VO
 //!
 //! 有工号、学号等
 
 use robotech::macros::vo;
 
 #[vo]
-pub struct AdmPersonCodeTypeVo {
+pub struct AdmUserCodeTypeVo {
     /// 主键
     pub id: u64,
     /// 名称

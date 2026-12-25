@@ -8,7 +8,7 @@
 
 use crate::svc::{
     SORT_APP, SORT_MENU, SORT_OP_TYPE, SORT_ORG, SORT_ORG_TYPE, SORT_PERM, SORT_PERM_GROUP,
-    SORT_PERSON_CODE_TYPE, SORT_PERSON_TAG_TYPE, SORT_REALM, SORT_ROLE, SORT_ROLE_GROUP,
+    SORT_PERSON_TAG_TYPE, SORT_REALM, SORT_ROLE, SORT_ROLE_GROUP, SORT_USER_CODE_TYPE,
     reorder_flat, reorder_tree,
 };
 use crate::web::auth::USER_ID_HEADER_NAME;
@@ -174,21 +174,21 @@ pub async fn reorder_org_type(
     flat_response(&SORT_ORG_TYPE, headers, body).await
 }
 
-/// # 人员编码类型重排
+/// # 用户编码类型重排
 #[utoipa::path(
     post,
-    path = "/adm/person-code-type/reorder",
+    path = "/adm/user-code-type/reorder",
     request_body = Vec<U64>,
     params(("X-User-Id" = String, Header, description = "当前用户 ID")),
     responses((status = OK, body = Ro<u64>))
 )]
 #[debug_handler]
 #[allow(clippy::result_large_err)]
-pub async fn reorder_person_code_type(
+pub async fn reorder_user_code_type(
     headers: HeaderMap,
     Json(body): Json<AdmReorderBody>,
 ) -> Result<Json<Ro<u64>>, CtrlError> {
-    flat_response(&SORT_PERSON_CODE_TYPE, headers, body).await
+    flat_response(&SORT_USER_CODE_TYPE, headers, body).await
 }
 
 /// # 人员标签类型重排

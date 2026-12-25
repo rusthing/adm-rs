@@ -101,11 +101,12 @@ function UserPersonDetail({
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-auto px-4 py-3 text-[12.5px]">
           <DetailRow label="登录账号" value={user?.name ?? (row.userId ? `#${shortId(row.userId)}` : "未知账号")} />
+          <DetailRow label="用户编码" value={user?.code || "--"} mono />
           <DetailRow label="昵称" value={user?.nickName || "--"} />
           <DetailRow label="用户 ID" value={row.userId ?? "--"} mono />
           <DetailRow
             label="关联人员"
-            value={person ? `${person.name}${person.code ? `（${person.code}）` : ""}` : user ? "纯账号 / 未关联人员" : "--"}
+            value={person ? person.name : user ? "纯账号 / 未关联人员" : "--"}
           />
           <DetailRow label="所属领域" value={[...new Set(realms)].join("、") || "--"} />
           <DetailRow label="所属组织" value={[...new Set(orgNames)].join("、") || "--"} />
@@ -313,7 +314,7 @@ function LoginFailLogsTable({
           <span className="inline-flex flex-col leading-tight">
             <span className="text-ink-soft">{user.name}</span>
             <span className="text-[11px] text-muted">
-              {person ? `${person.name}${person.code ? `（${person.code}）` : ""}` : "未关联人员"}
+              {person ? person.name : "未关联人员"}
             </span>
           </span>
         );
@@ -459,7 +460,7 @@ export function LoginLogsPage() {
         return person ? (
           <span className="inline-flex flex-col leading-tight">
             <span className="text-ink-soft">{person.name}</span>
-            {person.code && <code className="font-mono text-[11px] text-muted">{person.code}</code>}
+            {user.code && <code className="font-mono text-[11px] text-muted">{user.code}</code>}
           </span>
         ) : <span className="text-muted">{shortId(user.personId)}</span>;
       },
@@ -617,7 +618,7 @@ export function LoginLogsPage() {
                 rowLabel={(user) => user.nickName ? `${user.name}（${user.nickName}）` : user.name}
                 rowSearchText={(user) => {
                   const person = personById.get(user.personId ?? "");
-                  return [user.name, user.nickName, user.id, person?.name, person?.code].filter(Boolean).join(" ");
+                  return [user.name, user.nickName, user.id, user.code, person?.name].filter(Boolean).join(" ");
                 }}
                 rowGroups={(user) => userOrgIds.get(user.id) ?? []}
                 realms={activeRecords(directory?.realms).map((realm) => ({ id: realm.id, label: realm.name }))}
@@ -636,7 +637,7 @@ export function LoginLogsPage() {
                     label: "人员",
                     render: (user) => {
                       const person = personById.get(user.personId ?? "");
-                      return person ? `${person.name}${person.code ? ` · ${person.code}` : ""}` : "--";
+                      return person ? person.name : "--";
                     },
                   },
                 ]}

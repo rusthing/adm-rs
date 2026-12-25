@@ -2,15 +2,9 @@ import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
-import { activeRecords } from "@/lib/active";
 import type { AdmPersonVo, FormValues } from "@/lib/types";
-import {
-  useAllPersonCodeTypeOptions,
-  useAllPersonTypeOptions,
-  usePersonCodeTypeOptions,
-  usePersonTypeOptions,
-} from "@/lib/queries";
-import { joinTags, shortId, splitTags } from "@/lib/utils";
+import { useAllPersonTypeOptions, usePersonTypeOptions } from "@/lib/queries";
+import { joinTags, splitTags } from "@/lib/utils";
 import { Badge } from "@/components/ui/primitives";
 import { UserRound, CheckCircle2, XCircle } from "lucide-react";
 
@@ -34,7 +28,7 @@ function maskIdCard(value: string | undefined): string {
 
 /**
  * 人员是「自然人」主数据（姓名 / 证件 / 联系方式），一个自然人可以有零个或多个账号；
- * 账号在「用户管理」里建，通过 user.person_id 回指。编码取决于所选的编码类型（工号 / 学号）。
+ * 账号在「用户管理」里建，通过 user.person_id 回指；编码（工号 / 学号）挂在用户账号上。
  */
 export function PersonsPage() {
   const stats = useCrudStatCards({
@@ -70,18 +64,10 @@ export function PersonsPage() {
       },
     ],
   });
-  // 表单下拉只列启用类型；列表的「编码 / 人员类型」列用全量翻名称，
+  // 表单下拉只列启用类型；列表的「人员类型」列用全量翻名称，
   // 类型停用后已有人员行仍要能显示出类型名，而不是一串短 ID。
-  const allCodeTypesQuery = useAllPersonCodeTypeOptions();
   const allPersonTypesQuery = useAllPersonTypeOptions();
-  const codeTypesQuery = usePersonCodeTypeOptions();
   const personTypesQuery = usePersonTypeOptions();
-
-  const codeTypeName = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const type of allCodeTypesQuery.data ?? []) map.set(type.id, type.name);
-    return map;
-  }, [allCodeTypesQuery.data]);
 
   const personTypeName = useMemo(() => {
     const map = new Map<number, string>();
@@ -96,36 +82,6 @@ export function PersonsPage() {
       filter: true,
       className: "whitespace-nowrap",
       render: (row) => <span className="font-medium text-ink">{row.name}</span>,
-    },
-    {
-      key: "code",
-      label: "编码",
-      filter: true,
-      className: "whitespace-nowrap",
-      render: (row) => {
-        if (!row.code) return <span className="text-muted">--</span>;
-        const type = row.codeTypeId ? codeTypeName.get(row.codeTypeId) : undefined;
-        return (
-          <span className="inline-flex items-baseline gap-1.5">
-            <code className="font-mono text-[12px] text-ink-soft">{row.code}</code>
-            <span className="text-[11px] text-muted">{type ?? (row.codeTypeId ? shortId(row.codeTypeId) : "无类型")}</span>
-          </span>
-        );
-      },
-    },
-    {
-      key: "codeTypeId",
-      label: "编码类型",
-      filter: {
-        options: activeRecords(allCodeTypesQuery.data).map((type) => ({ value: type.id, label: type.name })),
-      },
-      className: "whitespace-nowrap",
-      render: (row) =>
-        row.codeTypeId ? (
-          <span>{codeTypeName.get(row.codeTypeId) ?? shortId(row.codeTypeId)}</span>
-        ) : (
-          <span className="text-muted">无类型</span>
-        ),
     },
     { key: "mobile", label: "手机", filter: true, className: "whitespace-nowrap" },
     {
@@ -236,25 +192,6 @@ export function PersonsPage() {
       placeholder: "例如：施工, 参观",
       hint: "多个标签用逗号分隔；保存时归一化为 `|施工|参观|`，留空即清空。",
     },
-    {
-      name: "codeTypeId",
-      label: "编码类型",
-      type: "select",
-      options: (allCodeTypesQuery.data ?? []).map((type) => ({
-        value: type.id,
-        label: type.name,
-        disabled: !type.enabled,
-      })),
-      hint: codeTypesQuery.data?.length
-        ? "决定下面的编码是工号还是学号；同一类型下编码唯一。"
-        : "还没有编码类型，可先到「人员编码类型」建一个。",
-    },
-    {
-      name: "code",
-      label: "编码",
-      placeholder: "工号 / 学号，选了类型才填",
-      hint: "与编码类型组成唯一键；没有工号的人员可以留空。",
-    },
     { name: "mobile", label: "手机", placeholder: "档案联系方式，可与登录手机号不同" },
     { name: "email", label: "邮箱", placeholder: "全局唯一，一个邮箱对应一个人员" },
     { name: "idCard", label: "身份证", placeholder: "18 位，末位可为 X", hint: "全局唯一；列表里脱敏展示。" },
@@ -266,8 +203,6 @@ export function PersonsPage() {
     namePinyinCustom: row.namePinyinCustom ? "true" : "false",
     namePinyinAbbr: row.namePinyinAbbr ?? "",
     namePinyinFull: row.namePinyinFull ?? "",
-    codeTypeId: row.codeTypeId ?? "",
-    code: row.code ?? "",
     personType: row.personType === undefined ? "" : String(row.personType),
     tags: splitTags(row.tags).join(", "),
     mobile: row.mobile ?? "",
@@ -281,8 +216,6 @@ export function PersonsPage() {
     namePinyinCustom: values.namePinyinCustom === "true",
     namePinyinAbbr: optionalText(values.namePinyinAbbr),
     namePinyinFull: optionalText(values.namePinyinFull),
-    codeTypeId: optionalText(values.codeTypeId),
-    code: optionalText(values.code),
     personType: optionalNumber(values.personType),
     tags: joinTags(String(values.tags ?? "").split(/[,，|]/)),
     mobile: optionalText(values.mobile),
@@ -294,13 +227,13 @@ export function PersonsPage() {
   return (
     <CrudPage<AdmPersonVo>
       title="人员管理"
-      subtitle="人员档案保存姓名、证件和联系方式；登录账号请在「用户管理」里添加。列表中的敏感信息默认隐藏，编辑时显示完整内容。"
+      subtitle="人员档案保存姓名、证件和联系方式；登录账号与编码请在「用户管理」里维护。列表中的敏感信息默认隐藏，编辑时显示完整内容。"
       prefix="/adm/person"
       columns={columns}
       fields={fields}
       itemLabel={(row) => row.name}
       defaultOrderBy="update_ms:desc"
-      searchPlaceholder="搜索姓名 / 编码 / 手机 / 邮箱 / 拼音 / 标签"
+      searchPlaceholder="搜索姓名 / 手机 / 邮箱 / 拼音 / 标签"
       createLabel="新建人员"
       emptyDescription="还没有人员档案。先录人员，再在「用户管理」里给他建登录账号。"
       toForm={toForm}

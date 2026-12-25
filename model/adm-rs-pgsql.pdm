@@ -12283,7 +12283,8 @@ DAT 1793541529</a:History>
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>用户（账号）
 回答「哪个标识能登进哪个账号」：登录名、登录用手机/邮箱、实名信息（姓名 + 身份证）、三套密码、锁定状态
-实名信息与核验位放在本表：登录时的实名校验以账号为单位，person 只存人员档案、不记核验状态</a:Comment>
+实名信息与核验位放在本表：登录时的实名校验以账号为单位，person 只存人员档案、不记核验状态
+编码（code_type_id + code）挂在账号上：一个账号最多一个编码类型，同一编码类型下编码唯一</a:Comment>
 <a:History>ORG {F143C3EC-8DA0-4D78-AE79-440CF601A80E}
 DAT 1793541529</a:History>
 <a:GlobalObjectID/>
@@ -12321,6 +12322,41 @@ DAT 1793541529</a:History>
 DAT 1793541529</a:History>
 <a:DataType>INT8</a:DataType>
 <a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o334">
+<a:ObjectID>EBC0D363-2C31-4AF9-8369-00B7F1D4202E</a:ObjectID>
+<a:Name>编码类型ID</a:Name>
+<a:Code>code_type_id</a:Code>
+<a:CreationDate>1793541527</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541527</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>用户编码类型 ID
+关联 user_code_type；为空表示该用户没有工号/学号</a:Comment>
+<a:History>ORG {D5C005EA-CFA5-4A3C-905D-490B41A18344}
+DAT 1793541529</a:History>
+<a:DataType>INT8</a:DataType>
+<a:Length>8</a:Length>
+<a:GlobalObjectID/>
+</o:Column>
+<o:Column Id="o335">
+<a:ObjectID>B2FE0A5B-3F00-434B-B766-FA21D9EA445D</a:ObjectID>
+<a:Name>编码</a:Name>
+<a:Code>code</a:Code>
+<a:CreationDate>1793541527</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541527</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>编码
+工号、学号等业务编号，含义由 code_type_id 决定
+(code_type_id, code) 唯一（AK）
+@len 1..=50
+@check is_code</a:Comment>
+<a:History>ORG {D9DB2714-353D-4553-8952-E79A2AF1EF99}
+DAT 1793541529</a:History>
+<a:DataType>VARCHAR(50)</a:DataType>
+<a:Length>50</a:Length>
 <a:GlobalObjectID/>
 </o:Column>
 <o:Column Id="o238">
@@ -13009,6 +13045,22 @@ DAT 1793541529</a:History>
 <o:Column Ref="o244"/>
 </c:Key.Columns>
 </o:Key>
+<o:Key Id="o349">
+<a:ObjectID>BD705EF9-FC11-4F4A-822C-EED33D62695C</a:ObjectID>
+<a:Name>编码与编码类型</a:Name>
+<a:Code>code_type_id_and_code</a:Code>
+<a:CreationDate>1793541527</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541527</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:History>ORG {8FAFD158-FE1C-4BC0-BF3D-C381DAB60EB4}
+DAT 1793541529</a:History>
+<a:GlobalObjectID/>
+<c:Key.Columns>
+<o:Column Ref="o334"/>
+<o:Column Ref="o335"/>
+</c:Key.Columns>
+</o:Key>
 </c:Keys>
 <c:Indexes>
 <o:Index Id="o270">
@@ -13190,6 +13242,79 @@ DAT 1793541529</a:History>
 </o:IndexColumn>
 </c:IndexColumns>
 </o:Index>
+<o:Index Id="o354">
+<a:ObjectID>0EC4F894-B8E6-4F6A-B477-3FF0FC7ACE26</a:ObjectID>
+<a:Name>Relationship_12_FK</a:Name>
+<a:Code>Relationship_12_FK</a:Code>
+<a:CreationDate>1793541529</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541529</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:LinkedObject>
+<o:Reference Ref="o30"/>
+</c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o355">
+<a:ObjectID>8972D930-F67E-4F04-8156-2489628E7212</a:ObjectID>
+<a:CreationDate>1793541529</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541529</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o334"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o334"/>
+</c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
+<o:Index Id="o356">
+<a:ObjectID>8613FBDB-518E-47BE-A244-07AB4E7CE1B7</a:ObjectID>
+<a:Name>adm_user_AK5</a:Name>
+<a:Code>adm_user_AK5</a:Code>
+<a:CreationDate>1793541529</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541529</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<a:Unique>1</a:Unique>
+<c:LinkedObject>
+<o:Key Ref="o349"/>
+</c:LinkedObject>
+<c:IndexColumns>
+<o:IndexColumn Id="o357">
+<a:ObjectID>BAC51ADF-E7D2-46F5-AE78-659EDE7491BE</a:ObjectID>
+<a:CreationDate>1793541529</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541529</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o334"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o334"/>
+</c:Elements>
+</o:IndexColumn>
+<o:IndexColumn Id="o358">
+<a:ObjectID>3A250E24-1821-4473-B7B4-C5B3AD45474A</a:ObjectID>
+<a:CreationDate>1793541529</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793541529</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Column>
+<o:Column Ref="o335"/>
+</c:Column>
+<c:Elements>
+<o:Column Ref="o335"/>
+</c:Elements>
+</o:IndexColumn>
+</c:IndexColumns>
+</o:Index>
 </c:Indexes>
 <c:PrimaryKey>
 <o:Key Ref="o265"/>
@@ -13197,13 +13322,13 @@ DAT 1793541529</a:History>
 </o:Table>
 <o:Table Id="o38">
 <a:ObjectID>AFCCC34C-10BA-489D-B4A4-EF1E7B012BA5</a:ObjectID>
-<a:Name>人员编码类型</a:Name>
-<a:Code>adm_person_code_type</a:Code>
+<a:Name>用户编码类型</a:Name>
+<a:Code>adm_user_code_type</a:Code>
 <a:CreationDate>1793541527</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
 <a:ModificationDate>1793541529</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:Comment>人员编码类型
+<a:Comment>用户编码类型
 有工号、学号等</a:Comment>
 <a:History>ORG {40D89297-3861-48AF-8DEF-D9600683263F}
 DAT 1793541529</a:History>
@@ -13403,8 +13528,8 @@ DAT 1793541529</a:History>
 <c:Indexes>
 <o:Index Id="o293">
 <a:ObjectID>BDF5ACAD-A8E8-41C0-A768-AFA64D6C7F1F</a:ObjectID>
-<a:Name>adm_person_code_type_PK</a:Name>
-<a:Code>adm_person_code_type_PK</a:Code>
+<a:Name>adm_user_code_type_PK</a:Name>
+<a:Code>adm_user_code_type_PK</a:Code>
 <a:CreationDate>1793541529</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
 <a:ModificationDate>1793541529</a:ModificationDate>
@@ -13433,8 +13558,8 @@ DAT 1793541529</a:History>
 </o:Index>
 <o:Index Id="o295">
 <a:ObjectID>0561AE20-2B6F-42D3-A6F1-7B9887A65F67</a:ObjectID>
-<a:Name>adm_person_code_type_AK</a:Name>
-<a:Code>adm_person_code_type_AK</a:Code>
+<a:Name>adm_user_code_type_AK</a:Name>
+<a:Code>adm_user_code_type_AK</a:Code>
 <a:CreationDate>1793541529</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
 <a:ModificationDate>1793541529</a:ModificationDate>
@@ -14563,41 +14688,8 @@ DAT 1793541529</a:History>
 <a:Column.Mandatory>1</a:Column.Mandatory>
 <a:GlobalObjectID/>
 </o:Column>
-<o:Column Id="o334">
-<a:ObjectID>EBC0D363-2C31-4AF9-8369-00B7F1D4202E</a:ObjectID>
-<a:Name>编码类型ID</a:Name>
-<a:Code>code_type_id</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>人员编码类型 ID
-关联 person_code_type；为空表示该人员没有工号/学号</a:Comment>
-<a:History>ORG {D5C005EA-CFA5-4A3C-905D-490B41A18344}
-DAT 1793541529</a:History>
-<a:DataType>INT8</a:DataType>
-<a:Length>8</a:Length>
-<a:GlobalObjectID/>
-</o:Column>
-<o:Column Id="o335">
-<a:ObjectID>B2FE0A5B-3F00-434B-B766-FA21D9EA445D</a:ObjectID>
-<a:Name>编码</a:Name>
-<a:Code>code</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>编码
-工号、学号等业务编号，含义由 code_type_id 决定
-(code_type_id, code) 唯一（AK）
-@len 1..=50
-@check is_code</a:Comment>
-<a:History>ORG {D9DB2714-353D-4553-8952-E79A2AF1EF99}
-DAT 1793541529</a:History>
-<a:DataType>VARCHAR(50)</a:DataType>
-<a:Length>50</a:Length>
-<a:GlobalObjectID/>
-</o:Column>
+
+
 <o:Column Id="o841">
 <a:ObjectID>45B365C2-4F04-43DB-9F28-2FF347843BB6</a:ObjectID>
 <a:Name>人员类型</a:Name>
@@ -14880,22 +14972,7 @@ DAT 1793541529</a:History>
 <o:Column Ref="o333"/>
 </c:Key.Columns>
 </o:Key>
-<o:Key Id="o349">
-<a:ObjectID>BD705EF9-FC11-4F4A-822C-EED33D62695C</a:ObjectID>
-<a:Name>编码与编码类型</a:Name>
-<a:Code>code_type_id_and_code</a:Code>
-<a:CreationDate>1793541527</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541527</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:History>ORG {8FAFD158-FE1C-4BC0-BF3D-C381DAB60EB4}
-DAT 1793541529</a:History>
-<a:GlobalObjectID/>
-<c:Key.Columns>
-<o:Column Ref="o334"/>
-<o:Column Ref="o335"/>
-</c:Key.Columns>
-</o:Key>
+
 <o:Key Id="o350">
 <a:ObjectID>7CE9C0FD-2858-44E6-836E-22F51B381F23</a:ObjectID>
 <a:Name>电子邮箱</a:Name>
@@ -14971,79 +15048,8 @@ DAT 1793541529</a:History>
 </o:IndexColumn>
 </c:IndexColumns>
 </o:Index>
-<o:Index Id="o354">
-<a:ObjectID>0EC4F894-B8E6-4F6A-B477-3FF0FC7ACE26</a:ObjectID>
-<a:Name>Relationship_12_FK</a:Name>
-<a:Code>Relationship_12_FK</a:Code>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:LinkedObject>
-<o:Reference Ref="o30"/>
-</c:LinkedObject>
-<c:IndexColumns>
-<o:IndexColumn Id="o355">
-<a:ObjectID>8972D930-F67E-4F04-8156-2489628E7212</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Column>
-<o:Column Ref="o334"/>
-</c:Column>
-<c:Elements>
-<o:Column Ref="o334"/>
-</c:Elements>
-</o:IndexColumn>
-</c:IndexColumns>
-</o:Index>
-<o:Index Id="o356">
-<a:ObjectID>8613FBDB-518E-47BE-A244-07AB4E7CE1B7</a:ObjectID>
-<a:Name>adm_person_AK</a:Name>
-<a:Code>adm_person_AK</a:Code>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<a:Unique>1</a:Unique>
-<c:LinkedObject>
-<o:Key Ref="o349"/>
-</c:LinkedObject>
-<c:IndexColumns>
-<o:IndexColumn Id="o357">
-<a:ObjectID>BAC51ADF-E7D2-46F5-AE78-659EDE7491BE</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Column>
-<o:Column Ref="o334"/>
-</c:Column>
-<c:Elements>
-<o:Column Ref="o334"/>
-</c:Elements>
-</o:IndexColumn>
-<o:IndexColumn Id="o358">
-<a:ObjectID>3A250E24-1821-4473-B7B4-C5B3AD45474A</a:ObjectID>
-<a:CreationDate>1793541529</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793541529</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Column>
-<o:Column Ref="o335"/>
-</c:Column>
-<c:Elements>
-<o:Column Ref="o335"/>
-</c:Elements>
-</o:IndexColumn>
-</c:IndexColumns>
-</o:Index>
+
+
 <o:Index Id="o359">
 <a:ObjectID>2FD09A4A-B35B-4310-BE0E-A17050203370</a:ObjectID>
 <a:Name>adm_person_AK2</a:Name>
@@ -25035,7 +25041,7 @@ DAT 1793541529</a:History>
 <o:Table Ref="o38"/>
 </c:ParentTable>
 <c:ChildTable>
-<o:Table Ref="o41"/>
+<o:Table Ref="o37"/>
 </c:ChildTable>
 <c:ParentKey>
 <o:Key Ref="o291"/>

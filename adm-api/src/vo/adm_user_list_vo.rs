@@ -32,6 +32,17 @@ pub struct AdmUserListVo {
     /// 为空表示纯账号（外部认证、系统账号、机器人），不关联人员档案
     #[builder(default, setter(into))]
     pub person_id: Option<U64>,
+    /// 用户编码类型 ID
+    /// 关联 user_code_type；为空表示该用户没有工号/学号
+    #[builder(default, setter(into))]
+    pub code_type_id: Option<U64>,
+    /// 编码
+    /// 工号、学号等业务编号，含义由 code_type_id 决定
+    /// (code_type_id, code) 唯一（AK）
+    /// @len 1..=50
+    /// @check is_code
+    #[builder(default, setter(into))]
+    pub code: Option<String>,
     /// 登录名
     pub name: String,
     /// 昵称
@@ -120,6 +131,8 @@ impl From<crate::mo::adm_user::ModelEx> for AdmUserListVo {
         Self {
             id: m.id.into(),
             person_id: m.person_id.map(Into::into),
+            code_type_id: m.code_type_id.map(Into::into),
+            code: m.code,
             name: m.name,
             nick_name: m.nick_name,
             account_avatar: m.account_avatar,

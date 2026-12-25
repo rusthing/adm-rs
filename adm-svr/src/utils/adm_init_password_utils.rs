@@ -12,7 +12,7 @@
 //! | `random` | 随机串，长度与字符集可配 |
 //! | `login_name` | 登录名 + 随机数字尾巴 |
 //! | `mobile_last` | 手机号后 N 位 |
-//! | `person_code` | 人员工号 + 随机数字尾巴 |
+//! | `user_code` | 用户编码 + 随机数字尾巴 |
 //! | `id_card_last` | 身份证后 N 位 |
 //! | `pinyin` | 姓名拼音缩写 + 随机数字尾巴 |
 //! | `template` | 自定义模板，`{rand:N}` 等占位符见 [`Self::render_template`] |
@@ -48,7 +48,7 @@ pub struct InitPasswordContext {
     pub nick_name: Option<String>,
     pub mobile: Option<String>,
     pub id_card: Option<String>,
-    pub person_code: Option<String>,
+    pub user_code: Option<String>,
     pub pinyin: Option<String>,
     pub user_id: u64,
 }
@@ -84,7 +84,8 @@ impl InitPasswordRule {
     pub fn load() -> Self {
         let defaults = Self::default();
         let length = get_option_i64(OPTION_INIT_PASSWORD_LENGTH, defaults.length as i64);
-        let suffix_len = get_option_i64(OPTION_INIT_PASSWORD_SUFFIX_LEN, defaults.suffix_len as i64);
+        let suffix_len =
+            get_option_i64(OPTION_INIT_PASSWORD_SUFFIX_LEN, defaults.suffix_len as i64);
         Self {
             mode: nonempty_option(OPTION_INIT_PASSWORD_MODE, &defaults.mode),
             fixed: nonempty_option(OPTION_INIT_PASSWORD_FIXED, &defaults.fixed),
@@ -105,8 +106,8 @@ impl InitPasswordRule {
                 .as_deref()
                 .and_then(|v| last_n(v, self.suffix_len))
                 .unwrap_or_else(|| self.random()),
-            "person_code" => ctx
-                .person_code
+            "user_code" => ctx
+                .user_code
                 .as_deref()
                 .filter(|v| !v.trim().is_empty())
                 .map(|v| derive(v, self.suffix_len))
@@ -135,7 +136,7 @@ impl InitPasswordRule {
 
     /// # 渲染自定义模板
     ///
-    /// 支持 `{name}` / `{nickName}` / `{mobile}` / `{personCode}` / `{idCard}` /
+    /// 支持 `{name}` / `{nickName}` / `{mobile}` / `{userCode}` / `{idCard}` /
     /// `{pinyin}` / `{userId}` / `{rand:N}`。`rand:N` 的 N 限制在 1~32；
     /// 未知占位符原样保留，避免管理员以为配置生效了实际生成空口令。
     pub fn render_template(&self, ctx: &InitPasswordContext) -> String {
@@ -151,7 +152,7 @@ impl InitPasswordRule {
                         "name" => Some(ctx.login_name.clone()),
                         "nickName" => ctx.nick_name.clone(),
                         "mobile" => ctx.mobile.clone(),
-                        "personCode" => ctx.person_code.clone(),
+                        "userCode" => ctx.user_code.clone(),
                         "idCard" => ctx.id_card.clone(),
                         "pinyin" => ctx.pinyin.clone(),
                         "userId" => Some(ctx.user_id.to_string()),
@@ -272,7 +273,7 @@ mod tests {
             nick_name: Some("张三".to_string()),
             mobile: Some("13800138000".to_string()),
             id_card: Some("110101199001011234".to_string()),
-            person_code: Some("A1001".to_string()),
+            user_code: Some("A1001".to_string()),
             pinyin: Some("zs".to_string()),
             user_id: 42,
         }
@@ -325,7 +326,7 @@ mod tests {
     #[test]
     fn missing_source_falls_back_to_random() {
         let rule = InitPasswordRule {
-            mode: "person_code".to_string(),
+            mode: "user_code".to_string(),
             charset: "lower".to_string(),
             length: 12,
             ..Default::default()

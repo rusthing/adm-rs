@@ -16,6 +16,15 @@ pub struct AdmUserDto {
     /// 关联 person，一个自然人可挂多个账号
     /// 为空表示纯账号（外部认证、系统账号、机器人），不关联人员档案
     pub person_id: Option<u64>,
+    /// 用户编码类型 ID
+    /// 关联 user_code_type；为空表示该用户没有工号/学号
+    pub code_type_id: Option<u64>,
+    /// 编码
+    /// 工号、学号等业务编号，含义由 code_type_id 决定
+    /// (code_type_id, code) 唯一（AK）
+    /// @len 1..=50
+    /// @check is_code
+    pub code: Option<String>,
     /// 登录名
     /// 登录时输入的唯一标识，全局唯一（AK）；手机号另有唯一约束（见 mobile），邮箱没有
     /// 2~32 位；允许 Unicode（旧 ADM 的中文姓名登录名要原样迁入）

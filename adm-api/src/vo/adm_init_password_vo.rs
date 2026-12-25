@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdmInitPasswordRuleVo {
-    /// 生成方式：fixed / random / login_name / mobile_last / person_code / id_card_last / pinyin / template
+    /// 生成方式：fixed / random / login_name / mobile_last / user_code / id_card_last / pinyin / template
     pub mode: String,
     /// 固定口令明文；只有 `mode=fixed` 时使用
     pub fixed: String,
@@ -24,7 +24,7 @@ pub struct AdmInitPasswordRuleVo {
     pub charset: String,
     /// 派生方式追加的随机数字位数；0 = 不追加
     pub suffix_len: U64,
-    /// 自定义模板，支持 `{name}` / `{nickName}` / `{mobile}` / `{personCode}` / `{idCard}` / `{pinyin}` / `{userId}` / `{rand:N}`
+    /// 自定义模板，支持 `{name}` / `{nickName}` / `{mobile}` / `{userCode}` / `{idCard}` / `{pinyin}` / `{userId}` / `{rand:N}`
     pub template: String,
 }
 

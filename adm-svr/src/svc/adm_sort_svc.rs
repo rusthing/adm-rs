@@ -28,8 +28,8 @@ pub const SORT_PERM: FlatSort = FlatSort::new("adm_perm").with_group("group_id")
 pub const SORT_OP_TYPE: FlatSort = FlatSort::new("adm_op_type");
 /// 组织类型：全局一组
 pub const SORT_ORG_TYPE: FlatSort = FlatSort::new("adm_org_type");
-/// 人员编码类型：全局一组
-pub const SORT_PERSON_CODE_TYPE: FlatSort = FlatSort::new("adm_person_code_type");
+/// 用户编码类型：全局一组
+pub const SORT_USER_CODE_TYPE: FlatSort = FlatSort::new("adm_user_code_type");
 /// 人员标签类型：全局一组
 pub const SORT_PERSON_TAG_TYPE: FlatSort = FlatSort::new("adm_person_tag_type");
 

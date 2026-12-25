@@ -45,7 +45,7 @@ const _: () = {
         },
         robotech::web::RouteSpec {
             method: "POST",
-            template: "/adm/person-code-type/reorder",
+            template: "/adm/user-code-type/reorder",
         },
         robotech::web::RouteSpec {
             method: "POST",
@@ -96,10 +96,7 @@ fn build_sort_router() -> Router {
         .route("/adm/perm/reorder", post(reorder_perm))
         .route("/adm/op-type/reorder", post(reorder_op_type))
         .route("/adm/org-type/reorder", post(reorder_org_type))
-        .route(
-            "/adm/person-code-type/reorder",
-            post(reorder_person_code_type),
-        )
+        .route("/adm/user-code-type/reorder", post(reorder_user_code_type))
         .route(
             "/adm/person-tag-type/reorder",
             post(reorder_person_tag_type),

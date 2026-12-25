@@ -296,7 +296,8 @@ fn user_name(users: &HashMap<i64, String>, id: i64) -> String {
 struct Lookups {
     users: HashMap<i64, String>,
     user_person: HashMap<i64, Option<i64>>,
-    persons: HashMap<i64, (String, Option<String>)>,
+    user_code: HashMap<i64, Option<String>>,
+    persons: HashMap<i64, String>,
     op_types: HashMap<String, String>,
 }
 
@@ -310,8 +311,10 @@ impl Lookups {
         .await?;
         let mut user_name_map = HashMap::with_capacity(users.len());
         let mut user_person_map = HashMap::with_capacity(users.len());
+        let mut user_code_map = HashMap::with_capacity(users.len());
         for user in users {
             user_person_map.insert(user.id, user.person_id);
+            user_code_map.insert(user.id, user.code);
             user_name_map.insert(user.id, user.name);
         }
 
@@ -324,7 +327,7 @@ impl Lookups {
             )
             .await?;
             for person in persons {
-                person_map.insert(person.id, (person.name, person.code));
+                person_map.insert(person.id, person.name);
             }
         }
 
@@ -344,6 +347,7 @@ impl Lookups {
         Ok(Self {
             users: user_name_map,
             user_person: user_person_map,
+            user_code: user_code_map,
             persons: person_map,
             op_types: op_type_map,
         })
@@ -356,10 +360,17 @@ impl Lookups {
         let Some(Some(person_id)) = self.user_person.get(&user_id) else {
             return "--".to_string();
         };
-        match self.persons.get(person_id) {
-            Some((name, Some(code))) if !code.is_empty() => format!("{name}（{code}）"),
-            Some((name, _)) => name.clone(),
+        let name = match self.persons.get(person_id) {
+            Some(name) => name.clone(),
             None => format!("#{person_id}"),
+        };
+        match self
+            .user_code
+            .get(&user_id)
+            .and_then(|code| code.as_deref())
+        {
+            Some(code) if !code.is_empty() => format!("{name}（{code}）"),
+            _ => name,
         }
     }
 

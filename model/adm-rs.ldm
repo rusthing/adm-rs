@@ -6952,7 +6952,8 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:Modifier>张柏子</a:Modifier>
 <a:Comment>用户（账号）
 回答「哪个标识能登进哪个账号」：登录名、登录用手机/邮箱、实名信息（姓名 + 身份证）、三套密码、锁定状态
-实名信息与核验位放在本表：登录时的实名校验以账号为单位，person 只存人员档案、不记核验状态</a:Comment>
+实名信息与核验位放在本表：登录时的实名校验以账号为单位，person 只存人员档案、不记核验状态
+编码（code_type_id + code）挂在账号上：一个账号最多一个编码类型，同一编码类型下编码唯一</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
 <o:Identifier Id="o204">
@@ -7020,6 +7021,20 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <o:EntityAttribute Ref="o213"/>
 </c:Identifier.Attributes>
 </o:Identifier>
+<o:Identifier Id="o269">
+<a:ObjectID>8FAFD158-FE1C-4BC0-BF3D-C381DAB60EB4</a:ObjectID>
+<a:Name>编码与编码类型</a:Name>
+<a:Code>code_type_id_and_code</a:Code>
+<a:CreationDate>1793504597</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793505073</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:GlobalObjectID/>
+<c:Identifier.Attributes>
+<o:EntityAttribute Ref="o270"/>
+<o:EntityAttribute Ref="o271"/>
+</c:Identifier.Attributes>
+</o:Identifier>
 </c:Identifiers>
 <c:PrimaryIdentifier>
 <o:Identifier Ref="o204"/>
@@ -7054,6 +7069,38 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 <a:GlobalObjectID/>
 <a:AutoMigrated>1</a:AutoMigrated>
 </o:EntityAttribute>
+<o:EntityAttribute Id="o270">
+<a:ObjectID>D5C005EA-CFA5-4A3C-905D-490B41A18344</a:ObjectID>
+<a:Name>编码类型ID</a:Name>
+<a:Code>code_type_id</a:Code>
+<a:CreationDate>1793504817</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793550000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>用户编码类型 ID
+关联 user_code_type；为空表示该用户没有工号/学号</a:Comment>
+<a:DataType>LI</a:DataType>
+<a:GlobalObjectID/>
+<a:AutoMigrated>1</a:AutoMigrated>
+</o:EntityAttribute>
+<o:EntityAttribute Id="o271">
+<a:ObjectID>D9DB2714-353D-4553-8952-E79A2AF1EF99</a:ObjectID>
+<a:Name>编码</a:Name>
+<a:Code>code</a:Code>
+<a:CreationDate>1793504597</a:CreationDate>
+<a:Creator>张柏子</a:Creator>
+<a:ModificationDate>1793550000</a:ModificationDate>
+<a:Modifier>张柏子</a:Modifier>
+<a:Comment>编码
+工号、学号等业务编号，含义由 code_type_id 决定
+(code_type_id, code) 唯一（AK）
+@len 1..=50
+@check is_code</a:Comment>
+<a:DataType>VA50</a:DataType>
+<a:Length>50</a:Length>
+<a:GlobalObjectID/>
+</o:EntityAttribute>
+
 <o:EntityAttribute Id="o207">
 <a:ObjectID>3F5BBFAB-F27C-4A4E-9F8B-A7D89201D841</a:ObjectID>
 <a:Name>名称</a:Name>
@@ -7591,13 +7638,13 @@ false 时不可再被选择，不参与鉴权与菜单渲染，历史数据与�
 </o:Entity>
 <o:Entity Id="o37">
 <a:ObjectID>40D89297-3861-48AF-8DEF-D9600683263F</a:ObjectID>
-<a:Name>人员编码类型</a:Name>
-<a:Code>person_code_type</a:Code>
+<a:Name>用户编码类型</a:Name>
+<a:Code>user_code_type</a:Code>
 <a:CreationDate>1793499987</a:CreationDate>
 <a:Creator>张柏子</a:Creator>
 <a:ModificationDate>1793531623</a:ModificationDate>
 <a:Modifier>张柏子</a:Modifier>
-<a:Comment>人员编码类型
+<a:Comment>用户编码类型
 有工号、学号等</a:Comment>
 <a:GlobalObjectID/>
 <c:Identifiers>
@@ -8328,20 +8375,7 @@ false 时不可再被选择，历史数据与关联全部保留
 <o:EntityAttribute Ref="o268"/>
 </c:Identifier.Attributes>
 </o:Identifier>
-<o:Identifier Id="o269">
-<a:ObjectID>8FAFD158-FE1C-4BC0-BF3D-C381DAB60EB4</a:ObjectID>
-<a:Name>编码与编码类型</a:Name>
-<a:Code>code_type_id_and_code</a:Code>
-<a:CreationDate>1793504597</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793505073</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:GlobalObjectID/>
-<c:Identifier.Attributes>
-<o:EntityAttribute Ref="o270"/>
-<o:EntityAttribute Ref="o271"/>
-</c:Identifier.Attributes>
-</o:Identifier>
+
 <o:Identifier Id="o272">
 <a:ObjectID>71309B6F-58D8-4840-86B2-AE96922F9B52</a:ObjectID>
 <a:Name>电子邮箱</a:Name>
@@ -8400,37 +8434,8 @@ false 时不可再被选择，历史数据与关联全部保留
 <a:LogicalAttribute.Mandatory>1</a:LogicalAttribute.Mandatory>
 <a:GlobalObjectID/>
 </o:EntityAttribute>
-<o:EntityAttribute Id="o270">
-<a:ObjectID>D5C005EA-CFA5-4A3C-905D-490B41A18344</a:ObjectID>
-<a:Name>编码类型ID</a:Name>
-<a:Code>code_type_id</a:Code>
-<a:CreationDate>1793504817</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>人员编码类型 ID
-关联 person_code_type；为空表示该人员没有工号/学号</a:Comment>
-<a:DataType>LI</a:DataType>
-<a:GlobalObjectID/>
-<a:AutoMigrated>1</a:AutoMigrated>
-</o:EntityAttribute>
-<o:EntityAttribute Id="o271">
-<a:ObjectID>D9DB2714-353D-4553-8952-E79A2AF1EF99</a:ObjectID>
-<a:Name>编码</a:Name>
-<a:Code>code</a:Code>
-<a:CreationDate>1793504597</a:CreationDate>
-<a:Creator>张柏子</a:Creator>
-<a:ModificationDate>1793550000</a:ModificationDate>
-<a:Modifier>张柏子</a:Modifier>
-<a:Comment>编码
-工号、学号等业务编号，含义由 code_type_id 决定
-(code_type_id, code) 唯一（AK）
-@len 1..=50
-@check is_code</a:Comment>
-<a:DataType>VA50</a:DataType>
-<a:Length>50</a:Length>
-<a:GlobalObjectID/>
-</o:EntityAttribute>
+
+
 <o:EntityAttribute Id="o601">
 <a:ObjectID>059CF260-4EDE-45A5-84D2-B0DED19CCD79</a:ObjectID>
 <a:Name>人员类型</a:Name>
@@ -14837,7 +14842,7 @@ false 时该凭证不参与上游认证，历史记录保留</a:Comment>
 <a:Entity1ToEntity2RoleCardinality>0,n</a:Entity1ToEntity2RoleCardinality>
 <a:Entity2ToEntity1RoleCardinality>0,1</a:Entity2ToEntity1RoleCardinality>
 <c:Object1>
-<o:Entity Ref="o40"/>
+<o:Entity Ref="o36"/>
 </c:Object1>
 <c:Object2>
 <o:Entity Ref="o37"/>

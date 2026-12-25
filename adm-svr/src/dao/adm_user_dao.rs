@@ -10,6 +10,7 @@ use robotech::macros::dao;
 /// 对不上就会把「重复键」的错误退化成 500。
 #[dao(
     unique_keys: [
+        ("code_type_id_and_code", "编码类型ID与编码"),
         ("name", "名称"),
         ("mobile", "手机号"),
         ("email", "电子邮箱"),
@@ -17,8 +18,10 @@ use robotech::macros::dao;
     ],
     foreign_keys: [
         ("person_id", "adm_person", "人员"),
+        ("code_type_id", "adm_user_code_type", "用户编码类型"),
     ],
     like_columns: [
+        Column::Code,
         Column::Name,
         Column::NickName,
         Column::Mobile,

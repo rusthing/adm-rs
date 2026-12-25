@@ -39,7 +39,7 @@ import {
   permApi,
   permGroupApi,
   personApi,
-  personCodeTypeApi,
+  userCodeTypeApi,
   personTypeApi,
   realmApi,
   realmOrgApi,
@@ -124,7 +124,7 @@ export const optionKeys = {
   orgType: ["/adm/org-type", "options"] as const,
   user: ["/adm/user", "options"] as const,
   person: ["/adm/person", "options"] as const,
-  personCodeType: ["/adm/person-code-type", "options"] as const,
+  userCodeType: ["/adm/user-code-type", "options"] as const,
   personType: ["/adm/person-type", "options"] as const,
   realmOrg: ["/adm/realm-org", "options"] as const,
   realmUser: ["/adm/realm-user", "options"] as const,
@@ -363,20 +363,20 @@ export function useUserOptions(enabled = true) {
   });
 }
 
-/** 人员编码类型全量（含停用）：只给人员维护页的编码列名称映射用。 */
-export function useAllPersonCodeTypeOptions(enabled = true) {
+/** 用户编码类型全量（含停用）：给用户管理页的编码列名称映射与筛选下拉用。 */
+export function useAllUserCodeTypeOptions(enabled = true) {
   return useQuery({
-    queryKey: optionKeys.personCodeType,
-    queryFn: () => personCodeTypeApi.list({ _orderBy: "sort_order:asc" }),
+    queryKey: optionKeys.userCodeType,
+    queryFn: () => userCodeTypeApi.list({ _orderBy: "sort_order:asc" }),
     staleTime: OPTION_STALE,
     retry: 0,
     enabled,
   });
 }
 
-/** 人员编码类型字典（仅启用）：人员表单的工号 / 学号类型下拉。 */
-export function usePersonCodeTypeOptions(enabled = true) {
-  const types = useAllPersonCodeTypeOptions(enabled);
+/** 用户编码类型字典（仅启用）：用户表单的工号 / 学号类型下拉。 */
+export function useUserCodeTypeOptions(enabled = true) {
+  const types = useAllUserCodeTypeOptions(enabled);
   return useActiveView(types, onlyEnabled);
 }
 

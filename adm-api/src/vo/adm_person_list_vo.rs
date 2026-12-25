@@ -27,15 +27,6 @@ use sea_orm::FromQueryResult;
 pub struct AdmPersonListVo {
     /// 主键
     pub id: U64,
-    /// 人员编码类型 ID
-    /// 关联 person_code_type；为空表示该人员没有工号/学号
-    #[builder(default, setter(into))]
-    pub code_type_id: Option<U64>,
-    /// 编码
-    /// 工号、学号等业务编号，含义由 code_type_id 决定
-    /// (code_type_id, code) 唯一（AK）
-    #[builder(default, setter(into))]
-    pub code: Option<String>,
     /// 人员类型
     /// 存 person_type.value（0 内部员工、1 第三方施工人员、2 访客、3 其他人员）；为空表示未分类
     #[builder(default, setter(into))]
@@ -93,8 +84,6 @@ impl From<crate::mo::adm_person::ModelEx> for AdmPersonListVo {
     fn from(m: crate::mo::adm_person::ModelEx) -> Self {
         Self {
             id: m.id.into(),
-            code_type_id: m.code_type_id.map(Into::into),
-            code: m.code,
             person_type: m.person_type,
             tags: m.tags,
             name: m.name,

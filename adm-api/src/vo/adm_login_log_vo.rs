@@ -59,6 +59,7 @@ pub struct AdmLoginUserOptionVo {
     pub id: U64,
     pub person_id: Option<U64>,
     pub name: String,
+    pub code: Option<String>,
     pub nick_name: Option<String>,
     pub enabled: bool,
 }
@@ -68,7 +69,6 @@ pub struct AdmLoginUserOptionVo {
 pub struct AdmLoginPersonOptionVo {
     pub id: U64,
     pub name: String,
-    pub code: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]

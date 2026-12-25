@@ -33,7 +33,7 @@ import type {
   AdmOrgVo,
   AdmPermGroupVo,
   AdmPermVo,
-  AdmPersonCodeTypeVo,
+  AdmUserCodeTypeVo,
   AdmPersonTagTypeVo,
   AdmPersonTypeVo,
   AdmPersonVo,
@@ -237,7 +237,7 @@ export const appAccessApi = {
 export const orgApi = crudApi<AdmOrgVo>("/adm/org");
 export const orgTypeApi = crudApi<AdmOrgTypeVo>("/adm/org-type");
 export const personApi = crudApi<AdmPersonVo>("/adm/person");
-export const personCodeTypeApi = crudApi<AdmPersonCodeTypeVo>("/adm/person-code-type");
+export const userCodeTypeApi = crudApi<AdmUserCodeTypeVo>("/adm/user-code-type");
 export const personTypeApi = crudApi<AdmPersonTypeVo>("/adm/person-type");
 export const personTagTypeApi = crudApi<AdmPersonTagTypeVo>("/adm/person-tag-type");
 export const opTypeApi = crudApi<AdmOpTypeVo>("/adm/op-type");

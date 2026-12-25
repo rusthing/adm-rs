@@ -1,6 +1,6 @@
 use robotech::macros::dao;
 
-/// # 人员编码类型
+/// # 用户编码类型
 ///
 /// 有工号、学号等
 ///
@@ -15,4 +15,4 @@ use robotech::macros::dao;
         Column::Remark,
     ],
 )]
-pub struct AdmPersonCodeTypeDao;
+pub struct AdmUserCodeTypeDao;

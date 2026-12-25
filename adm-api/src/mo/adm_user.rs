@@ -10,6 +10,10 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false, unique)]
     pub id: i64,
     pub person_id: Option<i64>,
+    #[sea_orm(unique_key = "ak_code_type_id_and_code_adm_user")]
+    pub code_type_id: Option<i64>,
+    #[sea_orm(unique_key = "ak_code_type_id_and_code_adm_user")]
+    pub code: Option<String>,
     #[sea_orm(unique)]
     pub name: String,
     pub nick_name: Option<String>,
@@ -65,6 +69,14 @@ pub struct Model {
         on_delete = "Restrict"
     )]
     pub adm_person: BelongsTo<Option<super::adm_person::Entity>>,
+    #[sea_orm(
+        belongs_to,
+        from = "code_type_id",
+        to = "id",
+        on_update = "Restrict",
+        on_delete = "Restrict"
+    )]
+    pub adm_user_code_type: BelongsTo<Option<super::adm_user_code_type::Entity>>,
     #[sea_orm(has_many)]
     pub adm_realm_users: HasMany<super::adm_realm_user::Entity>,
     #[sea_orm(has_many)]

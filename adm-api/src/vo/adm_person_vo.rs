@@ -10,15 +10,6 @@ use robotech::macros::vo;
 pub struct AdmPersonVo {
     /// 主键
     pub id: u64,
-    /// 人员编码类型 ID
-    /// 关联 person_code_type；为空表示该人员没有工号/学号
-    pub code_type_id: Option<u64>,
-    /// 编码
-    /// 工号、学号等业务编号，含义由 code_type_id 决定
-    /// (code_type_id, code) 唯一（AK）
-    /// @len 1..=50
-    /// @check is_code
-    pub code: Option<String>,
     /// 人员类型
     /// 存 person_type.value（0 内部员工、1 第三方施工人员、2 访客、3 其他人员）；为空表示未分类
     /// @range 0..=999

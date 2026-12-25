@@ -499,6 +499,10 @@ fn perm_groups() -> Vec<PermGroup> {
         })
         .collect();
     apply_perm_group_updates(&mut groups);
+    // `20261225150000_move-code-to-user.sql` 原地把分组 2005 改名为「用户编码类型」
+    if let Some(group) = groups.iter_mut().find(|g| g.id == 2005) {
+        group.name = "用户编码类型".to_string();
+    }
     groups
 }
 
@@ -563,6 +567,14 @@ fn perms() -> Vec<Perm> {
         op_type_code: unquote(&v[3]),
         name: unquote(&v[4]),
         sort_order: v[5].parse().expect("排序值"),
+    })
+    .map(|mut perm| {
+        // `20261225150000_move-code-to-user.sql` 原地改名人员编码类型权限点
+        if perm.subject == "人员编码类型" {
+            perm.subject = "用户编码类型".to_string();
+            perm.name = perm.name.replace("人员编码类型", "用户编码类型");
+        }
+        perm
     })
     .collect()
 }
@@ -742,6 +754,16 @@ fn perm_urns() -> Vec<PermUrn> {
             urn: urn.to_string(),
         });
     }
+    let move_code = read_migration("20261225150000_move-code-to-user.sql");
+    assert!(
+        move_code.contains("replace(urn, '/adm/person-code-type', '/adm/user-code-type')"),
+        "编码迁移必须原地改名 URN 前缀"
+    );
+    for item in &mut urns {
+        item.urn = item
+            .urn
+            .replace("/adm/person-code-type", "/adm/user-code-type");
+    }
     urns
 }
 
@@ -769,7 +791,7 @@ fn role_perm_rows() -> Vec<(i64, i64, i64)> {
 /// 种子里的 `group_id` 反推导致测试变成同义反复。
 fn expected_subject(path: &str) -> (&'static str, &'static str) {
     let mut subjects: Vec<(&str, &'static str, &'static str)> = vec![
-        ("/adm/person-code-type", "person_code_type", "人员编码类型"),
+        ("/adm/user-code-type", "user_code_type", "用户编码类型"),
         ("/adm/person-tag-type", "person_tag_type", "人员标签类型"),
         ("/adm/person-type", "person_type", "人员类型"),
         ("/adm/menu-perm", "menu_perm", "菜单绑定"),
