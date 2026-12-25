@@ -788,7 +788,13 @@ export function RolesPage() {
         fields={fields}
         itemLabel={(row) => row.name}
         defaultOrderBy="sort_order:asc"
-        sortable={{ kind: "number", orderValue: (row) => row.sortOrder, scope: (row) => row.groupId }}
+        sortable={{
+          kind: "number",
+          orderValue: (row) => row.sortOrder,
+          scope: (row) => row.groupId,
+          // 排序列展示的是序号（按当前展示顺序编号），不是组内排序号；跨分组视图不能按组内位置重排编号。
+          continuous: true,
+        }}
         searchPlaceholder="搜索角色名 / 备注"
         scope={{
           title: "角色分组",
