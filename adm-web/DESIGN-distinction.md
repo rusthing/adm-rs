@@ -286,7 +286,7 @@ AppShell 根        div.flex.h-full.min-h-0
 
 | 能力 | 位置 | 为什么值得回灌 |
 |---|---|---|
-| `SearchInput` / `Toolbar` / `QueryActions` / `LoadingBlock` / `ErrorBlock` / `Mono` / `Hint` | `components/ui/primitives.tsx` | 关键字框的「图标 + 清除 + 回车即查 + Esc 清空 + 输入法回车不误触发」原来每个页面各写一遍，写法还不一致；`ErrorBlock` 强制把后端原文露出来（`break-words`），`LoadingBlock` 统一整块居中加载。`CrudPage` 已改用 `SearchInput` / `LoadingBlock` / `ErrorBlock`，jobx 的列表页搜索框也换成了 `SearchInput`。 |
+| `SearchInput` / `Toolbar` / `QueryActions` / `LoadingBlock` / `ErrorBlock` / `Mono` / `Hint` | `components/ui/primitives.tsx` | 关键字框的「图标 + 清除 + 输入即查（350ms 防抖）+ 回车立即提交 + Esc 清空 + 输入法组词保护」原来每个页面各写一遍，写法还不一致；`ErrorBlock` 强制把后端原文露出来（`break-words`），`LoadingBlock` 统一整块居中加载。`CrudPage` 已改用 `SearchInput` / `LoadingBlock` / `ErrorBlock`，jobx 的列表页搜索框也换成了 `SearchInput`。 |
 | `setOverlayPortalHost` / `hasOpenOverlay` / `OVERLAY_OPEN_EVENT` | `components/ui/overlay.tsx` | ① 联邦窗口里由宿主指定弹层容器，弹层才能继承宿主尺寸/层级/主题；② 弹层开合用计数式广播告知画面（实时地图的平移/滚轮、轮询重绘应在有弹层时暂停），计数而不是布尔，确认框叠在抽屉上关掉上层不会提前置回 false。 |
 
 `Pagination` 保持 adm 的 `onChange` / `onSizeChange` 签名；dtw 侧因为历史页面用的是 `onPage` / `onSize`，在自己那份里做了双签名兼容，**不要把这个兼容搬回 adm**——新代码只用一个签名。
