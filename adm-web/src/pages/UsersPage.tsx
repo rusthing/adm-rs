@@ -653,7 +653,6 @@ function AddUsersModal({
       title="关联已有账号"
       description="从已有账号中选择，加入领域或指定组织；不会新建账号。"
       width="max-w-[720px]"
-      dismissable={!saving}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
@@ -2244,7 +2243,6 @@ export function UsersPage() {
             : undefined
         }
         width="max-w-[460px]"
-        dismissable={false}
         footer={
           <>
             <Button variant="ghost" onClick={() => setUnlockTarget(null)} disabled={unlocking}>

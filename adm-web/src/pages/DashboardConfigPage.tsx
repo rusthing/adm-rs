@@ -845,7 +845,6 @@ export function DashboardConfigPage() {
         title="删除角色首页配置"
         description="删除后该角色改用全局模板，未保存的修改也会丢失。"
         width="max-w-[460px]"
-        dismissable={false}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={deleting}>

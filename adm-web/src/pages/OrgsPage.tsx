@@ -191,7 +191,6 @@ function AddOrgsModal({
       title="添加已有组织"
       description="从已有组织中选择，加入领域或移动到指定组织下；不会新建组织。"
       width="max-w-[720px]"
-      dismissable={!saving}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>

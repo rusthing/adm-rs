@@ -165,7 +165,6 @@ function ImportMenusModal({
           : "先选择一个聚合应用。"
       }
       width="max-w-[760px]"
-      dismissable={!saving}
       footer={
         result ? (
           <Button variant="primary" onClick={onClose}>

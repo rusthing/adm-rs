@@ -343,7 +343,6 @@ export function AppAccessDrawer({
       title="访问认证"
       description={app ? `${app.name} · ${app.code}` : undefined}
       width="w-full max-w-[600px]"
-      dismissable={!busy}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>

@@ -341,3 +341,13 @@ const data = local ? local.value : (query.data ?? initial);   // initial 是调�
 - ieh：`RunErrorPanel` 的 `run_id` 不再 `Number(...)`，u64 主键在浏览器里全程字符串。
 - dbz：死信队列去掉「共 N 个问题组」。
 - uiam：`Listeners` / `Balancers` / `Routes` / `Releases` / `OpenApi` 全部接 `onReload`，`Releases` 去掉整表替换。
+
+## 11. 2026-12-25：弹出窗体点外不关闭（kit 1.1.40）
+
+**新规范**（《前端架构与开发规范》§6.1）：Modal / Drawer / 确认框等弹出窗体（新建、编辑、详情、确认）点击遮罩或窗体外部一律不关闭；只能通过「取消 / 关闭」按钮、Esc 键或提交成功后的显式关闭退出。命令面板、下拉菜单、选择器弹层、通知中心等轻量浮层不在此列。
+
+- 母版 `overlay.tsx` 的 `DialogFrame` 去掉遮罩 `onClick`，`OverlayProps` 移除 `dismissable`（Modal 与 Drawer 同口径；Esc 关闭保留）。
+- `compat.tsx` 的 antd 兼容 `Modal` 不再把 `maskClosable` 传给 `KitModal`（属性仅兼容旧签名保留，不再生效）。
+- 各端历史页面里残留的 `dismissable` / `maskClosable` 调用点全部清理；syn 自定义 `Drawer.tsx`（Drawer / Modal / ConfirmDialog）与 uiam 自定义 `ui.tsx`（Modal / Drawer）的遮罩 `onClick` 一并去掉。
+- `spec-lint.mjs` 新增 `MODAL_OUTSIDE_CLOSE_PROP` 与 `MODAL_BACKDROP_CLICK` 两条门禁。
+- kit 1.1.40 同步 13 端；`kit check --all`、`spec:lint --all` 与各端 typecheck/test/build 结果见发布记录。
