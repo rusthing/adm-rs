@@ -339,7 +339,6 @@ function UserRolesDrawer({
               return (
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   {role.name}
-                  <code className="font-mono text-[11px] text-muted">{role.sortOrder}</code>
                   {scopeLabel ? (
                     <span className="rounded-full border border-line bg-sunken px-1.5 text-[11px] text-muted">
                       {scopeLabel}

@@ -489,12 +489,6 @@ export function OrgsPage() {
         </div>
       ),
     },
-    {
-      key: "sort",
-      label: "排序",
-      className: "w-[64px]",
-      render: (realm) => <span className="font-mono text-[11px] text-muted">{realm.sortOrder}</span>,
-    },
   ];
 
   const fields: CrudField[] = [
