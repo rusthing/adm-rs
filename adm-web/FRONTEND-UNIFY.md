@@ -350,4 +350,4 @@ const data = local ? local.value : (query.data ?? initial);   // initial 是调�
 - `compat.tsx` 的 antd 兼容 `Modal` 不再把 `maskClosable` 传给 `KitModal`（属性仅兼容旧签名保留，不再生效）。
 - 各端历史页面里残留的 `dismissable` / `maskClosable` 调用点全部清理；syn 自定义 `Drawer.tsx`（Drawer / Modal / ConfirmDialog）与 uiam 自定义 `ui.tsx`（Modal / Drawer）的遮罩 `onClick` 一并去掉。
 - `spec-lint.mjs` 新增 `MODAL_OUTSIDE_CLOSE_PROP` 与 `MODAL_BACKDROP_CLICK` 两条门禁。
-- kit 1.1.40 同步 13 端；`kit check --all`、`spec:lint --all` 与各端 typecheck/test/build 结果见发布记录。
+- kit 1.1.40 已同步 13 端；`kit check --all`、`spec:lint --all` 13 端 OK，13 端 typecheck/build 通过，已全端发布并 `WEB_VERIFY_OK`（详见 `doc/发布流程与踩坑备忘.md` §33）。
