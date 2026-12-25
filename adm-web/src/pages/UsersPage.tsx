@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { activeRecords } from "@/lib/active";
+import { keywordMatcher } from "@/lib/keyword";
 import { onlineUserApi, roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
 import type { CrudColumn, CrudField, FormMode } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
@@ -227,11 +228,9 @@ function UserRolesDrawer({
   };
 
   const pickerOrgs = useMemo(() => {
-    const keyword = pickerKeyword.trim().toLowerCase();
-    if (!keyword) return orgs;
-    return orgs.filter((org) =>
-      [org.name, org.fullName, org.code].filter(Boolean).some((text) => text!.toLowerCase().includes(keyword)),
-    );
+    // 本地筛选与后端关键字同口径：空白分隔多关键字 AND、不区分大小写
+    const matches = keywordMatcher(pickerKeyword);
+    return orgs.filter((org) => matches([org.name, org.fullName, org.code].filter(Boolean).join("\n")));
   }, [orgs, pickerKeyword]);
 
   const save = async () => {
@@ -578,17 +577,14 @@ function AddUsersModal({
   }, [orgId, orgUserBindings, realmId]);
 
   const candidates = useMemo(() => {
-    const text = keyword.trim().toLowerCase();
+    const matches = keywordMatcher(keyword);
     return users.filter((user) => {
       if (mode === "realm" && realmUserBound.has(user.id)) return false;
       if (mode === "org" && (!orgId || orgUserBound.has(user.id))) return false;
-      if (!text) return true;
       const person = user.personId ? persons.get(user.personId) : undefined;
-      return [user.name, user.nickName, user.mobile, user.email, person?.name]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(text);
+      return matches(
+        [user.name, user.nickName, user.mobile, user.email, person?.name].filter(Boolean).join("\n"),
+      );
     });
   }, [keyword, mode, orgUserBound, persons, realmUserBound, users]);
 

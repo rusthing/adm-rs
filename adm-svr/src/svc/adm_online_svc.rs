@@ -109,10 +109,12 @@ impl AdmOnlineSvc {
         // 用户在搜索框里打了两个字就变小。
         let stats = Self::stats(&rows, gateway_tracking);
 
+        // 关键字保留原串：多关键字拆分 / 大小写 / 引号短语口径统一走 robotech::keyword，
+        // 不在服务层自行 trim+小写（否则会把多关键字当成一个整体去 contains）。
         let keyword = dto
             .keyword
             .as_deref()
-            .map(|value| value.trim().to_lowercase())
+            .map(str::trim)
             .filter(|value| !value.is_empty());
         let client_type = dto
             .client_type
@@ -149,7 +151,7 @@ impl AdmOnlineSvc {
                                 haystack.push_str(nick_name);
                             }
                         }
-                        haystack.to_lowercase().contains(keyword)
+                        robotech::keyword::matches_keywords(&haystack, keyword)
                     }
                 }
             })

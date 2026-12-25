@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { keywordMatcher } from "@/lib/keyword";
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, CheckCircle2, Plus, XCircle } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
@@ -122,16 +123,11 @@ function AddOrgsModal({
   }, [orgs, target]);
 
   const candidates = useMemo(() => {
-    const text = keyword.trim().toLowerCase();
+    const matches = keywordMatcher(keyword);
     return orgs.filter((org) => {
       if (mode === "realm" && realmBound.has(org.id)) return false;
       if (mode === "move" && moveLocked.has(org.id)) return false;
-      if (!text) return true;
-      return [org.name, org.fullName, org.code]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(text);
+      return matches([org.name, org.fullName, org.code].filter(Boolean).join("\n"));
     });
   }, [keyword, mode, moveLocked, orgs, realmBound]);
 
