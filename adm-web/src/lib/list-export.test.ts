@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { listMetaForRows, rememberListResponse } from "./list-meta";
-import { buildExportMatrix, exportCellText, exportRawText } from "./list-export";
+import { buildExportMatrix, exportCellText, exportMatrixViaAdm, exportRawText, isAllowedExportContentType } from "./list-export";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("list-meta", () => {
   it("把列表请求 URL 贴到响应行上，展开行对象后仍可反查", () => {
@@ -40,5 +45,24 @@ describe("list-export 单元格", () => {
       { key: "id", label: "编号", read: (row: { id: string }) => row.id },
     ];
     expect(buildExportMatrix(columns, [{ id: "1", name: "甲" }])).toEqual([["甲", "1"]]);
+  });
+});
+
+describe("list-export 响应校验", () => {
+  it("只接受表格/二进制响应类型", () => {
+    expect(isAllowedExportContentType("text/csv; charset=utf-8")).toBe(true);
+    expect(isAllowedExportContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe(true);
+    expect(isAllowedExportContentType("text/html")).toBe(false);
+    expect(isAllowedExportContentType("application/json")).toBe(false);
+  });
+
+  it("渲染代理返回 HTML 时提示失败而不是保存坏文件", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>gateway</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    })));
+    await expect(exportMatrixViaAdm("列表", [{ key: "name", label: "名称", read: (row: { name: string }) => row.name }], [{ name: "甲" }], "csv"))
+      .rejects.toThrow("服务返回了非文件内容");
+    vi.unstubAllGlobals();
   });
 });

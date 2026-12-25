@@ -498,7 +498,7 @@ function orgDepth(treeCode: string): number {
 }
 
 /**
- * 「添加用户」：从已有账号里多选，加入领域或加入指定组织的任职。
+ * 「关联已有账号」：从已有账号里多选，加入领域或加入指定组织的任职。
  * 不新建账号；加入组织时补建 realm_user，保证用户在该领域 tab 下也能看到。
  */
 function AddUsersModal({
@@ -650,7 +650,7 @@ function AddUsersModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="添加已有用户"
+      title="关联已有账号"
       description="从已有账号中选择，加入领域或指定组织；不会新建账号。"
       width="max-w-[720px]"
       dismissable={!saving}
@@ -1368,7 +1368,7 @@ export function UsersPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const { hasPerm } = useAuth();
+  const { session, hasPerm } = useAuth();
   const canBatchEnabled = hasPerm("POST:/adm/user/batch-enabled");
   const [batchBusy, setBatchBusy] = useState(false);
   const [roleUser, setRoleUser] = useState<AdmUserVo | null>(null);
@@ -2061,7 +2061,7 @@ export function UsersPage() {
         toolbarExtra={
           <>
             <Button variant="secondary" onClick={() => setAddOpen(true)}>
-              <Plus size={15} /> 添加用户
+              <Plus size={15} /> 关联已有账号
             </Button>
             <Button variant="ghost" onClick={() => setRuleOpen(true)}>
               初始密码规则
@@ -2097,6 +2097,8 @@ export function UsersPage() {
         selection={
           canBatchEnabled
             ? {
+                // 当前登录账号不能被停用，勾选列上直接禁用，避免提交后才整批被拒。
+                getCheckboxProps: (row) => ({ disabled: row.id === session?.userId }),
                 batchActions: ({ keys, clear, reload }) => {
                   const runBatch = async (enabled: boolean) => {
                     if (batchBusy || keys.length === 0) return;
@@ -2105,7 +2107,7 @@ export function UsersPage() {
                       title: `批量${action}账号`,
                       description: enabled
                         ? `将启用选中的 ${keys.length} 个账号，启用后可正常登录。`
-                        : `将停用选中的 ${keys.length} 个账号，停用后这些账号将无法再登录，已登录的会话在下次身份校验后会退出。`,
+                        : `将停用选中的 ${keys.length} 个账号，停用后这些账号将无法再登录，已登录的会话会被立即强制下线。`,
                       confirmText: `确认${action}`,
                       tone: enabled ? "primary" : "danger",
                     });
@@ -2113,8 +2115,12 @@ export function UsersPage() {
                     setBatchBusy(true);
                     try {
                       const result = await userApi.batchEnabled(keys, enabled);
-                      const updated = result?.updated ?? keys.length;
-                      toast.success(`已${action} ${updated} 个账号`);
+                      const updated = result?.updated ?? 0;
+                      if (updated === 0) {
+                        toast.info(`所选账号已经是${enabled ? "启用" : "停用"}状态`);
+                      } else {
+                        toast.success(`已${action} ${updated} 个账号`);
+                      }
                       clear();
                       reload();
                       void queryClient.invalidateQueries({ queryKey: ["user"] });
