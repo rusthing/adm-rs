@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { listMetaForRows, rememberListResponse } from "./list-meta";
+import { listMetaForRows, listQuerySignature, rememberListResponse } from "./list-meta";
 import { buildExportMatrix, exportCellText, exportMatrixViaAdm, exportRawText, isAllowedExportContentType } from "./list-export";
 
 afterEach(() => {
@@ -23,6 +23,25 @@ describe("list-meta", () => {
     expect(listMetaForRows([])).toBeUndefined();
     rememberListResponse([{ id: "1" }], "/x/list");
     expect(listMetaForRows([{ id: "1" }])).toBeUndefined();
+  });
+
+  it("筛选口径指纹剔除分页与排序参数：翻页、改每页条数、改排序都不变", () => {
+    const page1 = listQuerySignature({ url: "/x/search/page?_page=1&_size=20&_orderBy=id:desc&name-op=ct&name=a", total: 40 });
+    const page2 = listQuerySignature({ url: "/x/search/page?_page=2&_size=20&_orderBy=id:desc&name-op=ct&name=a", total: 40 });
+    const resized = listQuerySignature({ url: "/x/search/page?_page=1&_size=50&_orderBy=name:asc&name-op=ct&name=a", total: 40 });
+    const reordered = listQuerySignature({ url: "/x/search/page?name=a&name-op=ct&_size=10&_page=3", total: 40 });
+    expect(page2).toBe(page1);
+    expect(resized).toBe(page1);
+    expect(reordered).toBe(page1);
+  });
+
+  it("筛选条件 / 路径变化会改变指纹，空元信息返回空串", () => {
+    const base = listQuerySignature({ url: "/x/search/page?_page=1&_size=20&name=a", total: 40 });
+    const otherKeyword = listQuerySignature({ url: "/x/search/page?_page=1&_size=20&name=b", total: 10 });
+    const otherPath = listQuerySignature({ url: "/y/search/page?_page=1&_size=20&name=a", total: 40 });
+    expect(otherKeyword).not.toBe(base);
+    expect(otherPath).not.toBe(base);
+    expect(listQuerySignature(undefined)).toBe("");
   });
 });
 
