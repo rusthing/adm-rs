@@ -41,6 +41,7 @@ async fn setup(
     adm_svr::config::validate_auth_config(app_config.as_ref()).map_err(|error| anyhow!(error))?;
 
     // 迁移必须先于建连：迁移自己按 db url 建一条独立连接
+    // 最近一次新增/变更迁移：20261226170000_add-msg-event-group-perms.sql（消息事件分组权限）
     let db_url = app_config.db.get_url();
     db_migrate!(db_url);
 
