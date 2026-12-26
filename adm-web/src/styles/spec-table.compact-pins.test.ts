@@ -18,4 +18,10 @@ describe("窄容器固定列样式", () => {
     expect(css).toContain("right: auto !important");
     expect(css).not.toMatch(/compact-pins\][^{]*\{[^}]*position: static/);
   });
+
+  it("多选格去左右内边距并居中，固定列分隔线画在内侧不被相邻列盖住", () => {
+    expect(css).toMatch(/\.spec-select-cell\s*\{[^}]*padding-left:\s*0[^}]*padding-right:\s*0/);
+    expect(css).toMatch(/\.spec-select-cell\s*\{[^}]*text-align:\s*center/);
+    expect(css).toMatch(/\.spec-sticky-left,\s*\.spec-sticky-right\s*\{[^}]*inset -1px 0 0/);
+  });
 });

@@ -77,7 +77,8 @@ import { cn } from "@/lib/utils";
 import "@/styles/spec-table.css";
 
 const SEQ_WIDTH = 56;
-const SELECT_WIDTH = 44;
+/** 多选列：只给复选框留必要宽度，表头与数据行都紧贴内容居中（见 .spec-select-cell）。 */
+const SELECT_WIDTH = 32;
 const EXPAND_WIDTH = 34;
 const ROW_DRAG_WIDTH = 44;
 /** 结构列（操作、开关、枚举）按内容定宽：实测值加 2px 亚像素容错，窄列不低于 44。 */
@@ -1242,7 +1243,7 @@ export function SpecTable<T extends object>({
           <thead className="spec-head">
             <tr>
               {effectiveRowSelection && (
-                <th className="spec-th text-center spec-sticky-left" style={{ left: 0, width: selectWidth }}>
+                <th className="spec-th spec-select-cell text-center spec-sticky-left" style={{ left: 0, width: selectWidth }}>
                   {effectiveRowSelection.type === "checkbox" ? (
                     <input
                       type="checkbox"
@@ -1373,7 +1374,7 @@ export function SpecTable<T extends object>({
                       .map((field) => labelSource[field])
                       .find((value): value is string => typeof value === "string" && value.trim().length > 0);
                     return (
-                      <td className="spec-td text-center spec-sticky-left" style={{ left: 0, width: selectWidth }} onClick={(event) => event.stopPropagation()}>
+                      <td className="spec-td spec-select-cell text-center spec-sticky-left" style={{ left: 0, width: selectWidth }} onClick={(event) => event.stopPropagation()}>
                         <input
                           type={effectiveRowSelection.type === "checkbox" ? "checkbox" : "radio"}
                           aria-label={`选择${displayName ? ` ${displayName}` : `行 ${id}`}`}

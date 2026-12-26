@@ -1,6 +1,6 @@
 {
-  "version": "1.1.47",
-  "generatedAt": "2026-12-26T05:20:47.514Z",
+  "version": "1.1.48",
+  "generatedAt": "2026-12-26T05:49:19.873Z",
   "files": {
     "scripts/export-page-components.mjs": "28fa024e82a9506529fca49d6b30c5eb35ccf0a1c505498f216e109ec86135b3",
     "scripts/frontend-kit.mjs": "d938b9ed7d0e61fa2c3d5b61c2d1fbe5b4b4cd289c96f291a788ea425e5e73a6",
@@ -10,7 +10,7 @@
     "src/auth/RequireAuth.tsx": "e3a77183b19453f2a4f4fed142523fc199df58a1ebdfdfe6978f278e40510983",
     "src/auth/perm.test.ts": "2150f8afa987a4fd662f973f4df96f4692e5705406ab773b037eac1f5a5c0596",
     "src/auth/perm.ts": "f7c1091d7e54337e2a36fd2c3667840b0364505a9293fde7308d1958f5647f96",
-    "src/components/SpecTable.tsx": "36bf36bcf2a44907ad3ba9467453634fa434721c4786857f2d61c9fd9d67ff56",
+    "src/components/SpecTable.tsx": "4b0d6cadf9f1d29c08ddc1f77b4816073bbe17bb9a678f473fffe642f511c8a1",
     "src/components/crud/CrudPage.tsx": "59988535b2ade99fdd0ccaa7d50382f35b63ee1f6340a67fc7dd093099849e4b",
     "src/components/crud/cells.test.ts": "d80dc8b2b7568da1a24b1f1deee4cef8527d4687f5b684e643c94161d1c0154c",
     "src/components/crud/cells.tsx": "63d9f0560d1d8af301fe401746b9e24e1a49ea62b89d3f8e3e490d538be03789",
@@ -124,7 +124,7 @@
     "src/login/kit.css": "e9e625bc216e09b1f27021f4977d484b4c820256e375090e84267b795ae5d3ab",
     "src/pages/NotFoundPage.tsx": "cf2a23cf9317c83807abbdc554b8f169df7780a2ea3c56785350623e46cf84da",
     "src/pages/ProfilePage.tsx": "91f5312c522c4b66081f258cb4eb0c5ad2c0119608b1377a1c6dc93841bf9f9b",
-    "src/styles/spec-table.css": "a9ac0063e67481d9329c5fe20d5c4c13d0d79b94943ab239ee6878e544bb4fd1",
+    "src/styles/spec-table.css": "3fb1492413da771232ea3d4106d2d5e73c8d6c4935e83f494d9911d75eba86ac",
     "vite-plugin-scope-utilities.d.mts": "006d5d79e44298c82a6fa2df3511e49da57fb091b852062d25bbe988c5174b55",
     "vite-plugin-scope-utilities.mjs": "37c8322683b03ee02ef1c3bb1a8ed2c71414ac7b8eec8c299cd6a44b388d58a5",
     "src/lib/keyword.ts": "d7edfb88e7e49c6c4c321c38e6e9bd3401143000db78cc20013af267f1307a41",
