@@ -439,8 +439,13 @@ export function OrgsPage() {
   const columns: CrudColumn<AdmOrgVo>[] = [
     {
       key: "name",
-      label: "组织",
-      filter: true,
+      label: "名称 / 全名",
+      filter: {
+        fields: [
+          { label: "名称", field: "name", type: "text", required: true, placeholder: "组织名称包含…" },
+          { label: "全名", field: "full_name", type: "text", required: false, placeholder: "组织全名包含…" },
+        ],
+      },
       className: "whitespace-nowrap",
       render: (row) => <OrgNameCell row={row} />,
     },

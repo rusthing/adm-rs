@@ -625,7 +625,7 @@ export function OnlineUsersPage() {
    */
   const onlineColumns: SpecColumn<AdmOnlineUserVo>[] = [
     {
-      title: "账号",
+      title: "登录名 / 昵称",
       dataIndex: "userName",
       render: (_value, row) => (
         <span className="flex flex-col leading-tight">

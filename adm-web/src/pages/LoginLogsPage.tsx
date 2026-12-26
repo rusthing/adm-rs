@@ -469,8 +469,17 @@ export function LoginLogsPage() {
     {
       key: "deviceId",
       label: "客户端 / 设备",
-      filter: { exact: true, placeholder: "设备标识" },
-      sortable: false,
+      filter: {
+        fields: [
+          {
+            label: "客户端",
+            field: "client_type",
+            type: "text",
+            options: Object.entries(CLIENT_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+          },
+          { label: "设备", field: "device_id", type: "text", exact: true, required: false, placeholder: "设备标识" },
+        ],
+      },
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex flex-col leading-tight">

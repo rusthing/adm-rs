@@ -1666,8 +1666,13 @@ export function UsersPage() {
   const columns: CrudColumn<AdmUserVo>[] = [
     {
       key: "name",
-      label: "登录名",
-      filter: true,
+      label: "登录名 / 昵称",
+      filter: {
+        fields: [
+          { label: "登录名", field: "name", type: "text", required: true, placeholder: "登录名包含…" },
+          { label: "昵称", field: "nick_name", type: "text", required: false, placeholder: "昵称包含…" },
+        ],
+      },
       render: (row) => (
         <div className="flex items-center gap-2.5">
           <UserAvatar src={row.accountAvatar} name={row.nickName?.trim() || row.name} size="sm" />
@@ -1736,8 +1741,13 @@ export function UsersPage() {
     },
     {
       key: "mobile",
-      label: "联系方式",
-      filter: true,
+      label: "手机号 / 邮箱",
+      filter: {
+        fields: [
+          { label: "手机号", field: "mobile", type: "text", required: false, placeholder: "手机号包含…" },
+          { label: "邮箱", field: "email", type: "text", required: false, placeholder: "邮箱包含…" },
+        ],
+      },
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="inline-flex flex-col">
@@ -1748,8 +1758,13 @@ export function UsersPage() {
     },
     {
       key: "realName",
-      label: "实名",
-      filter: true,
+      label: "姓名 / 身份证",
+      filter: {
+        fields: [
+          { label: "姓名", field: "real_name", type: "text", required: false, placeholder: "姓名包含…" },
+          { label: "身份证", field: "id_card", type: "text", required: false, placeholder: "身份证号包含…" },
+        ],
+      },
       className: "whitespace-nowrap",
       render: (row) => {
         if (!row.realName && !row.idCard) return <span className="text-muted">未实名</span>;
