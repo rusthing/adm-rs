@@ -16,6 +16,7 @@ pub struct AdmOpLogDto {
     /// 关联 op_type.code（存编码不是 ID）
     /// @len 1..=50
     /// @check is_code
+    /// @values
     pub op_type_code: String,
     /// 操作标题
     /// 列表展示用，如「新增用户」「导出报表」

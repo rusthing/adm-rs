@@ -336,12 +336,12 @@ fn collect_routes() -> (BTreeSet<Route>, BTreeSet<Route>) {
     let readonly_templates = macro_route_templates("adm_readonly_router");
     assert_eq!(
         crud_templates.len(),
-        25,
+        26,
         "adm_crud_router 宏的路由数量变了，种子与测试都要跟着核"
     );
     assert_eq!(
         readonly_templates.len(),
-        16,
+        17,
         "adm_readonly_router 宏的路由数量变了，种子与测试都要跟着核"
     );
 

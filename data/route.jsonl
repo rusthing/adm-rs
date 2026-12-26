@@ -94,6 +94,7 @@
 {"m":"GET","p":"/adm/app/search/list-ex","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/search/page","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/search/page-ex","a":"authz","g":"001005002"}
+{"m":"GET","p":"/adm/app/search/values","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/search/{id}","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/{id}","a":"authz","g":"001005002"}
 {"m":"GET","p":"/adm/app/{id}/access","a":"authz","g":"001005002"}
@@ -118,6 +119,7 @@
 {"m":"GET","p":"/adm/lock-log/search/list-ex","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/search/page","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/search/page-ex","a":"authz","g":"001004003"}
+{"m":"GET","p":"/adm/lock-log/search/values","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/search/{id}","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/lock-log/{id}","a":"authz","g":"001004003"}
 {"m":"GET","p":"/adm/login-fail-log/search/page","a":"authz","g":"001004001"}
@@ -135,6 +137,7 @@
 {"m":"GET","p":"/adm/login-log/search/list-ex","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/search/page","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/search/page-ex","a":"authz","g":"001004001"}
+{"m":"GET","p":"/adm/login-log/search/values","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/search/{id}","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/user-directory","a":"authz","g":"001004001"}
 {"m":"GET","p":"/adm/login-log/{id}","a":"authz","g":"001004001"}
@@ -154,6 +157,7 @@
 {"m":"GET","p":"/adm/menu-perm/search/list-ex","a":"authz","g":"001003005"}
 {"m":"GET","p":"/adm/menu-perm/search/page","a":"authz","g":"001003005"}
 {"m":"GET","p":"/adm/menu-perm/search/page-ex","a":"authz","g":"001003005"}
+{"m":"GET","p":"/adm/menu-perm/search/values","a":"authz","g":"001003005"}
 {"m":"GET","p":"/adm/menu-perm/search/{id}","a":"authz","g":"001003005"}
 {"m":"GET","p":"/adm/menu-perm/{id}","a":"authz","g":"001003005"}
 {"m":"GET","p":"/adm/menu/count","a":"authz","g":"001005008"}
@@ -172,6 +176,7 @@
 {"m":"GET","p":"/adm/menu/search/list-ex","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search/page","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search/page-ex","a":"authz","g":"001005008"}
+{"m":"GET","p":"/adm/menu/search/values","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/search/{id}","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/menu/{id}","a":"authz","g":"001005008"}
 {"m":"GET","p":"/adm/online-user/limit","a":"authz","g":"001004004"}
@@ -192,6 +197,7 @@
 {"m":"GET","p":"/adm/op-log/search/list-ex","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/search/page","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/search/page-ex","a":"authz","g":"001004002"}
+{"m":"GET","p":"/adm/op-log/search/values","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/search/{id}","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-log/{id}","a":"authz","g":"001004002"}
 {"m":"GET","p":"/adm/op-type","a":"authz","g":"001005011"}
@@ -209,6 +215,7 @@
 {"m":"GET","p":"/adm/op-type/search/list-ex","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/search/page","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/search/page-ex","a":"authz","g":"001005011"}
+{"m":"GET","p":"/adm/op-type/search/values","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/search/{id}","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/op-type/{id}","a":"authz","g":"001005011"}
 {"m":"GET","p":"/adm/openapi.json","a":"authn"}
@@ -227,6 +234,7 @@
 {"m":"GET","p":"/adm/option/search/list-ex","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/search/page","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/search/page-ex","a":"authz","g":"001005012"}
+{"m":"GET","p":"/adm/option/search/values","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/search/{id}","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/option/{id}","a":"authz","g":"001005012"}
 {"m":"GET","p":"/adm/org","a":"authz","g":"001002001"}
@@ -245,6 +253,7 @@
 {"m":"GET","p":"/adm/org-type/search/list-ex","a":"authz","g":"001006001"}
 {"m":"GET","p":"/adm/org-type/search/page","a":"authz","g":"001006001"}
 {"m":"GET","p":"/adm/org-type/search/page-ex","a":"authz","g":"001006001"}
+{"m":"GET","p":"/adm/org-type/search/values","a":"authz","g":"001006001"}
 {"m":"GET","p":"/adm/org-type/search/{id}","a":"authz","g":"001006001"}
 {"m":"GET","p":"/adm/org-type/{id}","a":"authz","g":"001006001"}
 {"m":"GET","p":"/adm/org-user","a":"authz","g":"001002004"}
@@ -262,6 +271,7 @@
 {"m":"GET","p":"/adm/org-user/search/list-ex","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/search/page","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/search/page-ex","a":"authz","g":"001002004"}
+{"m":"GET","p":"/adm/org-user/search/values","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/search/{id}","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user/{id}","a":"authz","g":"001002004"}
 {"m":"GET","p":"/adm/org-user-role","a":"authz","g":"001002005"}
@@ -279,6 +289,7 @@
 {"m":"GET","p":"/adm/org-user-role/search/list-ex","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org-user-role/search/page","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org-user-role/search/page-ex","a":"authz","g":"001002005"}
+{"m":"GET","p":"/adm/org-user-role/search/values","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org-user-role/search/{id}","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org-user-role/{id}","a":"authz","g":"001002005"}
 {"m":"GET","p":"/adm/org/count","a":"authz","g":"001002001"}
@@ -296,6 +307,7 @@
 {"m":"GET","p":"/adm/org/search/list-ex","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/search/page","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/search/page-ex","a":"authz","g":"001002001"}
+{"m":"GET","p":"/adm/org/search/values","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/search/{id}","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/org/{id}","a":"authz","g":"001002001"}
 {"m":"GET","p":"/adm/perm","a":"authz","g":"001005007"}
@@ -315,6 +327,7 @@
 {"m":"GET","p":"/adm/perm-group/search/list-ex","a":"authz","g":"001005006"}
 {"m":"GET","p":"/adm/perm-group/search/page","a":"authz","g":"001005006"}
 {"m":"GET","p":"/adm/perm-group/search/page-ex","a":"authz","g":"001005006"}
+{"m":"GET","p":"/adm/perm-group/search/values","a":"authz","g":"001005006"}
 {"m":"GET","p":"/adm/perm-group/search/{id}","a":"authz","g":"001005006"}
 {"m":"GET","p":"/adm/perm-group/{id}","a":"authz","g":"001005006"}
 {"m":"GET","p":"/adm/perm/count","a":"authz","g":"001005007"}
@@ -331,6 +344,7 @@
 {"m":"GET","p":"/adm/perm/search/list-ex","a":"authz","g":"001005007"}
 {"m":"GET","p":"/adm/perm/search/page","a":"authz","g":"001005007"}
 {"m":"GET","p":"/adm/perm/search/page-ex","a":"authz","g":"001005007"}
+{"m":"GET","p":"/adm/perm/search/values","a":"authz","g":"001005007"}
 {"m":"GET","p":"/adm/perm/search/{id}","a":"authz","g":"001005007"}
 {"m":"GET","p":"/adm/perm/{id}","a":"authz","g":"001005007"}
 {"m":"GET","p":"/adm/person","a":"authz","g":"001002002"}
@@ -349,6 +363,7 @@
 {"m":"GET","p":"/adm/user-code-type/search/list-ex","a":"authz","g":"001006002"}
 {"m":"GET","p":"/adm/user-code-type/search/page","a":"authz","g":"001006002"}
 {"m":"GET","p":"/adm/user-code-type/search/page-ex","a":"authz","g":"001006002"}
+{"m":"GET","p":"/adm/user-code-type/search/values","a":"authz","g":"001006002"}
 {"m":"GET","p":"/adm/user-code-type/search/{id}","a":"authz","g":"001006002"}
 {"m":"GET","p":"/adm/user-code-type/{id}","a":"authz","g":"001006002"}
 {"m":"GET","p":"/adm/person-tag-type","a":"authz","g":"001006004"}
@@ -366,6 +381,7 @@
 {"m":"GET","p":"/adm/person-tag-type/search/list-ex","a":"authz","g":"001006004"}
 {"m":"GET","p":"/adm/person-tag-type/search/page","a":"authz","g":"001006004"}
 {"m":"GET","p":"/adm/person-tag-type/search/page-ex","a":"authz","g":"001006004"}
+{"m":"GET","p":"/adm/person-tag-type/search/values","a":"authz","g":"001006004"}
 {"m":"GET","p":"/adm/person-tag-type/search/{id}","a":"authz","g":"001006004"}
 {"m":"GET","p":"/adm/person-tag-type/{id}","a":"authz","g":"001006004"}
 {"m":"GET","p":"/adm/person-type","a":"authz","g":"001006003"}
@@ -383,6 +399,7 @@
 {"m":"GET","p":"/adm/person-type/search/list-ex","a":"authz","g":"001006003"}
 {"m":"GET","p":"/adm/person-type/search/page","a":"authz","g":"001006003"}
 {"m":"GET","p":"/adm/person-type/search/page-ex","a":"authz","g":"001006003"}
+{"m":"GET","p":"/adm/person-type/search/values","a":"authz","g":"001006003"}
 {"m":"GET","p":"/adm/person-type/search/{id}","a":"authz","g":"001006003"}
 {"m":"GET","p":"/adm/person-type/{id}","a":"authz","g":"001006003"}
 {"m":"GET","p":"/adm/person/count","a":"authz","g":"001002002"}
@@ -399,6 +416,7 @@
 {"m":"GET","p":"/adm/person/search/list-ex","a":"authz","g":"001002002"}
 {"m":"GET","p":"/adm/person/search/page","a":"authz","g":"001002002"}
 {"m":"GET","p":"/adm/person/search/page-ex","a":"authz","g":"001002002"}
+{"m":"GET","p":"/adm/person/search/values","a":"authz","g":"001002002"}
 {"m":"GET","p":"/adm/person/search/{id}","a":"authz","g":"001002002"}
 {"m":"GET","p":"/adm/person/{id}","a":"authz","g":"001002002"}
 {"m":"GET","p":"/adm/realm","a":"authz","g":"001005001"}
@@ -417,6 +435,7 @@
 {"m":"GET","p":"/adm/realm-org/search/list-ex","a":"authz","g":"001005010"}
 {"m":"GET","p":"/adm/realm-org/search/page","a":"authz","g":"001005010"}
 {"m":"GET","p":"/adm/realm-org/search/page-ex","a":"authz","g":"001005010"}
+{"m":"GET","p":"/adm/realm-org/search/values","a":"authz","g":"001005010"}
 {"m":"GET","p":"/adm/realm-org/search/{id}","a":"authz","g":"001005010"}
 {"m":"GET","p":"/adm/realm-org/{id}","a":"authz","g":"001005010"}
 {"m":"GET","p":"/adm/realm-user","a":"authz","g":"001005009"}
@@ -434,6 +453,7 @@
 {"m":"GET","p":"/adm/realm-user/search/list-ex","a":"authz","g":"001005009"}
 {"m":"GET","p":"/adm/realm-user/search/page","a":"authz","g":"001005009"}
 {"m":"GET","p":"/adm/realm-user/search/page-ex","a":"authz","g":"001005009"}
+{"m":"GET","p":"/adm/realm-user/search/values","a":"authz","g":"001005009"}
 {"m":"GET","p":"/adm/realm-user/search/{id}","a":"authz","g":"001005009"}
 {"m":"GET","p":"/adm/realm-user/{id}","a":"authz","g":"001005009"}
 {"m":"GET","p":"/adm/realm/count","a":"authz","g":"001005001"}
@@ -450,6 +470,7 @@
 {"m":"GET","p":"/adm/realm/search/list-ex","a":"authz","g":"001005001"}
 {"m":"GET","p":"/adm/realm/search/page","a":"authz","g":"001005001"}
 {"m":"GET","p":"/adm/realm/search/page-ex","a":"authz","g":"001005001"}
+{"m":"GET","p":"/adm/realm/search/values","a":"authz","g":"001005001"}
 {"m":"GET","p":"/adm/realm/search/{id}","a":"authz","g":"001005001"}
 {"m":"GET","p":"/adm/realm/{id}","a":"authz","g":"001005001"}
 {"m":"GET","p":"/adm/role","a":"authz","g":"001003002"}
@@ -469,6 +490,7 @@
 {"m":"GET","p":"/adm/role-group/search/list-ex","a":"authz","g":"001003001"}
 {"m":"GET","p":"/adm/role-group/search/page","a":"authz","g":"001003001"}
 {"m":"GET","p":"/adm/role-group/search/page-ex","a":"authz","g":"001003001"}
+{"m":"GET","p":"/adm/role-group/search/values","a":"authz","g":"001003001"}
 {"m":"GET","p":"/adm/role-group/search/{id}","a":"authz","g":"001003001"}
 {"m":"GET","p":"/adm/role-group/{id}","a":"authz","g":"001003001"}
 {"m":"GET","p":"/adm/role-app-scope","a":"authz","g":"001003007"}
@@ -501,7 +523,9 @@
 {"m":"GET","p":"/adm/role-menu/search/page","a":"authz","g":"001003004"}
 {"m":"GET","p":"/adm/role-app-scope/search/page-ex","a":"authz","g":"001003007"}
 {"m":"GET","p":"/adm/role-menu/search/page-ex","a":"authz","g":"001003004"}
+{"m":"GET","p":"/adm/role-app-scope/search/values","a":"authz","g":"001003007"}
 {"m":"GET","p":"/adm/role-app-scope/search/{id}","a":"authz","g":"001003007"}
+{"m":"GET","p":"/adm/role-menu/search/values","a":"authz","g":"001003004"}
 {"m":"GET","p":"/adm/role-menu/search/{id}","a":"authz","g":"001003004"}
 {"m":"GET","p":"/adm/role-app-scope/{id}","a":"authz","g":"001003007"}
 {"m":"GET","p":"/adm/role-menu/{id}","a":"authz","g":"001003004"}
@@ -520,6 +544,7 @@
 {"m":"GET","p":"/adm/role-perm/search/list-ex","a":"authz","g":"001003003"}
 {"m":"GET","p":"/adm/role-perm/search/page","a":"authz","g":"001003003"}
 {"m":"GET","p":"/adm/role-perm/search/page-ex","a":"authz","g":"001003003"}
+{"m":"GET","p":"/adm/role-perm/search/values","a":"authz","g":"001003003"}
 {"m":"GET","p":"/adm/role-perm/search/{id}","a":"authz","g":"001003003"}
 {"m":"GET","p":"/adm/role-perm/{id}","a":"authz","g":"001003003"}
 {"m":"GET","p":"/adm/role-user","a":"authz","g":"001003006"}
@@ -537,6 +562,7 @@
 {"m":"GET","p":"/adm/role-user/search/list-ex","a":"authz","g":"001003006"}
 {"m":"GET","p":"/adm/role-user/search/page","a":"authz","g":"001003006"}
 {"m":"GET","p":"/adm/role-user/search/page-ex","a":"authz","g":"001003006"}
+{"m":"GET","p":"/adm/role-user/search/values","a":"authz","g":"001003006"}
 {"m":"GET","p":"/adm/role-user/search/{id}","a":"authz","g":"001003006"}
 {"m":"GET","p":"/adm/role-user/{id}","a":"authz","g":"001003006"}
 {"m":"GET","p":"/adm/role/count","a":"authz","g":"001003002"}
@@ -554,6 +580,7 @@
 {"m":"GET","p":"/adm/role/search/list-ex","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/search/page","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/search/page-ex","a":"authz","g":"001003002"}
+{"m":"GET","p":"/adm/role/search/values","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/search/{id}","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/role/{id}","a":"authz","g":"001003002"}
 {"m":"GET","p":"/adm/route-registry/authn-whitelist","a":"authz","g":"001005015"}
@@ -575,6 +602,7 @@
 {"m":"GET","p":"/adm/user/search/list-ex","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/search/page","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/search/page-ex","a":"authz","g":"001002003"}
+{"m":"GET","p":"/adm/user/search/values","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/search/{id}","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/user/{id}","a":"authz","g":"001002003"}
 {"m":"GET","p":"/adm/widget-data/{endpoint}","a":"authz","g":"001005013"}

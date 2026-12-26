@@ -15,9 +15,11 @@ pub struct AdmUserDto {
     /// 人员 ID
     /// 关联 person，一个自然人可挂多个账号
     /// 为空表示纯账号（外部认证、系统账号、机器人），不关联人员档案
+    /// @values
     pub person_id: Option<u64>,
     /// 用户编码类型 ID
     /// 关联 user_code_type；为空表示该用户没有工号/学号
+    /// @values
     pub code_type_id: Option<u64>,
     /// 编码
     /// 工号、学号等业务编号，含义由 code_type_id 决定

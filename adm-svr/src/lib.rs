@@ -124,6 +124,10 @@ macro_rules! adm_crud_router {
                 },
                 robotech::web::RouteSpec {
                     method: "GET",
+                    template: concat!($prefix, "/search/values"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
                     template: concat!($prefix, "/search/{id}"),
                 },
                 robotech::web::RouteSpec {
@@ -188,6 +192,7 @@ macro_rules! adm_crud_router {
                         .route(concat!($prefix, "/search/list-ex"), get(search_list_ex))
                         .route(concat!($prefix, "/search/page"), get(search_page))
                         .route(concat!($prefix, "/search/page-ex"), get(search_page_ex))
+                        .route(concat!($prefix, "/search/values"), get(search_values))
                         .route(concat!($prefix, "/search/{id}"), get(search_by_id))
                         .route(concat!($prefix, "/save"), post(save))
                         .route(concat!($prefix, "/upsert"), post(upsert))
@@ -284,6 +289,10 @@ macro_rules! adm_readonly_router {
                 },
                 robotech::web::RouteSpec {
                     method: "GET",
+                    template: concat!($prefix, "/search/values"),
+                },
+                robotech::web::RouteSpec {
+                    method: "GET",
                     template: concat!($prefix, "/search/{id}"),
                 },
                 robotech::web::RouteSpec {
@@ -315,6 +324,7 @@ macro_rules! adm_readonly_router {
                 .route(concat!($prefix, "/search/list-ex"), get(search_list_ex))
                 .route(concat!($prefix, "/search/page"), get(search_page))
                 .route(concat!($prefix, "/search/page-ex"), get(search_page_ex))
+                .route(concat!($prefix, "/search/values"), get(search_values))
                 .route(concat!($prefix, "/search/{id}"), get(search_by_id))
                 .route($prefix, get(get_by_query_dto))
                 .route(concat!($prefix, "/{id}"), get(get_by_id))

@@ -81,7 +81,7 @@ export function OpLogsPage() {
     {
       key: "opTypeCode",
       label: "类型",
-      filter: { options: opTypeOptions },
+      filter: { options: opTypeOptions, dbValues: true },
       className: "whitespace-nowrap",
       render: (row) => {
         const name = opTypeName.get(row.opTypeCode);

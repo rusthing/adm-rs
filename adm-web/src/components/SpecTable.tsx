@@ -67,6 +67,7 @@ import type {
   ColumnFilterType,
   ColumnFilterValues,
   ColumnFilterableColumn,
+  ColumnValuesLoader,
   CrudColumnSubFilter,
   ResolvedColumnSubFilter,
 } from "./crud/column-filter";
@@ -277,6 +278,11 @@ export interface SpecTableProps<T> extends Omit<TableProps<T>, "columns" | "pagi
    */
   onColumnFiltersChange?: (next: ColumnFilterValues) => void;
   /**
+   * 列筛选「数据库值筛选」的取数函数：列声明 `dbValues` 时面板用它按当前范围取该列去重值。
+   * 由 `CrudPage` 注入（已绑定资源前缀与页面固定范围）；不传时 `dbValues` 自动忽略、退回原控件。
+   */
+  loadColumnValues?: ColumnValuesLoader;
+  /**
    * 自动导出：默认开启。只要表格数据来自 kit HTTP 层的分页响应，且页面没有另行
    * 提供导出入口，就在工具栏提供「导出」，按同一筛选口径拉全量后经 adm/IEH 渲染。
    * 页面已有自己的导出（如 CrudPage 的 exportEndpoint）时传 false 避免重复按钮。
@@ -387,7 +393,7 @@ export function SpecTable<T extends object>({
   tools = ["refresh", "columns", "density", "fullscreen"], sort = null, onSortChange, sorts, onSortsChange,
   sortFields, minWidth = 960, pagination, loading, dataSource = [], rowKey, locale, showActiveFilterChips = true,
   rowSelection, onRow, expandable, rowClassName, className, style,
-  columnFilters = {}, onColumnFiltersChange,
+  columnFilters = {}, onColumnFiltersChange, loadColumnValues,
   prefs, onPrefsChange, onSavePrefs, onResetPrefs, rowDrag,
   autoExport = true, autoSelect = true,
 }: SpecTableProps<T>) {
@@ -1316,6 +1322,7 @@ export function SpecTable<T extends object>({
                             column={filterables.get(key)!}
                             value={columnFilters[key]}
                             onChange={(next) => updateFilter(key, next)}
+                            loadValues={loadColumnValues}
                           />
                         </span>
                       )}

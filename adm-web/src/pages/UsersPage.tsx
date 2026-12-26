@@ -1691,6 +1691,8 @@ export function UsersPage() {
           value: person.id,
           label: person.name,
         })),
+        // 数据库值筛选试点：按当前范围从 /adm/user/search/values 取实际出现过的人员 id
+        dbValues: true,
       },
       className: "whitespace-nowrap",
       render: (row) => {
@@ -1730,6 +1732,8 @@ export function UsersPage() {
       label: "编码类型",
       filter: {
         options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+        // 数据库值筛选试点：编码类型服务端去重取值
+        dbValues: true,
       },
       className: "whitespace-nowrap",
       render: (row) =>
