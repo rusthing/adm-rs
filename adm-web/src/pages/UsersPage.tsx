@@ -1775,15 +1775,15 @@ export function UsersPage() {
       render: (row) => {
         if (!row.realName && !row.idCard) return <span className="text-muted">未实名</span>;
         return (
-          <span className="inline-flex items-start gap-1.5">
-            <span className="inline-flex flex-col">
+          // 单元格宽度由身份证号（最长那行）决定，徽标贴这一行的右缘，右端与身份证号对齐
+          <span className="inline-flex flex-col">
+            <span className="flex items-baseline justify-between gap-2">
               <span className="text-ink-soft">{row.realName || "--"}</span>
-              <code className="font-mono text-[11px] text-muted">{row.idCard || "--"}</code>
+              <Badge tone={row.realNameVerified ? "success" : "warn"} className="shrink-0">
+                {row.realNameVerified ? "已核验" : "待核验"}
+              </Badge>
             </span>
-            {/* 核验状态跟随姓名那一行，不再挂在两行中间 */}
-            <Badge tone={row.realNameVerified ? "success" : "warn"} className="shrink-0">
-              {row.realNameVerified ? "已核验" : "待核验"}
-            </Badge>
+            <code className="block font-mono text-[11px] text-muted">{row.idCard || "--"}</code>
           </span>
         );
       },
