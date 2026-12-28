@@ -29,7 +29,6 @@ export function usePermGroupStatCards() {
     storageKey: "adm-perm-groups-stats",
     title: "权限分组概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

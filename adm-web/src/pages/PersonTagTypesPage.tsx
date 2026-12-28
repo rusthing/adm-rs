@@ -52,7 +52,6 @@ export function PersonTagTypesPage() {
     storageKey: "adm-person-tag-types-stats",
     title: "人员标签概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

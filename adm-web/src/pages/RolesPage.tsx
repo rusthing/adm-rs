@@ -624,7 +624,6 @@ export function RolesPage() {
     storageKey: "adm-roles-stats",
     title: "角色概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     scopeQuery,
     buckets: [
       {

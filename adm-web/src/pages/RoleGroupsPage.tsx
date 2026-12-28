@@ -20,7 +20,6 @@ export function useRoleGroupStatCards() {
     storageKey: "adm-role-groups-stats",
     title: "角色分组概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

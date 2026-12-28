@@ -29,7 +29,6 @@ export function RealmsPage() {
     storageKey: "adm-realms-stats",
     title: "领域概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

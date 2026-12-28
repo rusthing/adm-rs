@@ -71,7 +71,6 @@ export function AppsPage() {
     storageKey: "adm-apps-stats",
     title: "应用概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

@@ -190,7 +190,6 @@ export function PermissionsPage() {
     storageKey: "adm-perms-stats",
     title: "权限概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     scopeQuery,
     buckets: [
       {

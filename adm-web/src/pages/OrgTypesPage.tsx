@@ -52,7 +52,6 @@ export function OrgTypesPage() {
     storageKey: "adm-org-types-stats",
     title: "组织类型概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

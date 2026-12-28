@@ -37,7 +37,6 @@ export function UserCodeTypesPage() {
     storageKey: "adm-user-code-types-stats",
     title: "编码类型概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

@@ -406,7 +406,6 @@ export function OrgsPage() {
     storageKey: "adm-orgs-stats",
     title: "组织概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     scopeQuery: extraQuery,
     buckets: [
       {

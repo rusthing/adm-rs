@@ -356,7 +356,6 @@ export function MenusPage() {
     storageKey: "adm-menus-stats",
     title: "菜单概览",
     unit: "个",
-    cols: "sm:grid-cols-2 lg:grid-cols-4",
     scopeQuery: extraQuery,
     buckets: [
       {

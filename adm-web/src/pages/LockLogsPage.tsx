@@ -14,7 +14,6 @@ export function LockLogsPage() {
     storageKey: "adm-lock-logs-stats",
     title: "锁定记录概览",
     unit: "条",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

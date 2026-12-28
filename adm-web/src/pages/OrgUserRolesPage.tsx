@@ -73,7 +73,6 @@ export function OrgUserRolesPage() {
     storageKey: "adm-org-user-roles-stats",
     title: "组织岗位概览",
     unit: "条",
-    cols: "sm:grid-cols-3 lg:grid-cols-4",
     buckets: [
       {
         key: "all",

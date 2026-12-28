@@ -22,7 +22,6 @@ export function OpLogsPage() {
     storageKey: "adm-op-logs-stats",
     title: "操作日志概览",
     unit: "条",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

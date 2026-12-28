@@ -511,7 +511,6 @@ export function LoginLogsPage() {
     storageKey: "adm-login-logs-stats",
     title: "登录会话概览",
     unit: "条",
-    cols: "sm:grid-cols-3",
     scopeQuery: extraQuery,
     buckets: [
       {
@@ -545,7 +544,6 @@ export function LoginLogsPage() {
     storageKey: "adm-login-fail-logs-stats",
     title: "失败尝试概览",
     unit: "条",
-    cols: "sm:grid-cols-2 lg:grid-cols-4",
     buckets: [
       {
         key: "all",

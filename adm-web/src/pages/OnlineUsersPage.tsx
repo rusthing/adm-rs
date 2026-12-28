@@ -736,11 +736,11 @@ export function OnlineUsersPage() {
         }
       />
 
-      {/* 基础 4 张 + 按客户端类型动态追加的卡片保持同一行；窄屏才折行，宽屏超出则横向滚动 */}
+      {/* 基础 4 张 + 按客户端类型动态追加的卡片固定一行：列数由容器宽度决定，放不下就横向滚动，不折行 */}
       <StatCardRow
         storageKey="adm-online-users"
         title="在线概览"
-        cols="sm:grid-cols-2 lg:grid-cols-none lg:grid-flow-col lg:auto-cols-[minmax(140px,1fr)] lg:overflow-x-auto"
+        cols="grid-flow-col auto-cols-[minmax(140px,1fr)] overflow-x-auto"
       >
         <StatCard
           label="在线会话"

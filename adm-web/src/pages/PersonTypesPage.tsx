@@ -54,7 +54,6 @@ export function PersonTypesPage() {
     storageKey: "adm-person-types-stats",
     title: "人员类型概览",
     unit: "个",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",

@@ -1618,7 +1618,7 @@ export function UsersPage() {
     setStatBucket((prev) => (prev === bucket ? null : bucket));
 
   const statCards = (
-    <StatCardRow storageKey="adm-users-stats" title="账号概览" cols="sm:grid-cols-2 lg:grid-cols-4">
+    <StatCardRow storageKey="adm-users-stats" title="账号概览">
       <StatCard
         label="全部账号"
         value={counts?.all ?? "--"}

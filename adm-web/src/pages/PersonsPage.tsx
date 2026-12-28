@@ -36,7 +36,6 @@ export function PersonsPage() {
     storageKey: "adm-persons-stats",
     title: "人员档案概览",
     unit: "人",
-    cols: "sm:grid-cols-3",
     buckets: [
       {
         key: "all",
