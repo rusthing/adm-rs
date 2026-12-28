@@ -1387,7 +1387,7 @@ export function UsersPage() {
    */
   const [statFilters, setStatFilters] = useState<PageQuery | null>(null);
   const personsQuery = usePersonOptions();
-  // 表单下拉只列启用类型；列表的「编码 / 编码类型」列用全量翻名称，类型停用后已有账号仍能显示类型名。
+  // 表单下拉只列启用类型；列表的「编码类型 / 编码」列用全量翻名称，类型停用后已有账号仍能显示类型名。
   const allCodeTypesQuery = useAllUserCodeTypeOptions();
   const codeTypesQuery = useUserCodeTypeOptions();
 
@@ -1713,35 +1713,37 @@ export function UsersPage() {
     },
     {
       key: "code",
-      label: "编码",
-      filter: true,
+      // 组合列：编码类型在上、编码在下，标题、子筛选与排序字段同序（规范 §3 第 11/13 条）。
+      label: "编码类型 / 编码",
+      filter: {
+        fields: [
+          {
+            label: "编码类型",
+            field: "code_type_id",
+            type: "id",
+            required: false,
+            options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
+            // 数据库值筛选：编码类型服务端去重取值；options 只负责值→名称映射
+            dbValues: true,
+          },
+          { label: "编码", field: "code", type: "text", required: false, placeholder: "编码包含…" },
+        ],
+      },
+      // 显式声明与展示同序的排序字段组：编码类型 + 编码整组同向升降
+      sortFields: ["code_type_id", "code"],
       className: "whitespace-nowrap",
       render: (row) => {
-        if (!row.code) return <span className="text-muted">--</span>;
+        if (!row.code && !row.codeTypeId) return <span className="text-muted">--</span>;
         const type = row.codeTypeId ? codeTypeName.get(row.codeTypeId) : undefined;
         return (
-          <span className="inline-flex items-baseline gap-1.5">
-            <code className="font-mono text-[12px] text-ink-soft">{row.code}</code>
-            <span className="text-[11px] text-muted">{type ?? (row.codeTypeId ? shortId(row.codeTypeId) : "无类型")}</span>
+          <span className="inline-flex flex-col">
+            <span className="text-[11px] text-muted">
+              {row.codeTypeId ? (type ?? shortId(row.codeTypeId)) : "无类型"}
+            </span>
+            <code className="font-mono text-[12px] text-ink-soft">{row.code || "--"}</code>
           </span>
         );
       },
-    },
-    {
-      key: "codeTypeId",
-      label: "编码类型",
-      filter: {
-        options: (allCodeTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name })),
-        // 数据库值筛选试点：编码类型服务端去重取值
-        dbValues: true,
-      },
-      className: "whitespace-nowrap",
-      render: (row) =>
-        row.codeTypeId ? (
-          <span>{codeTypeName.get(row.codeTypeId) ?? shortId(row.codeTypeId)}</span>
-        ) : (
-          <span className="text-muted">无类型</span>
-        ),
     },
     {
       key: "mobile",
@@ -1773,12 +1775,13 @@ export function UsersPage() {
       render: (row) => {
         if (!row.realName && !row.idCard) return <span className="text-muted">未实名</span>;
         return (
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-start gap-1.5">
             <span className="inline-flex flex-col">
               <span className="text-ink-soft">{row.realName || "--"}</span>
               <code className="font-mono text-[11px] text-muted">{row.idCard || "--"}</code>
             </span>
-            <Badge tone={row.realNameVerified ? "success" : "warn"}>
+            {/* 核验状态跟随姓名那一行，不再挂在两行中间 */}
+            <Badge tone={row.realNameVerified ? "success" : "warn"} className="shrink-0">
               {row.realNameVerified ? "已核验" : "待核验"}
             </Badge>
           </span>
