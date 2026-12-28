@@ -223,7 +223,7 @@ export function DashboardPage() {
       )}
 
       {views.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
           {views.map((view) => (
             <CardBoundary key={view.key} widgetKey={view.key}>
               <WidgetRenderer widget={view} />
