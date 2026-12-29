@@ -34,7 +34,7 @@ describe("SpecTable 默认固定列", () => {
   });
 
 
-  it("多选列在最左、序号其次，并保持左固定偏移衔接", () => {
+  it("多选与序号合并成一列：复选框在前、序号在后，首列让到 56", () => {
     const html = renderToStaticMarkup(
       createElement(SpecTable<Row>, {
         columns,
@@ -48,11 +48,13 @@ describe("SpecTable 默认固定列", () => {
     const seqAt = html.indexOf(">序号<");
     expect(selectAt).toBeGreaterThan(-1);
     expect(seqAt).toBeGreaterThan(selectAt);
-    expect(html).toContain('style="left:0;width:32px"');
-    expect(html).toContain('style="left:32px;width:40px"');
-    expect(html).toContain('left:72px');
-    // 表头与数据行的多选格都用 .spec-select-cell 居中，不靠 Tailwind 工具类
-    expect(html.match(/spec-select-cell/g)?.length).toBe(2);
+    // 合并后只剩一格结构列：56px 左固定，里面是复选框 + 序号数字
+    expect(html).toContain('style="left:0;width:56px"');
+    expect(html).not.toContain('spec-select-cell');
+    expect(html.match(/spec-lead-cell/g)?.length).toBe(2);
+    expect(html).toContain('spec-lead-seq');
+    // 首业务列让位到 56，不再叠在序号列上
+    expect(html).toContain('left:56px');
   });
 
   it("页面显式声明 fixed 时以页面为准（不会把中间列也钉住）", () => {
