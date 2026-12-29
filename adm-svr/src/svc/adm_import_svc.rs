@@ -399,9 +399,10 @@ impl AdmImportSvc {
                 return Err(error);
             }
         };
+        // IEH 的 VO 无符号整数字段按框架约定序列化成字符串，这里数字与字符串都接受。
         let run_id = extra
             .get("id")
-            .and_then(Value::as_u64)
+            .and_then(json_u64_loose)
             .ok_or_else(|| runtime("导入服务没有返回执行编号"))?;
         ctx.run_id = Some(run_id);
         // 回写执行编号；失败不影响回调（token 已经可用，回调不强制校验 runId）。
@@ -674,6 +675,15 @@ struct IehFileBrief {
 }
 
 /// 解析 `format`：`csv` → 0，`xlsx` → 1；也接受直接给整数编码。
+/// 解析 IEH 响应里的无符号整数：框架把 u64 序列化成字符串，也兼容数字。
+fn json_u64_loose(value: &Value) -> Option<u64> {
+    match value {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+}
+
 fn parse_format(text: &str) -> Result<i16, SvcError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "csv" | "0" => Ok(0),
