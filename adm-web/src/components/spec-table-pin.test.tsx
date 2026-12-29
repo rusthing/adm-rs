@@ -49,8 +49,8 @@ describe("SpecTable 默认固定列", () => {
     expect(selectAt).toBeGreaterThan(-1);
     expect(seqAt).toBeGreaterThan(selectAt);
     expect(html).toContain('style="left:0;width:32px"');
-    expect(html).toContain('style="left:32px;width:56px"');
-    expect(html).toContain('left:88px');
+    expect(html).toContain('style="left:32px;width:40px"');
+    expect(html).toContain('left:72px');
     // 表头与数据行的多选格都用 .spec-select-cell 居中，不靠 Tailwind 工具类
     expect(html.match(/spec-select-cell/g)?.length).toBe(2);
   });
