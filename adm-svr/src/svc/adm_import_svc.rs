@@ -121,6 +121,12 @@ const TARGET_SERVICES: &[TargetService] = &[
         consul_name: "dtw-rs-svr",
     },
     TargetService {
+        code: "ieh",
+        prefix: "/ieh",
+        svc_code: "ieh-svr",
+        consul_name: "ieh-svr",
+    },
+    TargetService {
         code: "jobx",
         prefix: "/jobx",
         svc_code: "jobx-svr",
