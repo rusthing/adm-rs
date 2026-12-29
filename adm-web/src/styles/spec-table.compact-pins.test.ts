@@ -19,6 +19,14 @@ describe("窄容器固定列样式", () => {
     expect(css).not.toMatch(/compact-pins\][^{]*\{[^}]*position: static/);
   });
 
+  it("宽度只够一组时按侧让位：右固定组单独失效、行身份列仍钉", () => {
+    expect(css).toContain(".spec-scroll[data-compact-right] .spec-table .spec-sticky-right");
+    expect(css).toMatch(/data-compact-right\]\s*\.spec-table\s*\.spec-sticky-right\s*\{[^}]*right:\s*auto\s*!important/);
+    expect(css).not.toMatch(/data-compact-right\][^{]*spec-sticky-left/);
+    expect(css).toMatch(/data-compact-left\]\s*\.spec-table\s*\.spec-sticky-left\s*\{[^}]*left:\s*auto\s*!important/);
+    expect(css).not.toMatch(/data-compact-right\][^{]*\{[^}]*position: static/);
+  });
+
   it("多选格去左右内边距并居中，固定列分隔线画在内侧不被相邻列盖住", () => {
     expect(css).toMatch(/\.spec-select-cell\s*\{[^}]*padding-left:\s*0[^}]*padding-right:\s*0/);
     expect(css).toMatch(/\.spec-select-cell\s*\{[^}]*text-align:\s*center/);

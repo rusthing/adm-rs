@@ -813,15 +813,37 @@ export function RolesPage() {
         toPayload={toPayload}
         rowActions={(row) => (
           <>
-            <Button size="sm" variant="ghost" onClick={() => void openPerms(row)}>
-              <ShieldCheck size={13} /> 授权
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void openMenus(row)}>
-              <MenuIcon size={13} /> 菜单
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void openApps(row)}>
-              <AppWindow size={13} /> 应用范围
-            </Button>
+            {/* 行操作收成图标按钮：角色有三个领域动作 + 编辑/删除，文字按钮会把操作列撑到
+                319px，右固定组（启用 + 操作）叠上左固定组后 1152 视口就放不下、整张表固定列
+                全部失效。图标按钮与 CrudPage 的编辑/删除同一套尺寸（28px），名字进 aria-label
+                与 title，鼠标悬停与读屏都能拿到。 */}
+            <button
+              type="button"
+              onClick={() => void openPerms(row)}
+              aria-label={`授权「${row.name}」`}
+              title={`授权「${row.name}」`}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+            >
+              <ShieldCheck size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void openMenus(row)}
+              aria-label={`菜单「${row.name}」`}
+              title={`菜单「${row.name}」`}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+            >
+              <MenuIcon size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void openApps(row)}
+              aria-label={`应用范围「${row.name}」`}
+              title={`应用范围「${row.name}」`}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+            >
+              <AppWindow size={14} />
+            </button>
           </>
         )}
         />
