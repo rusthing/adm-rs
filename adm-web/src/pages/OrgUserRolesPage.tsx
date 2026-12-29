@@ -14,6 +14,7 @@ import {
   useUserOptions,
 } from "@/lib/queries";
 import { Briefcase, UsersRound } from "lucide-react";
+import { listImportConfig } from "@/lib/list-import";
 
 /**
  * 组织岗位任职：某人在某组织担任某岗位。
@@ -27,6 +28,17 @@ import { Briefcase, UsersRound } from "lucide-react";
  * 平台管理员 / 系统管理员 / 审计员这类权限角色不混进岗位候选，服务端写入时
  * 也会校验 role_id 必须属于「岗位」分组。
  */
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/org-user-role`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/org-user-role",
+  title: "组织岗位任职",
+  columns: [
+    { label: "组织 ID", field: "orgId", required: true },
+    { label: "岗位 ID", field: "roleId", required: true },
+    { label: "在岗人 ID", field: "userId", required: true },
+  ],
+});
+
 export function OrgUserRolesPage() {
   const orgsQuery = useOrgOptions();
   const rolesQuery = useRoleOptions();
@@ -195,6 +207,7 @@ export function OrgUserRolesPage() {
   return (
     <CrudPage<AdmOrgUserRoleVo>
       title="组织岗位"
+      importConfig={importConfig}
       subtitle="谁在哪个部门担任什么岗位。流程按这里解析审批人：先看本组织，没人再沿组织树向上找最近一处配置。"
       prefix="/adm/org-user-role"
       columns={columns}

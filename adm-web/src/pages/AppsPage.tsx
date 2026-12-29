@@ -5,6 +5,7 @@ import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { AppAccessDrawer } from "@/components/apps/AppAccessDrawer";
 import { RowActionsMenu } from "@/components/ui/row-actions-menu";
+import { listImportConfig } from "@/lib/list-import";
 import { Badge } from "@/components/ui/primitives";
 import { useAuth } from "@/auth/AuthContext";
 import type { AdmAppVo, FormValues } from "@/lib/types";
@@ -65,6 +66,25 @@ function optionalText(value: FormValues[string]): string | null {
  * 所以 `code` 不是随手起的标识——内置面板（settings / api / about / life）
  * 改了就找不到对应窗口。
  */
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/app`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/app",
+  title: "应用",
+  columns: [
+    { label: "应用编码", field: "code", required: true },
+    { label: "名称", field: "name", required: true },
+    { label: "端类型", field: "clientType", kind: 1 },
+    { label: "应用类型", field: "kind", kind: 1 },
+    { label: "入口地址", field: "homeUrl" },
+    { label: "图标", field: "icon" },
+    { label: "联邦远程模块名", field: "remoteName" },
+    { label: "联邦导出模块", field: "remoteModule" },
+    { label: "联邦入口地址", field: "remoteEntry" },
+    { label: "备注", field: "remark" },
+    { label: "启用", field: "enabled", kind: 3 },
+  ],
+});
+
 export function AppsPage() {
   const stats = useCrudStatCards({
     prefix: "/adm/app",
@@ -278,6 +298,7 @@ export function AppsPage() {
     <>
     <CrudPage<AdmAppVo>
       title="应用管理"
+      importConfig={importConfig}
       subtitle="应用既是菜单树的归属单位，也是 uiam 桌面的应用目录：端类型决定谁看得见，入口地址决定点开去哪。"
       prefix="/adm/app"
       columns={columns}
