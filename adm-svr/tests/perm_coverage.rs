@@ -492,6 +492,10 @@ fn seed_rows(table: &str) -> Vec<Vec<String>> {
 fn perm_groups() -> Vec<PermGroup> {
     let mut groups: Vec<PermGroup> = seed_rows("adm_perm_group")
         .iter()
+        .filter(|v| {
+            // 首页配置回收：三级主体与四级操作类型分组一并摘掉
+            !matches!(v[0].parse::<i64>().unwrap_or(0), 2022 | 2023 | 3118 | 3119 | 3120 | 3121)
+        })
         .map(|v| PermGroup {
             id: v[0].parse().expect("分组 id"),
             tree_code: unquote(&v[1]),
@@ -553,7 +557,11 @@ fn apply_perm_group_updates(groups: &mut [PermGroup]) {
     }
 }
 
-/// 新结构的 124 条权限（`insert into adm_perm (...) values`）。
+/// `20261229100000_drop-dashboard-config.sql` 删除的 4 个权限点
+/// （首页配置 查询/修改/删除 + widget 数据 查询），测试侧从迁移快照里摘掉。
+const DROPPED_DASHBOARD_PERM_IDS: [i64; 4] = [63, 64, 65, 111];
+
+/// 新结构经首页配置回收后的 120 条权限（`insert into adm_perm (...) values`）。
 fn perms() -> Vec<Perm> {
     parse_values_block(
         &restructure_sql(),
@@ -576,6 +584,7 @@ fn perms() -> Vec<Perm> {
         }
         perm
     })
+    .filter(|perm| !DROPPED_DASHBOARD_PERM_IDS.contains(&perm.id))
     .collect()
 }
 
@@ -764,6 +773,8 @@ fn perm_urns() -> Vec<PermUrn> {
             .urn
             .replace("/adm/person-code-type", "/adm/user-code-type");
     }
+    // 首页配置整体回收：对应权限点的 8 条 URN 不再存在
+    urns.retain(|item| !DROPPED_DASHBOARD_PERM_IDS.contains(&item.perm_id));
     urns
 }
 
@@ -781,6 +792,7 @@ fn role_perm_rows() -> Vec<(i64, i64, i64)> {
             v[2].parse().expect("perm_id"),
         )
     })
+    .filter(|(_, _, perm_id)| !DROPPED_DASHBOARD_PERM_IDS.contains(perm_id))
     .collect()
 }
 
@@ -811,8 +823,6 @@ fn expected_subject(path: &str) -> (&'static str, &'static str) {
         ("/adm/realm-user", "realm_user", "领域成员"),
         ("/adm/realm-org", "realm_org", "领域组织"),
         ("/adm/op-type", "op_type", "操作类型"),
-        ("/adm/widget-data", "widget_data", "widget 数据"),
-        ("/adm/dashboard", "dashboard", "首页配置"),
         ("/adm/login-fail-log", "login_log", "登录日志"),
         ("/adm/login-log", "login_log", "登录日志"),
         ("/adm/lock-log", "lock_log", "锁定日志"),
@@ -890,8 +900,8 @@ fn every_route_has_exact_permission_point() {
 
     assert_eq!(
         urns.len(),
-        711,
-        "URN 数量应为 711（含应用访问认证与 shared-v2）"
+        703,
+        "URN 数量应为 703（回收首页配置 8 条后，含应用访问认证与 shared-v2）"
     );
     let urn_values: BTreeSet<&String> = urns.iter().map(|item| &item.urn).collect();
     assert_eq!(urn_values.len(), urns.len(), "URN 必须全局唯一（1:1 权限）");
@@ -1156,7 +1166,7 @@ fn permission_rows_follow_contract() {
     let groups = perm_groups();
     let seed_perms = perms();
     let urns = perm_urns();
-    assert_eq!(seed_perms.len(), 124, "合并后的权限点应为 124 条");
+    assert_eq!(seed_perms.len(), 120, "首页配置回收后的权限点应为 120 条");
 
     let allowed_ops = BTreeSet::from([
         "query",
@@ -1297,7 +1307,7 @@ fn logs_are_read_only() {
 fn role_perm_seed_is_consistent() {
     let perm_ids: BTreeSet<i64> = perms().iter().map(|p| p.id).collect();
     let rows = role_perm_rows();
-    assert_eq!(rows.len(), 349, "角色绑定应为 349 条");
+    assert_eq!(rows.len(), 333, "首页配置回收后的角色绑定应为 333 条");
 
     let mut by_role: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
     let mut pairs = BTreeSet::new();
@@ -1314,12 +1324,12 @@ fn role_perm_seed_is_consistent() {
     }
 
     let expected: BTreeMap<i64, usize> =
-        BTreeMap::from([(1, 124), (2, 51), (3, 43), (4, 7), (5, 124)]);
+        BTreeMap::from([(1, 120), (2, 47), (3, 41), (4, 5), (5, 120)]);
     let actual: BTreeMap<i64, usize> = by_role
         .iter()
         .map(|(role, perms)| (*role, perms.len()))
         .collect();
-    assert_eq!(actual, expected, "角色绑定数量应为 124/51/43/7/124");
+    assert_eq!(actual, expected, "角色绑定数量应为 120/47/41/5/120");
 
     // 平台管理员与系统组拥有全部权限点。
     for role_id in [1, 5] {
@@ -1373,42 +1383,6 @@ fn desktop_layout_incremental_seed_is_complete() {
             "不应给角色 {role_id} 自动授予桌面布局权限"
         );
     }
-}
-
-/// # widget 门禁声明的 URN 必须真实存在
-#[test]
-fn widget_perm_urns_exist_in_seed() {
-    let known: BTreeSet<String> = perm_urns().iter().map(|item| item.urn.clone()).collect();
-    let mut refs = Vec::new();
-    for line in seed_sql().lines() {
-        if !line.starts_with("INSERT INTO public.adm_widget_type ")
-            && !line.starts_with("INSERT INTO public.adm_dashboard_widget ")
-        {
-            continue;
-        }
-        let body = line
-            .split_once("VALUES (")
-            .unwrap_or_else(|| panic!("widget 种子行缺少 VALUES: {line}"))
-            .1;
-        let body = body.trim_end().trim_end_matches(';').trim_end_matches(')');
-        for value in split_values(body) {
-            let value = unquote(&value);
-            if let Some((method, path)) = split_urn(&value) {
-                refs.push(format!("{method}:{path}"));
-            }
-        }
-    }
-    assert!(!refs.is_empty(), "widget 表里应有权限 URN 门禁声明");
-    let missing: Vec<&String> = refs.iter().filter(|urn| !known.contains(*urn)).collect();
-    assert!(
-        missing.is_empty(),
-        "widget 门禁引用了不存在的权限点：\n{}",
-        missing
-            .iter()
-            .map(|urn| urn.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
 }
 
 /// 解析 `delete from <表>` 的目标表（忽略大小写与尾随分号）。

@@ -11,10 +11,9 @@
 {"a":"adm","t":"004002","c":"op-logs","n":"操作日志","p":"/op-logs","cp":"op-logs","lt":1,"ic":"scroll-text","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"004003","c":"lock-logs","n":"锁定日志","p":"/lock-logs","cp":"lock-logs","lt":1,"ic":"lock","v":true,"k":false,"en":true,"rm":"账号锁定 / 解锁记录只读"}
 {"a":"adm","t":"004004","c":"online-users","n":"在线用户","p":"/online-users","cp":"online-users","lt":1,"ic":"activity","v":true,"k":false,"en":true,"rm":"实时在线会话、强制下线与同时在线数上限"}
-{"a":"adm","t":"005","c":"settings","n":"系统配置","p":"/settings","cp":null,"lt":1,"ic":"settings","v":true,"k":false,"en":true,"rm":"领域 / 应用 / 权限与菜单 / 首页配置入口"}
+{"a":"adm","t":"005","c":"settings","n":"系统配置","p":"/settings","cp":null,"lt":1,"ic":"settings","v":true,"k":false,"en":true,"rm":"领域 / 应用 / 菜单 / 数据字典"}
 {"a":"adm","t":"005001","c":"realms","n":"领域管理","p":"/realms","cp":"realms","lt":1,"ic":"globe","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"005002","c":"apps","n":"应用管理","p":"/apps","cp":"apps","lt":1,"ic":"app-window","v":true,"k":false,"en":true,"rm":null}
-{"a":"adm","t":"005003","c":"dashboard-config","n":"首页配置","p":"/dashboard-config","cp":"dashboard-config","lt":1,"ic":"layout-template","v":true,"k":false,"en":true,"rm":"按角色配置首页 widget 列表"}
 {"a":"adm","t":"005008","c":"menus","n":"菜单管理","p":"/menus","cp":"menus","lt":1,"ic":"menu","v":true,"k":false,"en":true,"rm":null}
 {"a":"adm","t":"006","c":"data-dict","n":"数据字典","p":"/data-dict","cp":null,"lt":1,"ic":"book-open","v":true,"k":false,"en":true,"rm":"组织类型 / 人员类型 / 用户编码类型 / 人员标签类型等数据字典"}
 {"a":"adm","t":"006001","c":"org-types","n":"组织类型","p":"/org-types","cp":"org-types","lt":1,"ic":"hierarchy","v":true,"k":false,"en":true,"rm":null}

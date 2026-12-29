@@ -4,7 +4,7 @@
 //! （那个宏要配套的 `mo::Xxx`），手写保持与其它 Vo 一致的序列化形态：
 //! `u64` 走 `u64_serde` 序列化成字符串，避免 JS 丢精度。
 
-use crate::vo::{AdmDashboardVo, AdmNavMenuVo, AdmPermVo, AdmRoleScopeVo, AdmRoleVo, AdmUserVo};
+use crate::vo::{AdmNavMenuVo, AdmPermVo, AdmRoleScopeVo, AdmRoleVo, AdmUserVo};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use utoipa::ToSchema;
@@ -155,9 +155,4 @@ pub struct AdmMeVo {
     /// 三张 `adm_role_*_scope` 表合并下发；后端在 DAO 层按此范围强制过滤。
     /// 领域/组织未配置表示不限制；有菜单应用按角色菜单推导，无菜单应用读取手工绑定。
     pub scopes: Vec<AdmRoleScopeVo>,
-    /// 当前生效的首页配置
-    ///
-    /// 多角色按角色 `sort_order` 取第一份启用配置；都没有时回落全局模板。
-    /// 已按 widget 的 `permUrn` 过滤，停用的 widget 不下发。
-    pub dashboard: Option<AdmDashboardVo>,
 }

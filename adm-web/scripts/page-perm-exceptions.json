@@ -4,7 +4,7 @@
     "adm": {
       "dashboard": {
         "owner": "adm-frontend",
-        "review": "工作台 widget 权限契约变更或新增单一聚合 GET URN 时复核；若形成稳定 URN，改为 PAGE_PERMS 并删除本例外。"
+        "review": "治理工作台首页固定写死、无首页配置；各统计卡与列表面板按各自资源 GET 权限显隐，若收口为单一聚合 GET URN 则改为 PAGE_PERMS 并删除本例外。"
       }
     },
     "pong": {

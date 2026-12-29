@@ -204,7 +204,7 @@ export function usePermOptions(enabled = true) {
   return useActiveView(perms, inActiveGroup, groups.data ?? []);
 }
 
-/** 角色列表（仅启用，且所属角色分组可见）：用户角色授权抽屉、首页配置目标角色。 */
+/** 角色列表（仅启用，且所属角色分组可见）：用户角色授权抽屉、角色下拉选项。 */
 export function useRoleOptions(enabled = true) {
   const roles = useQuery({
     queryKey: optionKeys.role,

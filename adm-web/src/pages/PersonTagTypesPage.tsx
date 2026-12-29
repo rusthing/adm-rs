@@ -2,7 +2,19 @@ import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmPersonTagTypeVo, FormValues } from "@/lib/types";
+import { listImportConfig } from "@/lib/list-import";
 import { Tag, CheckCircle2, XCircle } from "lucide-react";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/person-tag-type`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/person-tag-type",
+  title: "人员标签类型",
+  columns: [
+    { label: "编码", field: "code", required: true },
+    { label: "名称", field: "name", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -106,6 +118,7 @@ export function PersonTagTypesPage() {
       emptyDescription="还没有人员标签类型。先建几个常用口径，维护人员标签时才有统一分类可选。"
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       extraQuery={stats.extraQuery}
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}

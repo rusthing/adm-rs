@@ -3,8 +3,6 @@
 pub use super::adm_app::Entity as AdmApp;
 pub use super::adm_app_auth::Entity as AdmAppAuth;
 pub use super::adm_app_shared_credential::Entity as AdmAppSharedCredential;
-pub use super::adm_dashboard::Entity as AdmDashboard;
-pub use super::adm_dashboard_widget::Entity as AdmDashboardWidget;
 pub use super::adm_lock_log::Entity as AdmLockLog;
 pub use super::adm_login_fail_log::Entity as AdmLoginFailLog;
 pub use super::adm_login_log::Entity as AdmLoginLog;
@@ -36,5 +34,3 @@ pub use super::adm_route_registry::Entity as AdmRouteRegistry;
 pub use super::adm_user::Entity as AdmUser;
 pub use super::adm_user_app_credential::Entity as AdmUserAppCredential;
 pub use super::adm_user_code_type::Entity as AdmUserCodeType;
-pub use super::adm_widget_endpoint::Entity as AdmWidgetEndpoint;
-pub use super::adm_widget_type::Entity as AdmWidgetType;

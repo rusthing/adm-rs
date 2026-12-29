@@ -1,7 +1,7 @@
 # Adm
 
 基于 Rust（robotech / SeaORM）的平台管理后台：账号与人员、组织、角色与授权、权限与菜单、
-领域与应用、审计日志，以及按角色下发的首页配置。后端对外的 CRUD 与检索接口全部由宏生成，
+领域与应用、审计日志。各端首页按本端业务写死，不再支持首页配置。后端对外的 CRUD 与检索接口全部由宏生成，
 前端 `adm-web` 是按后端下发的菜单树渲染的独立 SPA。
 
 ## 项目结构
@@ -25,7 +25,7 @@ adm-rs/
 │       ├── utils/          # 配置装配、口令摘要、JWT 令牌、选项缓存
 │       └── web/            # ctrl / router / api_doc
 ├── adm-web/                # 前端（Vite + React 19 + Tailwind 4 + react-query）
-├── doc/                    # 建模指南、升级数据库、排序规范、首页 widget 接口清单
+├── doc/                    # 建模指南、升级数据库、排序规范
 └── model/                  # PowerDesigner 逻辑 / 物理模型 + 导出的 DDL
     ├── adm-rs.ldm
     ├── adm-rs-pgsql.pdm
@@ -203,7 +203,7 @@ npm test           # vitest
 |------|------|------|
 | `POST` | `/adm/auth/login` | 登录名 / 手机 / 邮箱 + 口令，返回 JWT 与当前授权快照 |
 | `POST` | `/adm/auth/logout` | 登出，`jti` 进 Redis 黑名单 |
-| `GET` | `/adm/auth/me` | 当前账号、角色、权限 URN、可见范围、首页配置 |
+| `GET` | `/adm/auth/me` | 当前账号、角色、权限 URN、可见范围、可见菜单 |
 | `POST` | `/adm/auth/change-password` | 修改登录口令 |
 | `POST` | `/adm/auth/change-audit-password` | 修改/清空审核口令（先验登录口令） |
 | `POST` | `/adm/auth/change-pay-password` | 修改/清空支付口令（先验登录口令） |

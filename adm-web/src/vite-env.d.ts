@@ -17,10 +17,6 @@ interface ImportMetaEnv {
   readonly VITE_PROXY_TARGET?: string;
   /** 静态服务器无法配置 SPA 回退时设为 `hash`；默认 browser */
   readonly VITE_ROUTER?: "hash" | "browser";
-  /** 跨服务 widget 的网关基地址，留空表示同源 */
-  readonly VITE_GATEWAY_BASE?: string;
-  /** 按逻辑服务名覆盖基地址，值为 JSON 对象字符串 */
-  readonly VITE_SERVICE_BASES?: string;
   /** 开发期各服务直连目标（仅 vite proxy 使用） */
   readonly VITE_OSS_TARGET?: string;
   readonly VITE_MSG_TARGET?: string;

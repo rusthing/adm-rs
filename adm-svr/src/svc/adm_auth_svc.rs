@@ -343,9 +343,8 @@ impl AdmAuthSvc {
                 .iter()
                 .any(|link| link.org_id.is_none() && active_role_ids.contains(&link.role_id));
 
-        // 菜单：role_menu 取菜单 ID，再按角色应用可见范围收窄。
-        // 与首页 `menu.shortcuts` 共用同一份逻辑，避免 /me 把范围外的应用菜单下发到侧栏。
-        let menus = super::AdmDashboardSvc::load_menus(&active_role_ids, db.as_ref()).await?;
+        // 菜单：role_menu 取菜单 ID，再按角色应用可见范围收窄，避免把范围外的应用菜单下发到侧栏。
+        let menus = super::AdmUserCtxSvc::load_menus(&active_role_ids, db.as_ref()).await?;
         let menus = if org_scoped_only {
             filter_menus_for_org_scoped(menus, db.as_ref()).await?
         } else {
@@ -404,9 +403,8 @@ impl AdmAuthSvc {
             .flat_map(|perm| urns_by_perm.get(&perm.id).cloned().unwrap_or_default())
             .collect();
 
-        // 数据范围与当前生效的首页配置：复用首页服务的预置逻辑，
-        // 保证 /me 与 /adm/dashboard/summary 看到的是同一份配置
-        let (scopes, dashboard) = crate::svc::me_dashboard(&roles, &perm_urns).await?;
+        // 当前用户的角色可见范围（领域 / 组织 / 应用三条轴）
+        let scopes = super::AdmUserCtxSvc::load_user_scopes(&roles).await?;
 
         Ok(Ro::success("获取当前用户信息成功".to_string()).extra(Some(AdmMeVo {
             user: AdmUserVo::from(user),
@@ -425,7 +423,6 @@ impl AdmAuthSvc {
             menus: menus.into_iter().map(Into::into).collect(),
             perm_urns,
             scopes,
-            dashboard,
         })))
     }
 

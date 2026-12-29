@@ -3,7 +3,6 @@
   "components": [
     "apps",
     "dashboard",
-    "dashboard-config",
     "lock-logs",
     "login-logs",
     "menus",
@@ -14,13 +13,13 @@
     "orgs",
     "permission-groups",
     "permissions",
-    "user-code-types",
     "person-tag-types",
     "person-types",
     "persons",
     "realms",
     "role-groups",
     "roles",
+    "user-code-types",
     "users"
   ]
 }

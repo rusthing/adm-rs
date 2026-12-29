@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import { AppsPage } from "@/pages/AppsPage";
-import { DashboardConfigPage } from "@/pages/DashboardConfigPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { LockLogsPage } from "@/pages/LockLogsPage";
 import { LoginLogsPage } from "@/pages/LoginLogsPage";
@@ -30,7 +29,6 @@ import { UsersPage } from "@/pages/UsersPage";
  */
 export const PAGE_COMPONENTS: Record<string, ComponentType> = {
   dashboard: DashboardPage,
-  "dashboard-config": DashboardConfigPage,
   users: UsersPage,
   orgs: OrgsPage,
   "org-types": OrgTypesPage,
@@ -62,7 +60,6 @@ export const PAGE_PERMS: Record<string, string> = {
   "user-code-types": "GET:/adm/user-code-type",
   "person-types": "GET:/adm/person-type",
   "person-tag-types": "GET:/adm/person-tag-type",
-  "dashboard-config": "GET:/adm/dashboard/config",
   roles: "GET:/adm/role",
   menus: "GET:/adm/menu",
   permissions: "GET:/adm/perm",
@@ -76,9 +73,9 @@ export const PAGE_PERMS: Record<string, string> = {
   "lock-logs": "GET:/adm/lock-log",
 };
 
-/** 聚合首页读取当前用户可见的 dashboard widget，无单一资源列表 URN。 */
+/** 首页是写死的治理工作台：各区块分别按自己的资源 GET 权限显隐，无单一列表 URN。 */
 export const PAGE_PERM_EXCEPTIONS: Record<string, string> = {
-  dashboard: "个人工作台按 /adm/auth/me 返回的 dashboard 与各 widget 自身权限渲染，无单一列表 URN",
+  dashboard: "治理工作台是写死的固定首页，各统计卡与列表面板按各自资源 GET 权限显隐，无单一列表 URN",
 };
 
 /** 组件是否已注册；空 component（目录节点）不算。 */

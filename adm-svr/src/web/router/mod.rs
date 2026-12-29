@@ -2,7 +2,7 @@ mod adm_app_access_router;
 mod adm_app_directory_router;
 mod adm_app_router;
 mod adm_auth_router;
-mod adm_dashboard_router;
+mod adm_import_router;
 mod adm_export_router;
 mod adm_lock_log_router;
 mod adm_login_fail_log_router;

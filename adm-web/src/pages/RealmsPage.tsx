@@ -2,7 +2,19 @@ import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmRealmVo, FormValues } from "@/lib/types";
+import { listImportConfig } from "@/lib/list-import";
 import { Globe2, CheckCircle2, XCircle } from "lucide-react";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/realm`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/realm",
+  title: "领域",
+  columns: [
+    { label: "编码", field: "code", required: true },
+    { label: "名称", field: "name", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -82,6 +94,7 @@ export function RealmsPage() {
       emptyDescription="种子只带一个「平台」领域（platform）。用户与组织要按领域隔离时，再在这里补建领域。"
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       extraQuery={stats.extraQuery}
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}

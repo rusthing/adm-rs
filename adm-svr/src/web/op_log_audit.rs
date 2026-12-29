@@ -105,8 +105,8 @@ pub fn audit_metadata(urn: &str) -> Option<(String, String, String)> {
     let registry = perm_registry()?;
     let perm_id = registry.by_urn(urn)?;
     let perm = registry.by_id(perm_id)?;
-    // `subject` 本身就是中文主体（如「首页配置」「用户」）；`name` 通常是
-    // 「修改首页配置」这类已包含动作的展示名，不能再当前缀拆一次。
+    // `subject` 本身就是中文主体（如「用户」「角色」）；`name` 通常是
+    // 「修改用户」这类已包含动作的展示名，不能再当前缀拆一次。
     let subject = perm.subject.trim();
     let subject = if subject.is_empty() {
         perm.name.trim()
@@ -281,10 +281,6 @@ mod tests {
         assert_eq!(
             resolve_action("POST:/adm/menu/reorder", "modify", "菜单").1,
             "菜单排序"
-        );
-        assert_eq!(
-            resolve_action("PUT:/adm/dashboard/config", "modify", "首页配置").1,
-            "修改首页配置"
         );
         assert_eq!(
             resolve_action("DELETE:/adm/user/1", "del", "用户").1,

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { activeRecords } from "@/lib/active";
 import { roleApi, roleAppScopeApi, roleMenuApi, rolePermApi } from "@/lib/api";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
+import { listImportConfig } from "@/lib/list-import";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { PageQuery } from "@/lib/api-types";
@@ -614,6 +615,17 @@ const ROLES_TABS: { value: RolesTab; label: string }[] = [
   { value: "groups", label: "角色分组" },
 ];
 
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/role`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/role",
+  title: "角色",
+  columns: [
+    { label: "分组 ID", field: "groupId", kind: 1, required: true },
+    { label: "角色名", field: "name", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 export function RolesPage() {
   const toast = useToast();
   const [tab, setTab] = useState<RolesTab>("roles");
@@ -811,6 +823,7 @@ export function RolesPage() {
         }}
         toForm={toForm}
         toPayload={toPayload}
+        importConfig={importConfig}
         rowActions={(row) => (
           <>
             {/* 行操作收成图标按钮：角色有三个领域动作 + 编辑/删除，文字按钮会把操作列撑到

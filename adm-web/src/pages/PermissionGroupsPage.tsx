@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Plus } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
+import { listImportConfig } from "@/lib/list-import";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -23,6 +24,17 @@ function optionalText(value: FormValues[string]): string | null {
 }
 
 /** 权限分组统计卡：嵌入「权限管理」时由外层持有，切 tab 时与权限卡片一起切换。 */
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/perm-group`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/perm-group",
+  title: "权限分组",
+  columns: [
+    { label: "名称", field: "name", required: true },
+    { label: "上级分组树编码", field: "parentCode" },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 export function usePermGroupStatCards() {
   return useCrudStatCards({
     prefix: "/adm/perm-group",
@@ -215,6 +227,7 @@ function PermissionGroupsView({ embedded, stats }: { embedded: boolean; stats: P
       }
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       extraQuery={stats.extraQuery}
       statCards={embedded ? undefined : stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}

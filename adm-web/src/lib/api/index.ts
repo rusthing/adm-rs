@@ -7,9 +7,6 @@ import type {
   AdmAppAuthStatusVo,
   AdmAppAuthConfigInput,
   AdmSharedCredentialInput,
-  AdmDashboardSaveInput,
-  AdmDashboardVo,
-  AdmDashboardWidgetVo,
   AdmInitPasswordRuleVo,
   AdmInitPasswordVo,
   AdmLoginFailLogVo,
@@ -48,8 +45,6 @@ import type {
   AdmRoleVo,
   AdmUserVo,
   AdmVerifyAuditPasswordVo,
-  AdmWidgetServiceVo,
-  AdmWidgetTypeVo,
 } from "@/lib/types";
 
 /** 业务接口要求 `Authorization: Bearer`；`X-User-Id` 由 http.ts 从会话里自动补，服务端中间件会覆盖成令牌里的用户。 */
@@ -294,30 +289,3 @@ export const authApi = {
       body: { auditPswd },
     }),
 };
-
-/**
- * 首页配置与 adm 域 widget 数据。
- *
- * adm-svr 只返回自己的配置与逻辑端点目录；跨服务数据由前端经 gatex
- * 并行直连各服务（见 `lib/widget-fetch.ts`）。配置里绝不出现 URL。
- */
-export const dashboardApi = {
-  /** 当前用户按角色优先级生效的首页配置 */
-  effective: () => request<AdmDashboardVo | null>("/adm/dashboard/effective"),
-  listConfigs: async () =>
-    (await request<AdmDashboardVo[]>("/adm/dashboard/config/list")) ?? [],
-  getConfig: (roleId?: string) =>
-    request<AdmDashboardVo | null>(`/adm/dashboard/config${toQueryString({ roleId })}`),
-  saveConfig: (body: AdmDashboardSaveInput) =>
-    request<AdmDashboardVo>("/adm/dashboard/config", { method: "PUT", body }),
-  deleteConfig: (roleId: string) =>
-    request<boolean>(`/adm/dashboard/config${toQueryString({ roleId })}`, { method: "DELETE" }),
-  widgetTypes: async () =>
-    (await request<AdmWidgetTypeVo[]>("/adm/dashboard/widget-type")) ?? [],
-  /** 逻辑 service/endpoint 目录；仅用于下拉与前端寻址，不含真实地址 */
-  endpoints: async () =>
-    (await request<AdmWidgetServiceVo[]>("/adm/dashboard/endpoints")) ?? [],
-};
-
-/** 供管理页在本地编辑时复用的控件类型。 */
-export type DashboardWidgetDraft = AdmDashboardWidgetVo;

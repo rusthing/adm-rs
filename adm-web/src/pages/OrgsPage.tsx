@@ -3,6 +3,7 @@ import { keywordMatcher } from "@/lib/keyword";
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, CheckCircle2, Plus, XCircle } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
+import { listImportConfig } from "@/lib/list-import";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import { idInQuery, narrowToSubtrees, subtreeIds } from "@/components/crud/scope";
@@ -304,6 +305,20 @@ function AddOrgsModal({
  * 组织是全局一棵树（treeCode 全局唯一），与领域多对多：领域只决定「哪些组织属于该域」，
  * 不在组织表上存领域列。类型来自组织类型字典，成员关系在 org_user 上维护。
  */
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/org`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/org",
+  title: "组织",
+  columns: [
+    { label: "名称", field: "name", required: true },
+    { label: "编码", field: "code" },
+    { label: "全名", field: "fullName" },
+    { label: "上级组织树编码", field: "parentCode" },
+    { label: "组织类型 ID", field: "orgTypeId", kind: 1 },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 export function OrgsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -672,6 +687,7 @@ export function OrgsPage() {
       }
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       />
       <AddOrgsModal
         open={addOpen}

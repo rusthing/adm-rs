@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
+import { listImportConfig } from "@/lib/list-import";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmPersonVo, FormValues } from "@/lib/types";
@@ -30,6 +31,21 @@ function maskIdCard(value: string | undefined): string {
  * 人员是「自然人」主数据（姓名 / 证件 / 联系方式），一个自然人可以有零个或多个账号；
  * 账号在「用户管理」里建，通过 user.person_id 回指；编码（工号 / 学号）挂在用户账号上。
  */
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/person`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/person",
+  title: "人员",
+  columns: [
+    { label: "姓名", field: "name", required: true },
+    { label: "人员类型值", field: "personType", kind: 1 },
+    { label: "标签（逗号分隔）", field: "tags" },
+    { label: "手机", field: "mobile" },
+    { label: "邮箱", field: "email" },
+    { label: "身份证", field: "idCard" },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 export function PersonsPage() {
   const stats = useCrudStatCards({
     prefix: "/adm/person",
@@ -237,6 +253,7 @@ export function PersonsPage() {
       emptyDescription="还没有人员档案。先录人员，再在「用户管理」里给他建登录账号。"
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       extraQuery={stats.extraQuery}
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}

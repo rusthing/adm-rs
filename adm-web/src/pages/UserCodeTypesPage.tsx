@@ -2,7 +2,18 @@ import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
 import type { AdmUserCodeTypeVo, FormValues } from "@/lib/types";
+import { listImportConfig } from "@/lib/list-import";
 import { Tags, CheckCircle2, XCircle } from "lucide-react";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/user-code-type`。 */
+const importConfig = listImportConfig({
+  prefix: "/adm/user-code-type",
+  title: "用户编码类型",
+  columns: [
+    { label: "名称", field: "name", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
 
 function optionalText(value: FormValues[string]): string | null {
   const text = typeof value === "string" ? value.trim() : "";
@@ -89,6 +100,7 @@ export function UserCodeTypesPage() {
       emptyDescription="还没有编码类型。先建「工号」这类类型，新建或编辑用户时才能填编号。"
       toForm={toForm}
       toPayload={toPayload}
+      importConfig={importConfig}
       extraQuery={stats.extraQuery}
       statCards={stats.statCards}
       onStatFiltersChange={stats.onStatFiltersChange}
