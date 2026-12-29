@@ -5,6 +5,7 @@ import { keywordMatcher } from "@/lib/keyword";
 import { onlineUserApi, roleUserApi, orgUserApi, realmUserApi, userApi } from "@/lib/api";
 import type { CrudColumn, CrudField, FormMode } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
+import { listImportConfig } from "@/lib/list-import";
 import { ScopePanel } from "@/components/crud/scope-panel";
 import { LinkedGroupSelector } from "@/components/crud/linked-group";
 import { ManagedPicker } from "@/components/picker/ManagedPicker";
@@ -1360,6 +1361,30 @@ function GeneratedPasswordModal({
   );
 }
 
+/**
+ * 列表导入：经 adm 代理走 IEH，逐行调用 `POST /adm/user`。
+ *
+ * 三套口令（登录口令 / 审核口令 / 支付口令）及其组合码一律不进导入模板：
+ * 新增接口对留空的登录口令会生成随机临时口令并标记为初始口令，管理员导入后
+ * 在用户管理里按「初始密码规则」重置即可；审核 / 支付口令同样留空待启用。
+ */
+const importConfig = listImportConfig({
+  prefix: "/adm/user",
+  title: "用户账号",
+  columns: [
+    { label: "登录名", field: "name", required: true },
+    { label: "昵称", field: "nickName" },
+    { label: "头像", field: "accountAvatar" },
+    { label: "关联人员ID", field: "personId" },
+    { label: "编码类型ID", field: "codeTypeId" },
+    { label: "编码", field: "code" },
+    { label: "手机号", field: "mobile" },
+    { label: "邮箱", field: "email" },
+    { label: "备注", field: "remark" },
+    { label: "启用", field: "enabled", kind: 3 },
+  ],
+});
+
 export function UsersPage() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -2124,6 +2149,7 @@ export function UsersPage() {
     <>
       <CrudPage<AdmUserVo>
         title="用户管理"
+        importConfig={importConfig}
         subtitle="账号用于登录，人员档案在「人员管理」维护，一个人可以有多个账号。列表中的手机号、邮箱、证件号和姓名默认隐藏，编辑时显示完整内容。"
         prefix="/adm/user"
         columns={columns}
