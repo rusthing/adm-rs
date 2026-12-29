@@ -769,3 +769,10 @@
 {"m":"POST","p":"/adm/lock-log/export","a":"authz","g":"001004003","o":"export"}
 {"m":"POST","p":"/adm/user/batch-enabled","a":"authz","g":"001002003","o":"modify"}
 {"m":"POST","p":"/adm/export/render","a":"authn"}
+{"m":"POST","p":"/adm/import/template","a":"authn"}
+{"m":"POST","p":"/adm/import/upload","a":"authn"}
+{"m":"POST","p":"/adm/import/preview","a":"authn"}
+{"m":"POST","p":"/adm/import/run","a":"authn"}
+{"m":"GET","p":"/adm/import/run/{id}","a":"authn"}
+{"m":"GET","p":"/adm/import/run/{id}/errors/download","a":"authn"}
+{"m":"POST","p":"/adm/import/callback/{token}","a":"public"}
