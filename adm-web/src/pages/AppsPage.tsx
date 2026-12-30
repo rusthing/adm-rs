@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import type { CrudColumn, CrudField } from "@/components/crud/CrudPage";
 import { CrudPage } from "@/components/crud/CrudPage";
 import { useCrudStatCards } from "@/components/crud/crud-stats";
@@ -315,9 +315,11 @@ export function AppsPage() {
       onStatFiltersChange={stats.onStatFiltersChange}
       onResetFilters={stats.onResetFilters}
       extraFilterActive={stats.extraFilterActive}
+      // 删除属于低频高危操作：有「更多」时收进更多菜单，复用 CrudPage 审核口令确认。
+      canDelete={!canReadAccess}
       rowMore={
         canReadAccess
-          ? (row) => (
+          ? (row, helpers) => (
               <RowActionsMenu
                 items={[
                   {
@@ -325,6 +327,13 @@ export function AppsPage() {
                     label: "访问认证",
                     icon: KeyRound,
                     onSelect: () => openAccess(row),
+                  },
+                  {
+                    key: "delete",
+                    label: "删除",
+                    icon: Trash2,
+                    danger: true,
+                    onSelect: () => void helpers.remove(row),
                   },
                 ]}
               />
