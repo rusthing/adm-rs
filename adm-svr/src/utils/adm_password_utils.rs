@@ -19,6 +19,7 @@
 //! 换成 argon2 之类的慢哈希需要前端协议一起改，属于另一件事，这里不做。
 
 use rand::Rng;
+use subtle::ConstantTimeEq;
 use wheel_rs::sm3_utils::sm3_hex;
 
 /// 组合码字符集
@@ -93,7 +94,10 @@ impl AdmPasswordUtils {
         {
             return false;
         }
-        Self::seal(first_hash, salt) == stored
+        // 定长比较：`==` 会在首个不同字节处提前返回，把「前多少位对得上」变成
+        // 可测量的时间差。摘要是否可反推另说，但秘密值的比较不该自带这条侧信道，
+        // 与内部凭证校验（`app_credential_internal_auth`）保持同一写法。
+        bool::from(Self::seal(first_hash, salt).as_bytes().ct_eq(stored.as_bytes()))
     }
 
     /// # 判断是不是「一次摘要」
